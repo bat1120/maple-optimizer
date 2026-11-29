@@ -103,3 +103,40 @@ def test_hexa_stat_ied_counts_each_skills_own_defense_ignore():
     assert with_hyper == pytest.approx(3.29, abs=0.01) and with_hyper < main
     own = skill_ied(snap, ["이딕트 : 램페이지 VI", "인보크 : 바르가르 VI", "앱솔루트 레인", "오버로드 : 템플러 온슬로트", "임프린트 VI"])
     assert own == {"이딕트 : 램페이지 VI": [20.0], "앱솔루트 레인": [60.0], "오버로드 : 템플러 온슬로트": [30.0]}
+
+
+def test_type_change_keeps_levels_follows_the_slot_rules_and_never_loses():
+    """HEXA 스탯 종류 바꾸기(2026-11-29): 레벨은 그대로 두고 종류만 바꾼다(사용자 확인) — 코어당 1억.
+    규칙(공식 가이드): 한 코어 안 중복 불가, 메인은 코어끼리 겹치지 않고, 부가는 같은 종류를 2개 코어까지. 고른 배치는 지금보다 낮지 않다."""
+    import re
+
+    from engine.market.hexa_paths import CHANGE_MESO, expected_index, type_change
+    from engine.market.recommend import _Planner
+    from engine.stats.evaluate import rank_settings
+    from engine.stats.metrics import BossProfile
+    from engine.stats.sets import SetCatalog
+    from helpers import bundle
+    from nexon.convert import snapshot
+    snap = snapshot({**bundle("레테"), "character/skill_hyperpassive": {"character_skill": [
+        {"skill_name": "이딕트-이그노어 가드", "skill_level": 1, "skill_effect": "방어율 무시 20% 증가"}]}})
+    cat = SetCatalog.load()
+    low = BossProfile("기준", 300.0)                    # 방어율 300%: 지금 배치가 사실상 최선(가장 좋은 배치도 +0.06%) — 바꾸라고 하지 않는다
+    assert type_change(_Planner(snap, rank_settings(snap, low, cat)[0][0], low, cat, None).ev,
+                       _Planner(snap, rank_settings(snap, low, cat)[0][0], low, cat, None).items, snap) is None
+    boss = BossProfile("기준", 380.0)                   # 방어율 380%: 방무를 넣는 배치가 +0.8%쯤
+    pl = _Planner(snap, rank_settings(snap, boss, cat)[0][0], boss, cat, None)
+    tc = type_change(pl.ev, pl.items, snap)
+    assert tc and (expected_index(pl.ev, pl.items, tc["outcomes"]) / pl.base - 1) * 100 == pytest.approx(0.85, abs=0.05)
+    assert any("방무" in lab.split(" → ")[1] for lab in tc["labels"])
+    assert tc["cost"] == tc["cores"] * CHANGE_MESO == len(tc["labels"]) * 1e8
+    assert expected_index(pl.ev, pl.items, tc["outcomes"]) > pl.base                  # 실제로 재서 오르는 배치만 준다
+    mains, subs = [], []
+    for lab in tc["labels"]:
+        before, after = lab.split(": ", 1)[1].split(" → ")
+        assert re.findall(r"\d+", before) == re.findall(r"\d+", after)                 # 레벨은 그대로
+        names = [re.sub(r"\(메인\)| \d+", "", x) for x in after.split("·")]
+        assert len(set(names)) == 3                                                    # 한 코어 안 중복 없음
+        mains.append(next(re.sub(r"\(메인\)| \d+", "", x) for x in after.split("·") if "(메인)" in x))
+        subs += [re.sub(r" \d+", "", x) for x in after.split("·") if "(메인)" not in x]
+    if tc["cores"] == len(snap.hexa_stat):                                             # 전부 바뀐 경우에만 코어 사이 규칙을 문구로 확인할 수 있다
+        assert len(set(mains)) == len(mains) and all(subs.count(x) <= 2 for x in subs)

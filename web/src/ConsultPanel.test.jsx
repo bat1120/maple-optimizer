@@ -428,4 +428,21 @@ describe("목표 세팅 컨설팅", () => {
     expect(plan).toContain("HEXA 스탯 1개 — 조각 평균 30개 × 700만 + 초기화 메소 = 3억 1000만. 확률이라 조각 개수와 실딜 모두 평균이에요");
     expect(plan).toContain("코어 II 메인 크리티컬 데미지 초기화 → 5레벨 이상");
   });
+
+  it("HEXA 스탯 종류 바꾸기는 헥사 비용에 넣고, 할 일에 바뀌는 종류를 적는다", async () => {
+    const withType = { ...BEST, hexa: "ok", mix: { ...BEST.mix, picks: [...BEST.mix.picks,
+      { slot: "헥사", kind: "헥사종류", name: "HEXA 스탯 종류 바꾸기", group: "헥사", kept: true, cores: 2, target: [], cost: 2e8, cost_text: "2억", gain_pct: 0.31,
+        label: "코어 I: 주스탯(메인) 7·크뎀 6·마력 7 → 주스탯(메인) 7·마력 6·크뎀 7 / 코어 II: 크뎀(메인) 4·주스탯 10·마력 6 → 마력(메인) 4·주스탯 10·방무 6" }] } };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? withType : DATA));
+    render(<ConsultPanel name="내신부레테" defense={300} />);
+    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
+    const box = await screen.findByLabelText("추천 조합");
+    expect(within(box).getByLabelText("메소 배분").textContent).toContain("헥사 2억");
+    fireEvent.click(screen.getByRole("button", { name: "할 일 순서로 보기" }));
+    const plan = screen.getByRole("list", { name: "할 일 순서" }).textContent;
+    expect(plan).toContain("HEXA 스탯 종류 바꾸기 — 코어 2개 × 1억 = 2억");
+    expect(plan).toContain("레벨은 그대로고 종류만 바꿔요");
+    expect(plan).toContain("코어 II: 크뎀(메인) 4·주스탯 10·마력 6 → 마력(메인) 4·주스탯 10·방무 6");
+  });
 });

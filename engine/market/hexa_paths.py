@@ -114,3 +114,88 @@ def hexa_stat_paths(pl, fragment_price: float, sunday: bool = False) -> list[dic
                         "per_100m": d / (o["cost"] / 1e8), "fragments": o["fragments"], "core": o["core"],
                         **({"target_level": o["target_level"]} if "target_level" in o else {}), "set_change": []})
     return out
+
+
+CHANGE_MESO = 1e8   # 스탯 종류 변경 1회(나무위키 HEXA 매트릭스 '스탯 변경 시 1억 메소', 2026-11-13 판)
+_SHORT = {"크리티컬 데미지 증가": "크뎀", "보스 데미지 증가": "보공", "방어율 무시 증가": "방무", "데미지 증가": "데미지",
+          "공격력 증가": "공격력", "마력 증가": "마력", "주력 스탯 증가": "주스탯"}
+
+
+def type_change(ev, items, snap) -> dict | None:
+    """HEXA 스탯 종류 바꾸기(2026-11-29): 코어마다 레벨은 그대로 두고 메인·부가 스탯의 종류만 바꾼다(코어당 1억 메소).
+    '레벨은 유지되고 종류만 바뀐다'는 사용자 확인(2026-11-29) — 공식 가이드·나무위키에는 교체 가능·1억 메소만 적혀 있다.
+    규칙(넥슨 공식 가이드 Articles/405): 한 코어에 같은 종류 중복 불가, 메인 스탯은 코어끼리 겹칠 수 없고, 부가 스탯은 같은 종류를 2개 코어까지.
+    고르기: 종류마다 1단위의 실딜(지금 세팅에서 잰 값, 방무는 스킬별 방무 반영)에 줄의 단위 수를 곱한 합이 가장 큰 배치(전부 따져 본다).
+    돌려주는 것: 바뀌는 코어·종류와 outcomes [(1.0, 지금 대비 스탯 변화)] — 실딜은 부르는 쪽이 그 세팅에서 다시 잰다. 바꿀 게 없으면 None."""
+    import itertools
+
+    import numpy as np
+    cores = [c for c in snap.hexa_stat if not _block(c["lines"], job_profile(snap.character_class))["unknown"]]
+    if not cores or len(cores) != len(snap.hexa_stat):
+        return None
+    job = job_profile(snap.character_class)
+    types = ["크리티컬 데미지 증가", "보스 데미지 증가", "방어율 무시 증가", "데미지 증가",
+             "마력 증가" if job.attack == "MATK" else "공격력 증가", "주력 스탯 증가"]
+    if any(n not in types for c in cores for n, _, _ in c["lines"]):
+        return None
+    none = _block([], job)
+    base = ev.index(items)
+    unit = {t: expected_index(ev, items, [(1.0, H.delta(_block([(t, 1, False)], job), none))]) / base - 1 for t in types}
+    IED = types.index("방어율 무시 증가")
+    shape = []                                               # 코어마다 (메인 단위 수, 부가 레벨 둘)
+    for c in cores:
+        shape.append((H._T["main_units"][next(lv for _, lv, m in c["lines"] if m)], [lv for _, lv, m in c["lines"] if not m]))
+    cands = []                                               # (단위 합 점수, 메인 배치, 부가 배치) — 메인 배치마다 위에서 몇 개씩
+    for mains in itertools.permutations(range(len(types)), len(cores)):
+        total, keep, count, picks = np.zeros(1), np.ones(1), np.zeros((1, len(types))), []
+        for (mu, subs), mi in zip(shape, mains):
+            pairs = [p for p in itertools.permutations([i for i in range(len(types)) if i != mi], len(subs))]
+            lines = [[(mi, mu)] + list(zip(p, subs)) for p in pairs]                     # 배치마다 (종류, 단위 수) 줄들
+            val = np.array([sum(u * unit[types[i]] for i, u in ln if i != IED) for ln in lines])
+            kept = np.array([float(np.prod([1 - u / 100 for i, u in ln if i == IED])) for ln in lines])   # 방무는 줄끼리 곱연산
+            keep = (keep[:, None] * kept[None, :]).reshape(-1)
+            one = np.zeros((len(pairs), len(types)))
+            for r, p in enumerate(pairs):
+                one[r, list(p)] = 1
+            total = (total[:, None] + val[None, :]).reshape(-1)
+            count = (count[:, None, :] + one[None, :, :]).reshape(-1, len(types))
+            picks.append(pairs)
+        total = total + unit[types[IED]] * 100 * (1 - keep)
+        total = np.where((count <= 2).all(axis=1), total, -np.inf)   # 부가 스탯은 같은 종류를 2개 코어까지
+        for i in np.argsort(total)[-3:]:
+            if not np.isfinite(total[i]):
+                continue
+            idx, chosen = int(i), []
+            for pairs in reversed(picks):
+                idx, r = divmod(idx, len(pairs))
+                chosen.append(pairs[r])
+            cands.append((float(total[i]), mains, list(reversed(chosen))))
+    # 단위 합은 근사다(방무 줄끼리는 곱으로 넣었지만 종류 사이의 곱은 빠져 있다 — 2026-11-29: 그냥 더한 1위가 실제로는 −0.22%였다).
+    # 점수 높은 배치 24개를 그 세팅에서 실제로 재서 가장 높은 것만, 지금보다 0.1% 넘게 오를 때만 쓴다
+    from engine.market.recommend import MIN_GAIN
+    job_cur = _block([x for c in cores for x in c["lines"]], job)
+    best = None
+    for _, mains, subs in sorted(cands, key=lambda c: -c[0])[:24]:
+        new_all, per_core = [], []
+        for c, mi, sp in zip(cores, mains, subs):
+            it = iter(sp)
+            new = [(types[mi], lv, True) if m else (types[next(it)], lv, False) for _, lv, m in c["lines"]]
+            new_all += new
+            per_core.append(new)
+        outcomes = [(1.0, H.delta(_block(new_all, job), job_cur))]
+        got = expected_index(ev, items, outcomes)
+        if got > base * (1 + MIN_GAIN / 100) and (best is None or got > best[0]):   # 노이즈 수준(0.1% 미만)이면 바꾸라고 하지 않는다
+            best = (got, per_core, outcomes)
+    if best is None:
+        return None
+    changed, labels = 0, []
+    show = lambda lines: "·".join(f"{_SHORT[n]}{'(메인)' if m else ''} {lv}" for n, lv, m in lines)  # noqa: E731
+    for c, new in zip(cores, best[1]):
+        if [n for n, _, _ in new] != [n for n, _, _ in c["lines"]]:
+            changed += 1
+            labels.append(f"코어 {'I' * c['core']}: {show(c['lines'])} → {show(new)}")
+    outcomes = best[2]
+    if not changed:
+        return None
+    return {"cost": changed * CHANGE_MESO, "cores": changed, "labels": labels,
+            "outcomes": outcomes}

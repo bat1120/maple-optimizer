@@ -191,9 +191,11 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
   const hexCoreCost = hexPicks.reduce((a, x) => a + x.cost, 0);
   const statPicks = (best?.mix?.picks || []).filter((x) => x.kind === "헥사스탯");  // HEXA 스탯 코어(확률이라 평균값)
   const hexStatCost = statPicks.reduce((a, x) => a + x.cost, 0);
-  const hexCost = hexCoreCost + hexStatCost;
+  const typePicks = (best?.mix?.picks || []).filter((x) => x.kind === "헥사종류");  // HEXA 스탯 종류 바꾸기(레벨 그대로, 코어당 1억)
+  const hexTypeCost = typePicks.reduce((a, x) => a + x.cost, 0);
+  const hexCost = hexCoreCost + hexStatCost + hexTypeCost;
   const cubeCost = (best?.mix?.cost || 0) - symCost - hexCost;
-  for (const x of (best?.mix?.picks || []).filter((p) => p.kind !== "심볼" && p.kind !== "헥사" && p.kind !== "헥사스탯")) {
+  for (const x of (best?.mix?.picks || []).filter((p) => p.kind !== "심볼" && p.kind !== "헥사" && p.kind !== "헥사스탯" && p.kind !== "헥사종류")) {
     const row = cubeSlots.find(([s]) => s === x.slot);
     if (row) row[1].push(x); else cubeSlots.push([x.slot, [x]]);
   }
@@ -411,6 +413,10 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                     <li><strong>HEXA 스탯 {statPicks.length}개</strong> <span className="muted small">— 조각 평균 {Math.round(statPicks.reduce((a, x) => a + x.fragments, 0)).toLocaleString()}개 × {fragMan.toLocaleString()}만{statPicks.some((x) => x.reset_meso) ? " + 초기화 메소" : ""} = {formatMeso(hexStatCost)}. 확률이라 조각 개수와 실딜 모두 평균이에요</span>
                       <span className="consult-plan-items">{lines(statPicks.map((x) => x.label))}</span></li>
                   )}
+                  {typePicks.map((x) => (
+                    <li key="hexa-type"><strong>HEXA 스탯 종류 바꾸기</strong> <span className="muted small">— 코어 {x.cores}개 × 1억 = {formatMeso(x.cost)}, 보스 실딜 {pct1(x.gain_pct)}쯤. 레벨은 그대로고 종류만 바꿔요(방무는 스킬별 방무를 넣어 쟀어요)</span>
+                      <span className="consult-plan-items">{lines(x.label.split(" / "))}</span></li>
+                  ))}
                   <li><strong>보스 실딜 {pct1(mixed.delta_pct)}</strong>
                     <span className="muted small"> — 강화 {bestRow.raise_cost ? bestRow.raise_cost_text : "없음"}{buyTotal ? ` + 살 템 ${formatMeso(buyTotal)}` : ""} + 큐브{symCost ? "·심볼" : ""}{hexCost ? "·헥사" : ""} {mixed.cost_text || "0"}{missing > 0 ? ` + 시세를 안 넣은 살 템 ${missing}개` : ""}</span></li>
                 </ol>
