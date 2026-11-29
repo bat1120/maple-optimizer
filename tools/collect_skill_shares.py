@@ -120,7 +120,9 @@ def collect(c: NexonClient, job: str, top: int, day: str) -> dict | None:
 def merge_job(data: dict, job: str, r: dict) -> bool:
     """표본이 기존보다 적은 결과로 덮어쓰지 않는다(2026-11-02: 렌 6명 → 1명으로 덮일 뻔). 바꿨으면 True."""
     old = data["jobs"].get(job)
-    if old and r["samples"] < old.get("samples", 0):
+    # 코어 레벨 없이 받아 둔 직업은 코어 레벨이 붙은 새 결과로 바꾼다(2026-11-29) — 표본이 절반 밑으로 줄어들 때만 빼고
+    gains_levels = bool(old) and not old.get("core_levels") and bool(r.get("core_levels")) and r["samples"] * 2 >= old.get("samples", 0)
+    if old and r["samples"] < old.get("samples", 0) and not gains_levels:
         return False
     data["jobs"][job] = r
     return True

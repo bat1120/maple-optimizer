@@ -105,3 +105,27 @@ def test_a_mixed_overall_ranking_is_not_taken_for_the_jobs_ranking():
     assert len(_rank(c, "제로", "2026-11-28")) == 200 and c.asked == ["초월자-제로"]
     c = C()
     assert len(_rank(c, "히어로", "2026-11-28")) == 0 and len(c.asked) == 3     # 섞인 목록뿐이고 그 안에 히어로가 없다
+
+
+def test_daily_plan_takes_missing_jobs_first_then_jobs_without_core_levels_and_waits_a_week_to_retry():
+    """하루 자동 수집(2026-11-29): 없는 직업 → 코어 레벨 없이 받아 둔 직업 순서. 최근 7일 안에 시도한 직업은 다시 부르지 않는다."""
+    import datetime as dt
+
+    from tools.collect_daily import plan, valid
+    jobs = {"히어로": {"samples": 3}, "제로": {"samples": 5, "core_levels": {"x": 30}}}
+    today = dt.date(2026, 11, 30)
+    names = ["히어로", "제로", "카인", "팬텀"]
+    assert plan(jobs, {}, today, names) == ["카인", "팬텀", "히어로"]
+    assert plan(jobs, {"카인": "2026-11-29", "히어로": "2026-11-20"}, today, names) == ["팬텀", "히어로"]
+    assert plan(jobs, {"카인": "2026-11-23"}, today, names)[0] == "카인"                 # 7일이 지나면 다시
+    assert valid({"samples": 3, "shares": {"a": 60.0, "b": 39.0}})
+    assert not valid({"samples": 3, "shares": {"a": 20.0}}) and not valid({"samples": 0, "shares": {"a": 100.0}})
+
+
+def test_a_result_with_core_levels_replaces_an_older_one_without_them():
+    data = {"jobs": {"히어로": {"samples": 3, "shares": {"a": 100.0}}}}
+    assert merge_job(data, "히어로", {"samples": 2, "shares": {"a": 100.0}, "core_levels": {"x": 30}})   # 2명이지만 코어 레벨이 있다
+    data = {"jobs": {"히어로": {"samples": 6, "shares": {"a": 100.0}}}}
+    assert not merge_job(data, "히어로", {"samples": 2, "shares": {"a": 100.0}, "core_levels": {"x": 30}})  # 절반 밑으로는 안 바꾼다
+    data = {"jobs": {"히어로": {"samples": 5, "shares": {"a": 100.0}, "core_levels": {"x": 30}}}}
+    assert not merge_job(data, "히어로", {"samples": 4, "shares": {"a": 100.0}, "core_levels": {"x": 30}})  # 이미 있으면 전 규칙 그대로

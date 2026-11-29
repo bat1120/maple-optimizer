@@ -57,6 +57,9 @@
 - `.env`·키·토큰 출력이나 커밋 (`NEXON_API_KEY`, `OPENAI_API_KEY`, `ADMIN_PASSWORD_HASH`, `SESSION_SECRET` 등)
 - 사람 몫 목표(H*) 수행 — 서버 생성·키 신청·Secrets 등록·게임 화면 조작은 사람이 한다
 - 넥슨·경매장 자동 수집, 내부 API 호출, 자동화 차단 우회 (2026-10-05: 경매장 API는 자동화 차단 신호로 막힘 → 화면 스캔만 쓴다)
+  - 예외(2026-11-29 사용자 지시 "이것도 자동으로 진행하게 만들어"): 직업 기준값(스킬 딜 지분)은 넥슨 **Open API**(공식, 발급받은 키)로
+    하루 한 번 자동 수집한다 — `tools/collect_daily.py`, Windows 작업 스케줄러 `maple-collect-skill-shares`(매일 04:30).
+    하루 상한 450회(운영과 같은 개발 단계 키, 하루 1,000회), 랭킹·연무장·HEXA 코어 레벨만. 경매장·내부 API 금지는 그대로다
 - 환산주스탯(MapleScouter) 자동 접근·계산 결과 사용·계산 로직 역추적 (약관 제15조·권리 조항, 2026-10-10 확인). 2026-10-13 운영자가 연동은 어렵다고 답함 → 북마크·확장 삭제, 사람이 손으로 비교하는 검증 기준으로만
 - 숫자 추정: 측정·관측값만 쓴다. 없으면 "측정값 없음". 가격은 `price_text`를 글자 그대로
   - 확률·비용·스탯 표처럼 확인이 필요한 데이터는 에이전트 판단(패턴 추정·기억)으로 고치지 않는다. 웹 검색으로 공식 출처
@@ -71,4 +74,7 @@
   `VISION_OCR=0`이면 끔), `server/vision.py`(AI 판독·검산·FrameCache), `web/src/watch.js`(브라우저 쪽 변화 감지).
   툴팁 찾기·건너뛰기는 AI 비용이 0이고, 같은 툴팁 재사용은 '같은 자리·글자·3초 안'일 때만(숫자 하나 다른 매물은 그림으로 못 가른다).
 - 계산 엔진: `engine/` — 실딜은 언제나 보스 세팅 기준. 큐브 확률표는 `engine/data/`(공식표).
+- 자동 수집이 main에 직접 올린다: `tools/collect_daily.py`는 `.data/auto-main`(origin/main 그대로인 작업 폴더)에서
+  `engine/data/skill_share.json`만 커밋해 main에 푸시한다. 그래서 작업 브랜치를 main에 올리기 전에 `git pull --rebase origin main`
+  (또는 merge)으로 그 커밋을 먼저 받아야 한다 — 안 받으면 푸시가 거절된다. 끄기: `schtasks /Change /TN maple-collect-skill-shares /DISABLE`
 - 배포: `main` 푸시 → `.github/workflows/deploy.yml`(테스트 → ghcr 이미지 → `DEPLOY_ENABLED`일 때 VM). Dockerfile은 서버가 import하는 패키지를 전부 COPY해야 한다(`tests/test_dockerfile.py`).
