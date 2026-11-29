@@ -166,7 +166,13 @@ def test_all_levels_paths_sum_the_costs_and_job_shares_are_scaled_to_my_core_lev
     maxed = snapshot(bundle("레테"))
     for c in maxed.hexa_cores:
         c["level"] = 30
-    assert shares_at(maxed, ref, 300.0) == pytest.approx(ref)                  # 코어가 전부 30레벨이면 그대로
+    assert shares_at(maxed, ref, 300.0, ref_levels={}) == pytest.approx(ref)   # 랭커를 30레벨로 볼 때: 코어가 전부 30레벨이면 그대로
+    # 2026-11-29: 레테도 랭커의 코어 레벨을 받았다(전부 30은 아니다 — 이터널 게이즈 19 등). 내 코어가 그 레벨과 같으면 그대로다
+    levels = job_shares("레테")["core_levels"]
+    same = snapshot(bundle("레테"))
+    for c in same.hexa_cores:
+        c["level"] = levels.get(c["name"], 30)
+    assert shares_at(same, ref, 300.0) == pytest.approx(ref)
 
 
 def test_paths_screen_uses_the_same_scaled_shares_as_the_recommended_mix(tmp_path):
