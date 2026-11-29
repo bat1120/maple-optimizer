@@ -50,22 +50,39 @@ def skill_ied(snap, names) -> dict[str, list[float]]:
     return {k: v for k, v in out.items() if k in set(names)}
 
 
-def armor_ratio(snap, boss_defense: float, ied_before: float, ied_after: float) -> float:
-    """방무가 ied_before → ied_after(%)로 바뀔 때 (스킬별로 잰 배율) ÷ (똑같이 잰 배율)."""
+def armor_model(snap, boss_defense: float):
+    """(방무 전 %, 방무 후 %) → (스킬별로 잰 배율) ÷ (똑같이 잰 배율)을 주는 함수. 지분·스킬 방무는 한 번만 읽는다
+    (Evaluator.index가 계획 한 번에 10만 번 넘게 불린다). 지분이 없으면 None — 보정하지 않는다."""
     shares = shares_for(snap, boss_defense)
-    if not shares or ied_before == ied_after:
-        return 1.0
-    d, k0, k1 = boss_defense / 100, 1 - ied_before / 100, 1 - ied_after / 100
-    f0, f1 = max(0.0, 1 - d * k0), max(0.0, 1 - d * k1)
-    if f0 <= 0:
-        return 1.0
+    if not shares:
+        return None
     own = skill_ied(snap, shares)
+    d = boss_defense / 100
     rest = max(0.0, 100.0 - sum(shares.values()))            # 지분 목록에 없는 딜: 스킬 방무 없음
-    total = rest * f1 / f0
+    whole = sum(shares.values()) + rest
+    rows = [(rest, 1.0)]
     for name, s in shares.items():
         keep = 1.0
         for x in own.get(name, ()):
             keep *= 1 - x / 100
-        a, b = max(0.0, 1 - d * k0 * keep), max(0.0, 1 - d * k1 * keep)
-        total += s * (b / a if a > 0 else 1.0)
-    return total / (sum(shares.values()) + rest) / (f1 / f0)
+        rows.append((s, keep))
+
+    def ratio(ied_before: float, ied_after: float) -> float:
+        if ied_before == ied_after:
+            return 1.0
+        k0, k1 = 1 - ied_before / 100, 1 - ied_after / 100
+        f0, f1 = max(0.0, 1 - d * k0), max(0.0, 1 - d * k1)
+        if f0 <= 0 or f1 <= 0:
+            return 1.0
+        total = 0.0
+        for s, keep in rows:
+            a, b = max(0.0, 1 - d * k0 * keep), max(0.0, 1 - d * k1 * keep)
+            total += s * (b / a if a > 0 else 1.0)
+        return total / whole / (f1 / f0)
+    return ratio
+
+
+def armor_ratio(snap, boss_defense: float, ied_before: float, ied_after: float) -> float:
+    """방무가 ied_before → ied_after(%)로 바뀔 때 (스킬별로 잰 배율) ÷ (똑같이 잰 배율)."""
+    model = armor_model(snap, boss_defense)
+    return model(ied_before, ied_after) if model else 1.0

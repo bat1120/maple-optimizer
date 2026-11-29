@@ -134,7 +134,9 @@ def test_budget_mode_fills_the_budget_and_skips_what_it_cannot_afford():
     """2026-11-23: 예산 모드 — 남은 돈으로 못 사는 단계는 건너뛰고 그다음 효율 단계로 채운다. 예산을 넘지 않는다."""
     snap = snapshot(bundle("레테"))
     setting = rank_settings(snap, BOSS, CAT)[0][0]
-    budget = 5_000_000_000
+    # 35억: 32억대까지 쌓은 뒤 6억대 심볼이 안 들어가 건너뛰고 2억짜리 추옵으로 이어진다. 2026-11-29 전에는 50억으로 봤는데,
+    # 그때 건너뛰던 보조무기 큐브(방무 줄)가 스킬별 방무 반영으로 순서가 뒤로 밀려 50억에서는 건너뛴 뒤 이어지는 단계가 없어졌다
+    budget = 3_500_000_000
     r = target_roadmap(snap, setting, BOSS, CAT, Events(), [], 100.0, 1e9, budget=budget, flames=True)
     assert r["steps"] and r["total_cost"] <= budget
     skipped = r["skipped_first"]

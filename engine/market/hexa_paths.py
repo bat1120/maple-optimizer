@@ -95,11 +95,7 @@ def expected_index(ev, items, outcomes, extra: dict | None = None) -> float:
         merged = dict(extra or {})
         merged["pct"] = merged.get("pct", StatBlock()) + e["pct"]
         merged["nopct"] = merged.get("nopct", StatBlock()) + e["nopct"]
-        idx = ev.index(items, merged)
-        if e["pct"].ied:   # 방무가 바뀌는 선택지: 자체 방무가 있는 스킬은 덜 오른다(2026-11-29, engine/market/skill_ied)
-            from engine.market.skill_ied import armor_ratio
-            idx *= armor_ratio(ev.snap, ev.boss.defense, ev.ied(items, extra or None), ev.ied(items, merged))
-        total += q * idx
+        total += q * ev.index(items, merged)   # 스킬별 방무는 Evaluator.index가 넣는다(engine/market/skill_ied)
     return total
 
 

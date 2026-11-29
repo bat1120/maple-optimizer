@@ -90,8 +90,10 @@ def test_hexa_stat_ied_counts_each_skills_own_defense_ignore():
         pl = _Planner(snap, rank_settings(snap, boss, cat)[0][0], boss, cat, None)
         none = H.stat_block([], "INT")
         one = lambda name: (expected_index(pl.ev, pl.items, [(1.0, H.delta(H.stat_block([(name, 10, True)], "INT"), none))]) / pl.base - 1) * 100  # noqa: E731
+        got = one("방어율 무시 증가"), one("주력 스탯 증가")
+        pl.ev._armor = None                                # 스킬별 방무를 끈 값(전 계산)
         uniform = (pl.ev.index(pl.items, H.delta(H.stat_block([("방어율 무시 증가", 10, True)], "INT"), none)) / pl.base - 1) * 100
-        return snap, uniform, one("방어율 무시 증가"), one("주력 스탯 증가")
+        return snap, uniform, *got
 
     snap, uniform, own_only, main = gains([{"skill_name": "이딕트-이그노어 가드", "skill_level": 0, "skill_effect": None}])
     assert snap.hyper_passives == {}                                       # 0레벨은 안 찍은 것

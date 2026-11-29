@@ -65,6 +65,8 @@ class Evaluator:
         self._cal = calibrate(snap, catalog)
         self._job = job_profile(snap.character_class)
         self._base_cr = None
+        self._base_ied = None    # 지금 세팅의 방무(%) — 스킬별 방무 보정의 기준
+        self._armor = False      # engine/market/skill_ied.armor_model(아직 안 만듦 = False, 지분 없음 = None)
 
     def base_items(self) -> dict[str, Item]:
         return preset_items(self.snap, self.setting.equipment)
@@ -88,4 +90,13 @@ class Evaluator:
             self._base_cr = predict(self._cal, sources_for(self.snap, self.setting, self.catalog, self.base_items())).cr
         crit_rate = effective_crit(pred.cr, self._base_cr)
         fm = force_mult(self.boss, character_force(self.snap, self.setting, (extra or {}).get("force")))
-        return boss_index(pred, self._job, items["무기"].part, self.boss, crit_rate, fm)
+        idx = boss_index(pred, self._job, items["무기"].part, self.boss, crit_rate, fm)
+        # 스킬별 방무(2026-11-29): 방무가 지금 세팅과 달라지면, 자체 방무가 있는 스킬은 덜 오르내린다 — 딜 지분으로 가중한 배율로 바로잡는다
+        # (잠재능력의 방무 줄·HEXA 스탯 방무·세트 효과 방무 모두 같은 식. 지금 세팅에서는 1이라 기준 지수는 그대로다)
+        if self._armor is False:
+            from engine.market.skill_ied import armor_model
+            self._armor = armor_model(self.snap, self.boss.defense)
+            self._base_ied = predict(self._cal, sources_for(self.snap, self.setting, self.catalog, self.base_items())).ied
+        if self._armor is not None and pred.ied != self._base_ied:
+            idx *= self._armor(self._base_ied, pred.ied)
+        return idx
