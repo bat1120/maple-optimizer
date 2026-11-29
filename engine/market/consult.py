@@ -23,6 +23,28 @@ from engine.stats.snapshot import CharacterSnapshot, Setting
 ACCESSORY_PARTS = ("반지", "펜던트", "귀고리", "얼굴장식", "눈장식", "벨트", "포켓 아이템", "뱃지")
 ACCESSORY_SETS = ("칠흑의 보스 세트", "여명의 보스 세트", "보스 장신구 세트", "광휘의 보스 세트")
 STARS = (17, 18, 21, 22)  # 2026-11-16·2026-11-26 사용자: 대표적인 성
+# 2026-11-29 사용자: "26~27성 둘둘일 텐데 22성이면 2.4% 세진다고? … 모든 유저에 대해 스펙업이 어떤 게 효율인지 나타내는 거잖아" —
+# 목표 성을 17·18·21·22로만 두면 이미 그보다 높은 유저에게는 할 말이 없다. 대표 성 위로 23~30성을 잇고, 캐릭터의 지금 성 근처 네 개를 쓴다
+STAR_LADDER = (17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+
+
+def stars_for(snap: CharacterSnapshot, setting: Setting) -> tuple[int, ...]:
+    """이 캐릭터에게 보여 줄 목표 성(네 개, 높은 유저는 22성을 더해 다섯 개): 스타포스가 붙는 템들의 가운데 성(중앙값) 바로 아래 단계부터.
+    가운데가 18성이면 17·18·21·22(전과 같다), 22성이면 21·22·23·24, 26성이면 25·26·27·28. 30성을 넘지 않는다."""
+    import statistics
+
+    from engine.enhance.starforce_stats import eligible
+    from engine.stats.residual import preset_items
+    worn = [it.starforce for it in preset_items(snap, setting.equipment).values() if eligible(it) and it.starforce > 0]
+    if not worn:
+        return STARS
+    mid = statistics.median_low(worn)
+    at = max([i for i, s in enumerate(STAR_LADDER) if s <= mid] or [0])
+    start = min(max(0, at - 1), len(STAR_LADDER) - len(STARS))
+    picked = STAR_LADDER[start:start + len(STARS)]
+    # 높은 성만 두면 가진 메소로 어느 목표도 못 가는 일이 생긴다(실측: 26성 유저, 3000억 — 25성 목표가 1조 4천억). 22성 밑으로 남은 템을
+    # 22성까지 올리는 목표를 같이 둔다(23성 이상에서 파괴되면 22성 흔적으로 남는 그 22성)
+    return picked if picked[0] <= 22 else (22, *picked)
 NONE = "-"
 
 
@@ -313,4 +335,5 @@ def _goals(sw: _Swapper, trial: dict, raws: dict, order: list[str], pieces: dict
     return out
 
 
-__all__ = ["ACCESSORY_PARTS", "ACCESSORY_SETS", "ADDITIONALS", "ARMOR_SLOTS", "POTENTIALS", "STARS", "accessory_builds", "accessory_candidates", "consult"]
+__all__ = ["ACCESSORY_PARTS", "ACCESSORY_SETS", "ADDITIONALS", "ARMOR_SLOTS", "POTENTIALS", "STARS", "STAR_LADDER", "accessory_builds",
+           "accessory_candidates", "consult", "stars_for"]

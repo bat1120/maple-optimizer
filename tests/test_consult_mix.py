@@ -214,3 +214,33 @@ def test_type_change_pick_also_reports_its_gain_on_the_current_gear():
     tc = [x for x in mix(snap, setting, b, service.CATALOG, 21, 3000e8)["picks"] if x["kind"] == "헥사종류"]
     assert len(tc) == 1
     assert tc[0]["now_pct"] == pytest.approx(-0.037, abs=0.01) and tc[0]["gain_pct"] > 0.7
+
+
+def test_star_targets_follow_the_characters_own_stars():
+    """2026-11-29 사용자: "26~27성 둘둘일 텐데 22성이면 2.4% 세진다고? … 모든 유저에 대해 스펙업이 어떤 게 효율인지 나타내는 거잖아" —
+    목표 성이 17·18·21·22뿐이라 이미 그보다 높은 유저에게는 23성 이상 강화가 선택지에 없었다.
+    캐릭터의 가운데 성 바로 아래 단계부터 네 개를 쓰고, 그게 22성보다 높게 시작하면 '22성까지 따라잡기'를 같이 둔다."""
+    import copy
+
+    from engine.market.consult import STARS, stars_for
+    from engine.market.paths import SF_TARGETS
+    from helpers import bundle
+    raw = bundle("레테")
+    b = service.boss(300.0)
+
+    def stars(star):
+        bd = copy.deepcopy(raw)
+        if star is not None:
+            for key, val in bd["character/item-equipment"].items():
+                if key.startswith("item_equipment") and isinstance(val, list):
+                    for it in val:
+                        if int(it.get("starforce") or 0) > 0:
+                            it["starforce"] = str(star)
+        snap = snapshot(bd)
+        return stars_for(snap, service.rank_settings(snap, b, service.CATALOG)[0][0])
+    assert stars(None) == STARS == (17, 18, 21, 22)          # 저장해 둔 레테(가운데 18성): 전과 같다
+    assert stars(22) == (21, 22, 23, 24)
+    assert stars(26) == (22, 25, 26, 27, 28)
+    assert stars(30) == (22, 27, 28, 29, 30)                 # 30성을 넘지 않는다
+    assert stars(12) == (17, 18, 21, 22)
+    assert max(SF_TARGETS) == 30                             # 한 템씩 올리는 계획도 30성까지 본다(전에는 25성)

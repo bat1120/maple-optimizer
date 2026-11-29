@@ -682,7 +682,8 @@ def consult(snap: CharacterSnapshot, defense: float, cooldown_main_pct: float | 
     setting = rank_settings(snap, b, CATALOG)[0][0]
     from engine.market.events import Events
     events = events or Events()
-    builds = consult_builds(snap, setting, b, CATALOG, cooldown_main_pct=cooldown_main_pct, sf=events.starforce())
+    from engine.market.consult import stars_for
+    builds = consult_builds(snap, setting, b, CATALOG, stars=stars_for(snap, setting), cooldown_main_pct=cooldown_main_pct, sf=events.starforce())
     for o in builds:
         o["raise_cost_text"] = meso_text(o["raise_cost"]) if o["raise_cost"] else None
         for r in o["raise"]:
@@ -769,7 +770,8 @@ def consult_best(snap: CharacterSnapshot, defense: float, total: float, prices: 
     setting = rank_settings(snap, b, CATALOG)[0][0]
     from engine.market.events import Events
     events = events or Events()
-    r = best_star(snap, setting, b, CATALOG, total, prices, cooldown_main_pct=cooldown_main_pct, sf=events.starforce(),
+    from engine.market.consult import stars_for
+    r = best_star(snap, setting, b, CATALOG, total, prices, stars=stars_for(snap, setting), cooldown_main_pct=cooldown_main_pct, sf=events.starforce(),
                   builds_for=(lambda star: builds_for(star, setting, b)) if builds_for else None, fragment_price=fragment_price, erda=erda)
     for x in r["stars"]:
         x["raise_cost_text"] = meso_text(x["raise_cost"]) if x["raise_cost"] else "0"

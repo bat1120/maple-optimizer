@@ -68,7 +68,7 @@ def _entry(slot, path, cost, delta, **kw) -> dict:
     return {"slot": slot, "path": path, "cost": cost, "delta_pct": delta, "per_100m": delta / (cost / 1e8), **kw}
 
 
-SF_TARGETS = (17, 18, 19, 20, 21, 22, 23, 24, 25)  # 목표 성 후보(지금 성보다 높고 최대 성 이하만)
+SF_TARGETS = tuple(range(17, 31))  # 목표 성 후보(지금 성보다 높고 최대 성 이하만). 2026-11-29: 25성까지만 보던 것을 30성까지 — 26성 이상 유저에게 할 강화가 없었다
 SF_PER_SLOT = 2  # 부위마다 억당 효율 상위 목표 성만(목록이 스타포스로 넘치지 않게)
 
 
