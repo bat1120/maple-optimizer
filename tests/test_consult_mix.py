@@ -205,3 +205,12 @@ def test_owned_sol_erda_caps_the_hexa_cores_the_mix_may_pick():
     assert not [x for x in prev["picks"] if x["kind"] == "헥사"]
     same = mix(snap, setting, b, service.CATALOG, 22, 3000e8, erda=used(free))
     assert same["delta_pct"] == pytest.approx(free["delta_pct"])              # 넉넉한 한도는 결과를 바꾸지 않는다
+
+
+def test_type_change_pick_also_reports_its_gain_on_the_current_gear():
+    """2026-11-29 사용자: "환산주스탯에서 헥사 최적화하면 그냥 똑같이 나오던데" — 추천 조합의 종류 바꾸기는 갈아탄 뒤 세팅에서 잰 값이다.
+    같은 배치를 지금 템 그대로에서 잰 값(now_pct)을 같이 준다: 저장해 둔 레테는 지금 템에서는 오르지 않고(-0.04%), 갈아탄 뒤에는 +0.7% 넘게 오른다."""
+    snap, setting, b = _setup()
+    tc = [x for x in mix(snap, setting, b, service.CATALOG, 21, 3000e8)["picks"] if x["kind"] == "헥사종류"]
+    assert len(tc) == 1
+    assert tc[0]["now_pct"] == pytest.approx(-0.037, abs=0.01) and tc[0]["gain_pct"] > 0.7

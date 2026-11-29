@@ -257,12 +257,14 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
                 {"label": so["name"], "target": [], "cost": float(so["cost"]), "gain_pct": 0.0, "name": "HEXA 스탯", "group": "헥사", "kept": True,
                  "outcomes": so["outcomes"], "fragments": so["fragments"], "reset_meso": so["reset_meso"]})
         # 종류 바꾸기(2026-11-29): 레벨은 그대로, 종류만(코어당 1억) — 가장 좋은 배치 하나를 선택지로 넣는다
-        from engine.market.hexa_paths import type_change
+        from engine.market.hexa_paths import expected_index, type_change
         tc = type_change(sw.pl.ev, base_items, snap)
         if tc:
             options[("HEXA 스탯 종류", "헥사종류")] = [
                 {"label": " / ".join(tc["labels"]), "target": [], "cost": float(tc["cost"]), "gain_pct": 0.0, "name": "HEXA 스탯 종류 바꾸기",
-                 "group": "헥사", "kept": True, "outcomes": tc["outcomes"], "cores": tc["cores"]}]
+                 "group": "헥사", "kept": True, "outcomes": tc["outcomes"], "cores": tc["cores"],
+                 # 같은 배치를 지금 템 그대로에서 잰 값(2026-11-29) — 갈아탄 뒤에만 이득인 배치인지 화면에 적는다
+                 "now_pct": (expected_index(sw.pl.ev, sw.pl.items, tc["outcomes"]) / sw.pl.base - 1) * 100}]
     for (s, kind), opts in options.items():                 # 칸별 몫을 기준 세팅에서 다시 잰다
         for o in opts:
             if kind in ("헥사스탯", "헥사종류"):
@@ -337,7 +339,7 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
               **({"tries": o["tries"]} if kind == "추옵" else {}),
               **({"fragments": o["fragments"], "erda": o["erda"]} if kind == "헥사" else {}),
               **({"fragments": o["fragments"], "reset_meso": o["reset_meso"]} if kind == "헥사스탯" else {}),
-              **({"cores": o["cores"]} if kind == "헥사종류" else {})}
+              **({"cores": o["cores"], "now_pct": o["now_pct"]} if kind == "헥사종류" else {})}
              for (s, kind), o in chosen.items()]
     picks.sort(key=lambda x: -x["gain_pct"] / x["cost"])
     return {"starforce": star, "budget": budget, "base_delta_pct": base_delta, "delta_pct": delta,

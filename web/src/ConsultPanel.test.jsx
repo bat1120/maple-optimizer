@@ -431,7 +431,7 @@ describe("목표 세팅 컨설팅", () => {
 
   it("HEXA 스탯 종류 바꾸기는 헥사 비용에 넣고, 할 일에 바뀌는 종류를 적는다", async () => {
     const withType = { ...BEST, hexa: "ok", mix: { ...BEST.mix, picks: [...BEST.mix.picks,
-      { slot: "헥사", kind: "헥사종류", name: "HEXA 스탯 종류 바꾸기", group: "헥사", kept: true, cores: 2, target: [], cost: 2e8, cost_text: "2억", gain_pct: 0.31,
+      { slot: "헥사", kind: "헥사종류", name: "HEXA 스탯 종류 바꾸기", group: "헥사", kept: true, cores: 2, target: [], cost: 2e8, cost_text: "2억", gain_pct: 0.31, now_pct: -0.037,
         label: "코어 I: 주스탯(메인) 7·크뎀 6·마력 7 → 주스탯(메인) 7·마력 6·크뎀 7 / 코어 II: 크뎀(메인) 4·주스탯 10·마력 6 → 마력(메인) 4·주스탯 10·방무 6" }] } };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? withType : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
@@ -443,6 +443,9 @@ describe("목표 세팅 컨설팅", () => {
     const plan = screen.getByRole("list", { name: "할 일 순서" }).textContent;
     expect(plan).toContain("HEXA 스탯 종류 바꾸기 — 코어 2개 × 1억 = 2억");
     expect(plan).toContain("레벨은 그대로고 종류만 바꿔요");
+    // 2026-11-29 사용자: "환산주스탯에서 최적화하면 그냥 똑같이 나오던데" — 지금 템에서는 지금 배치가 맞고, 갈아탄 뒤에만 이득이라는 걸 적는다
+    expect(plan).toContain("이 조합대로 템을 다 맞춘 뒤 기준이에요");
+    expect(plan).toContain("지금 템 그대로면 오르지 않아서(−0.04%) 지금 배치가 맞아요");
     expect(plan).toContain("코어 II: 크뎀(메인) 4·주스탯 10·마력 6 → 마력(메인) 4·주스탯 10·방무 6");
   });
 });
