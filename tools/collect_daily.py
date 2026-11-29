@@ -11,6 +11,8 @@ Windows 작업 스케줄러(작업 이름 maple-collect-skill-shares)가 하루 
 - 받은 값은 올리기 전에 검사한다(표본 1명 이상, 지분 합 80~120%). 이상하면 그 직업은 버린다
 - 올리기: 작업 중인 브랜치를 건드리지 않게 따로 둔 작업 폴더(.data/auto-main, origin/main 그대로)에서
   engine/data/skill_share.json만 바꿔 커밋하고 main에 올린다 → 평소처럼 테스트를 거쳐 운영에 배포된다
+- 올리기 전에 그 작업 폴더에서 전체 테스트를 돌린다(2026-11-29: 레테 기준값이 바뀌어 테스트 하나가 걸리고 배포가 실패했다).
+  실패하면 올리지 않고 무엇이 걸렸는지 알린다 — 받은 값은 .data/collect_pending.json에 남긴다
 - 다 받았으면 아무것도 부르지 않고 끝난다
 """
 from __future__ import annotations
@@ -30,6 +32,7 @@ from tools.collect_skill_shares import Budget, OutOfBudget, collect, merge_job  
 
 WORK = ROOT / ".data" / "auto-main"
 STATE = ROOT / ".data" / "collect_state.json"
+PENDING = ROOT / ".data" / "collect_pending.json"
 DATA = pathlib.Path("engine") / "data" / "skill_share.json"
 RETRY_DAYS = 7
 
@@ -65,6 +68,19 @@ def prepare_work() -> pathlib.Path:
     return WORK / DATA
 
 
+def run_tests(work: pathlib.Path) -> list[str]:
+    """작업 폴더에서 배포와 같은 테스트를 돌린다 — 걸린 테스트 이름들(없으면 통과). 돌리지 못했으면 그 사실을 한 줄로."""
+    try:
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "--ignore=tests/goals", "-p", "no:cacheprovider"], cwd=work,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1500)
+    except Exception as e:  # noqa: BLE001 — 못 돌렸으면 올리지 않는다
+        return [f"테스트를 돌리지 못함: {type(e).__name__}"]
+    if r.returncode == 0:
+        return []
+    failed = [ln.split(" - ")[0].removeprefix("FAILED ").strip() for ln in r.stdout.splitlines() if ln.startswith("FAILED ")]
+    return failed or [f"pytest 종료 코드 {r.returncode}"]
+
+
 def say(text: str) -> None:
     try:
         subprocess.run([sys.executable, str(ROOT / "tools" / "notify_telegram.py"), "--say", text], cwd=ROOT, check=False,
@@ -79,6 +95,7 @@ def main() -> int:
     ap.add_argument("--top", type=int, default=5)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-push", action="store_true")
+    ap.add_argument("--skip-tests", action="store_true", help="올리기 전 테스트를 건너뛴다(배포 쪽 테스트는 그대로 돈다)")
     a = ap.parse_args()
     today = dt.date.today()
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
@@ -117,13 +134,19 @@ def main() -> int:
     pushed = ""
     if done:
         out.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        _git("add", str(DATA).replace("\\", "/"), cwd=WORK)
-        _git("commit", "-m", f"feat(data): daily skill-share collection {today.isoformat()} ({len(done)} jobs)", cwd=WORK)
-        if a.no_push:
-            pushed = "올리지 않음(--no-push)"
+        failed = [] if a.skip_tests else run_tests(WORK)
+        if failed:
+            PENDING.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            _git("checkout", "--", str(DATA).replace("\\", "/"), cwd=WORK)
+            pushed = f"테스트 {len(failed)}개가 걸려 올리지 않음: {', '.join(failed[:5])} (받은 값은 .data/collect_pending.json)"
         else:
-            _git("push", "origin", "HEAD:main", cwd=WORK)
-            pushed = "main에 올림(테스트 뒤 운영 배포)"
+            _git("add", str(DATA).replace("\\", "/"), cwd=WORK)
+            _git("commit", "-m", f"feat(data): daily skill-share collection {today.isoformat()} ({len(done)} jobs)", cwd=WORK)
+            if a.no_push:
+                pushed = "올리지 않음(--no-push)"
+            else:
+                _git("push", "origin", "HEAD:main", cwd=WORK)
+                pushed = "main에 올림(테스트 뒤 운영 배포)"
     left = len(plan(data["jobs"], state, today))
     lines = [f"직업 기준값 자동 수집 {today.isoformat()}", f"받음 {len(done)}개: {', '.join(done) or '없음'}"]
     if empty:

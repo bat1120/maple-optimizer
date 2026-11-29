@@ -129,3 +129,25 @@ def test_a_result_with_core_levels_replaces_an_older_one_without_them():
     assert not merge_job(data, "히어로", {"samples": 2, "shares": {"a": 100.0}, "core_levels": {"x": 30}})  # 절반 밑으로는 안 바꾼다
     data = {"jobs": {"히어로": {"samples": 5, "shares": {"a": 100.0}, "core_levels": {"x": 30}}}}
     assert not merge_job(data, "히어로", {"samples": 4, "shares": {"a": 100.0}, "core_levels": {"x": 30}})  # 이미 있으면 전 규칙 그대로
+
+
+def test_daily_collection_names_the_failed_tests_and_passes_when_pytest_passes(monkeypatch, tmp_path):
+    """2026-11-29: 새로 받은 레테 기준값 때문에 테스트 하나가 걸려 배포가 실패했다 — 올리기 전에 같은 테스트를 돌려 걸리면 올리지 않는다."""
+    import subprocess
+
+    from tools import collect_daily as d
+
+    class R:
+        def __init__(self, code, out):
+            self.returncode, self.stdout = code, out
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: R(0, "833 passed"))
+    assert d.run_tests(tmp_path) == []
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: R(1, "FAILED tests/test_hexa_core.py::test_x - AssertionError: boom\n1 failed"))
+    assert d.run_tests(tmp_path) == ["tests/test_hexa_core.py::test_x"]
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: R(2, "collection error"))
+    assert d.run_tests(tmp_path) == ["pytest 종료 코드 2"]
+
+    def boom(*a, **k):
+        raise FileNotFoundError("uv")
+    monkeypatch.setattr(subprocess, "run", boom)
+    assert d.run_tests(tmp_path) == ["테스트를 돌리지 못함: FileNotFoundError"]

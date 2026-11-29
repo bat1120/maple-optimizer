@@ -417,7 +417,9 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                     <li key="hexa-type"><strong>HEXA 스탯 종류 바꾸기</strong> <span className="muted small">— 코어 {x.cores}개 × 1억 = {formatMeso(x.cost)}, 보스 실딜 {pct1(x.gain_pct)}쯤. 레벨은 그대로고 종류만 바꿔요(방무는 스킬별 방무를 넣어 쟀어요)
                       {x.now_pct != null && <> <b>이 조합대로 템을 다 맞춘 뒤 기준이에요.</b> {x.now_pct < 0.1
                         ? <>지금 템 그대로면 오르지 않아서({x.now_pct >= 0 ? "+" : "−"}{Math.abs(x.now_pct).toFixed(2)}%) 지금 배치가 맞아요. 템을 맞춘 다음 마지막에 바꾸세요</>
-                        : <>지금 템 그대로면 +{x.now_pct.toFixed(2)}%뿐이라 템을 맞춘 다음 마지막에 바꾸세요(종류끼리 차이가 작아 다른 계산기와 순위가 다를 수 있어요)</>}</>}</span>
+                        : x.now_pct >= x.gain_pct * 0.7
+                          ? <>지금 템 그대로여도 +{x.now_pct.toFixed(2)}% 올라서 먼저 바꿔도 돼요</>
+                          : <>지금 템 그대로면 +{x.now_pct.toFixed(2)}%뿐이라 템을 맞춘 다음 마지막에 바꾸세요(종류끼리 차이가 작아 다른 계산기와 순위가 다를 수 있어요)</>}</>}</span>
                       <span className="consult-plan-items">{lines(x.label.split(" / "))}</span></li>
                   ))}
                   <li><strong>보스 실딜 {pct1(mixed.delta_pct)}</strong>
