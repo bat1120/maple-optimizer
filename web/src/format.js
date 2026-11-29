@@ -4,9 +4,12 @@
 export const SCOUTER_DIFF_NOTE = "환산 주스탯은 이 사이트 기준(지금 상태·보스 세팅의 실딜)이에요. 환산주스탯(MapleScouter)은 도핑·버프를 모두 켠 기준이라, 같은 템이라도 오르는 숫자가 달라요.";
 
 export function formatMeso(meso) {
-  const eok = Math.floor(meso / 100_000_000);
+  // 1조부터는 조 단위로 끊는다(2026-11-29: "30000억" → "3조")
+  const jo = Math.floor(meso / 1_000_000_000_000);
+  const eok = Math.floor((meso % 1_000_000_000_000) / 100_000_000);
   const man = Math.floor((meso % 100_000_000) / 10_000);
   const parts = [];
+  if (jo) parts.push(`${jo}조`);
   if (eok) parts.push(`${eok}억`);
   if (man) parts.push(`${man}만`);
   return parts.length ? parts.join(" ") : `${meso}`;

@@ -176,8 +176,8 @@ def meso_text(v: float | None) -> str | None:
     """메소 → "327억 9999만". 만 미만은 버린다(답변에 그대로 인용하도록 도구 결과에 싣는다)."""
     if v is None:
         return None
-    eok, man = int(v // 100_000_000), int(v % 100_000_000 // 10_000)
-    return " ".join(p for p in (f"{eok}억" if eok else "", f"{man}만" if man else "") if p) or f"{int(v)}"
+    jo, eok, man = int(v // 10**12), int(v % 10**12 // 100_000_000), int(v % 100_000_000 // 10_000)   # 1조부터는 조 단위(2026-11-29)
+    return " ".join(p for p in (f"{jo}조" if jo else "", f"{eok}억" if eok else "", f"{man}만" if man else "") if p) or f"{int(v)}"
 
 
 _NO_TOTAL = "총 옵션이 없어 평가하지 않았어요 — 툴팁 윗부분이 보이게 띄워 주세요"

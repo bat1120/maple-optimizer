@@ -5,6 +5,9 @@ describe("formatMeso", () => {
   it("억·만 단위로 표시", () => {
     expect(formatMeso(4_530_000_000)).toBe("45억 3000만");
     expect(formatMeso(100_000_000)).toBe("1억");
+    expect(formatMeso(3_000_000_000_000)).toBe("3조");
+    expect(formatMeso(1_234_567_890_000)).toBe("1조 2345억 6789만");
+    expect(parsePrice(formatMeso(1_234_567_890_000))).toBe(1_234_567_890_000);
     expect(formatMeso(25_000_000)).toBe("2500만");
   });
 });

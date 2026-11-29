@@ -167,3 +167,21 @@ def test_all_levels_paths_sum_the_costs_and_job_shares_are_scaled_to_my_core_lev
     for c in maxed.hexa_cores:
         c["level"] = 30
     assert shares_at(maxed, ref, 300.0) == pytest.approx(ref)                  # 코어가 전부 30레벨이면 그대로
+
+
+def test_paths_screen_uses_the_same_scaled_shares_as_the_recommended_mix(tmp_path):
+    """2026-11-29: path comparison used the raw ranker shares while the mix scaled them to my core levels,
+    so the same core showed two numbers. Both now use shares_at."""
+    from fastapi.testclient import TestClient
+
+    from engine.market.hexa_core_paths import shares_at
+    from server.app import create_app
+    snap = snapshot(bundle("레테"))
+    c = TestClient(create_app(lambda n, d: bundle("레테"), str(tmp_path / "c.sqlite3")))
+    r = c.get("/api/character/x/paths?fragment_price=7000000&boss_defense=300").json()
+    got = {p["name"]: p["delta_pct"] for p in r["all"] if p["path"] == "HEXA 코어"}
+    want = {p["name"]: p["delta_pct"] for p in core_paths(snap, shares_at(snap, job_shares("레테")["shares"], 300.0), 7_000_000, 300.0, "x")}
+    assert got and set(got) <= set(want) and got == pytest.approx({n: want[n] for n in got})   # the screen drops tiny gains
+    raw = {p["name"]: p["delta_pct"] for p in core_paths(snap, job_shares("레테")["shares"], 7_000_000, 300.0, "x")}
+    low = "오버로드 : 이터널 게이즈 1→2레벨"                                   # a level-1 core: its share shrinks, so does its gain
+    assert want[low] < raw[low] and (low not in got or got[low] == pytest.approx(want[low]))
