@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getBudgetRoadmap } from "./api.js";
+import { getBudgetRoadmap, getSwaps, SF_EVENTS, SHINING } from "./api.js";
 import { formatMeso, parsePrice } from "./format.js";
 import { hashFor } from "./router.js";
 import { stepName } from "./flow.js";
@@ -40,6 +40,37 @@ function CopyLink() {
   return <button type="button" className="ghost small mobile-only-inline copy-link" onClick={copy}>{done ? "주소를 복사했어요" : "이 화면 주소 복사"}</button>;
 }
 
+// 템을 바꾸는 선택(2026-11-30): 계획은 지금 템을 그대로 두는 답이라, 다른 템(다른 세트)으로 바꿨을 때를 같은 화면에 둔다.
+// 부위마다 가장 많이 오르는 템 하나 — 세트 개수를 다시 세서 세트 효과 변화가 들어간 보스 실딜(서버 /swaps, 바꿀 템은 지금 템과 같은 성).
+// 시세는 넥슨이 주지 않아 순서에 끼워 넣지 못한다 — 대신 '얼마 이하면 계획의 몇 번보다 효율이 높은지'(실딜 ÷ 그 단계의 1억당 효율)를 적는다.
+const SET_SHORT = (n) => String(n).replace("의 보스 세트", "").replace(" 세트", "");
+export function SwapChoices({ swaps, steps }) {
+  if (!swaps) return null;
+  const best = new Map();
+  for (const r of swaps) if (r.same > 0.05 && (!best.has(r.slot) || r.same > best.get(r.slot).same)) best.set(r.slot, r);
+  const rows = [...best.values()].sort((a, b) => b.same - a.same).slice(0, 5);
+  if (!rows.length) return null;
+  const real = steps.filter((s) => s.per_100m > 0);
+  const top = real[0], last = real[real.length - 1];
+  const under = (r, s) => formatMeso(Math.floor((r.same / s.per_100m) * 1e8 / 1e8) * 1e8);
+  return (
+    <section className="plan-swaps" aria-label="템을 바꾸는 선택">
+      <h3 className="plan-swaps-title">템을 바꾸면 <span className="muted small">— 다른 세트 효과까지 넣은 보스 실딜이에요. 위 순서에는 들어 있지 않아요(시세를 몰라서요)</span></h3>
+      <ul className="plan-swaps-list">
+        {rows.map((r) => (
+          <li key={r.slot}>
+            <span className="plan-what"><strong>{r.slot} {r.current.name} → {r.name}</strong>
+              <span className="muted small plan-sub-full">{r.starforce}성 · {r.set_change?.length ? r.set_change.map((c) => `${SET_SHORT(c.set)} ${c.before}→${c.after}개`).join(" · ") : "세트 변화 없음"}
+                {" · "}지금 템의 잠재·에디·추옵이 그대로 붙은 매물 기준{r.potential?.none != null ? `(잠재가 없는 매물이면 ${r.potential.none >= 0 ? "+" : "−"}${Math.abs(r.potential.none).toFixed(2)}%)` : ""}</span></span>
+            <span className="plan-swaps-gain"><strong className="num">{pct(r.same)}</strong></span>
+            <span className="plan-swaps-price small">{top ? <><strong>{under(r, top)}</strong> 이하면 1번보다{last && last !== top ? <>, <strong>{under(r, last)}</strong> 이하면 {real.length}번보다</> : ""} 효율이 높아요</> : "계획 단계가 없어 값 기준은 못 적어요"}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // onEvaluate(step): 그 줄의 조건으로 화면 공유 평가를 연다. watch: 화면 공유 칸(하나뿐인 인스턴스 — 공유 세션이 끊기지 않게
 // 다시 만들지 않고, CSS order로 고른 줄 바로 아래에 보이게만 한다). onStage(n): 지금 단계(1 추천 · 2 검색 조건 · 3 화면 공유)
 // compare: 위 '목표 세팅 컨설팅'의 추천 조합 { budget, star, delta_pct } — 같은 메소를 템 갈아타기에 쓰면 얼마인지 견준다(2026-11-27:
@@ -52,6 +83,20 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState(null);     // 검색 조건을 펼친 줄
   const [shared, setShared] = useState(null); // 화면 공유를 누른 줄 — 그 아래에 공유 칸이 온다
+  // 스타포스 이벤트(2026-11-30 사용자: "샤타포스가 적용이 안 되어 있다") — 켜면 강화 단계 비용이 그 조건으로 바뀌어 순서가 달라진다
+  const [ev, setEv] = useState({});
+  const sf = SF_EVENTS.filter((k) => ev[k]).join(",");
+  const shining = SHINING.every((k) => ev[k]);
+  const budgetRef = useRef(null);             // 지금 화면의 계획이 쓴 메소(이벤트를 바꿔 다시 계산할 때 같은 메소로)
+  // 템을 바꾸는 선택(2026-11-30 사용자: "가지고 있는 템 기준뿐이다 — 템을 바꿨을 때, 칠흑 같은 다른 세트 효과를 받는 것도")
+  const [swaps, setSwaps] = useState(null);
+  useEffect(() => {
+    setSwaps(null);
+    if (!name) return undefined;
+    let stop = false;
+    getSwaps(name, defense, 0).then((d) => { if (!stop) setSwaps(d?.swaps || []); }).catch(() => { if (!stop) setSwaps([]); });
+    return () => { stop = true; };
+  }, [name, defense]);
 
   // 늦게 도착한 옛 요청의 답은 버린다. 2026-11-25 운영: 약한 캐릭터에서 방어율이 300 → 100%로 자동으로 바뀔 때, 먼저 보낸 300%
   // 요청의 '피해가 들어가지 않아요' 오류가 나중에 도착해 100% 계획 위에 빨간 오류가 그대로 남았다
@@ -61,8 +106,9 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
     setBusy(true);
     setError(null);
     try {
-      const got = await getBudgetRoadmap(name, defense, meso);
+      const got = await getBudgetRoadmap(name, defense, meso, null, sf);
       if (mine !== seq.current) return;
+      budgetRef.current = meso;
       setData(got);
       setOpen(null); setShared(null); setAll(false);
       onStage?.(1);
@@ -73,6 +119,11 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
     }
   };
   useEffect(() => { if (name) load(null); }, [name, defense]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstSf = useRef(true);
+  useEffect(() => {                                          // 이벤트를 켜고 끄면 같은 메소로 다시 계산한다
+    if (firstSf.current) { firstSf.current = false; return; }
+    if (name) load(budgetRef.current);
+  }, [sf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = (value) => {
     const meso = parsePrice(value);
@@ -102,7 +153,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
   return (
     <section className="panel plan-panel" aria-label="내 업그레이드 계획">
       <PanelHead title="내 업그레이드 계획" icon="trend"
-                 subtitle="지금 템을 그대로 두고(강화·큐브·심볼·싼 교체) 같은 메소로 보스 실딜이 많이 오르는 순서예요. 위에서부터 하면 돼요." />
+                 subtitle="지금 템을 그대로 두고(강화·큐브·심볼) 같은 메소로 보스 실딜이 많이 오르는 순서예요. 템을 바꾸는 선택은 아래에 따로 있어요." />
       <form className="budget-form" onSubmit={submit}>
         <label className="budget-label" htmlFor="plan-budget">가진 메소를 넣으면 그 안에서 끊어 드려요</label>
         <input id="plan-budget" aria-label="가진 메소" inputMode="text" autoComplete="off" placeholder="예: 50억" value={text}
@@ -111,11 +162,21 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
         <span className="budget-quick" aria-label="자주 쓰는 금액">
           {QUICK.map((q) => <button key={q} type="button" className="pill" disabled={busy} onClick={() => pick(q)}>{q}</button>)}
         </span>
+        {/* 스타포스 이벤트는 금액 줄 끝에 둔다 — 따로 한 칸을 차지하면 계획 첫 줄이 화면 아래로 밀린다(화면 검증: PC 1050px 안에서 시작) */}
+        <span className="budget-quick budget-events" aria-label="강화 비용에 넣을 스타포스 이벤트">
+          <button type="button" className={shining ? "pill is-on" : "pill"} aria-pressed={shining} disabled={busy} title="비용 30% 할인 + 21성 이하 파괴 30% 감소"
+                  onClick={() => setEv((e) => ({ ...e, ...Object.fromEntries(SHINING.map((k) => [k, !shining])) }))}>샤이닝 스타포스{shining ? " ✓" : ""}</button>
+          <button type="button" className={ev.guarantee_5_10_15 ? "pill is-on" : "pill"} aria-pressed={!!ev.guarantee_5_10_15} disabled={busy}
+                  onClick={() => setEv((e) => ({ ...e, guarantee_5_10_15: !e.guarantee_5_10_15 }))}>5·10·15성 100%{ev.guarantee_5_10_15 ? " ✓" : ""}</button>
+        </span>
       </form>
       {error && <p role="alert" className="inline-error"><strong>{error.message}</strong></p>}
       {busy && !data && <RowsSkeleton rows={5} />}
       {data && (
         <div className="budget-result" aria-live="polite">
+          {data.events_label && data.events_label !== "이벤트 없음" && (
+            <p className="muted small plan-events-on" role="note">강화 비용에 넣은 스타포스 이벤트: <strong>{data.events_label}</strong></p>
+          )}
           {data.budget_text && (done > 0 ? (
             <p className="budget-headline">
               <span><strong>{data.budget_text}</strong>이면 보스 실딜</span>
@@ -212,6 +273,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
               ) : null}
             </>
           )}
+          <SwapChoices swaps={swaps} steps={data.steps || []} />
           {data.basis_warning && <p role="note" className="error small">{data.basis_warning}</p>}
           <details className="note basis">
             <summary>계산 방법 · 들어 있지 않은 비용</summary>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getBosses, getCharacter, getSettings } from "../api.js";
+import { getBosses, getCharacter, getSettingPower, getSettings } from "../api.js";
 import AgentPanel from "../AgentPanel.jsx";
 import { hashFor, navigate } from "../router.js";
 import { addRecent } from "../recent.js";
@@ -146,6 +146,7 @@ function NotFound({ name }) {
 // 약한 캐릭터: 방어율 무시가 낮으면 기본값(방어율 300%) 보스에는 피해가 0이라 추천을 만들 수 없다. 사용자가 방어율을 직접
 // 고르기 전이라면 피해가 들어가는 값까지 차례로 낮춰서 보여 준다(2026-11-25 — 전에는 오류 문구만 나와 직접 낮춰야 했다)
 export const AUTO_DEFENSES = [100, 50, 10];
+export const POWER_POLL_MS = 3000, POWER_TRIES = 15;   // 보스 세팅 전투력 기록 찾기(넥슨 호출 40번쯤 — 10~15초)를 기다리며 다시 묻는 간격·횟수
 // 이 보스에 들어가는 피해가 이 비율보다 작으면 피해가 0일 때처럼 보스를 낮춘다(2026-11-29 직업·구간 점검: 방무 66.7%로 방어율 300%에
 // 0.1%만 들어가는 216레벨 캐릭터에게 '30억이면 +92,314%'가 나왔다 — 틀린 숫자는 아니지만 쓸 수 없는 답이다)
 export const MIN_ARMOR = 0.1;
@@ -181,6 +182,26 @@ export default function Character({ route }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [bosses, setBosses] = useState(null);
+  // 보스 세팅 전투력(2026-11-30): 지금 낀 세팅이 보스 세팅과 다르면, 보스 세팅을 끼고 있던 날의 게임 기록을 서버가 찾는다(뒤에서 — 될 때까지 다시 묻는다)
+  const [power, setPower] = useState(null);
+  const bestSetting = settings?.best?.setting;
+  const powerKey = bestSetting && summary && !(bestSetting.equipment === summary.active_setting.equipment && bestSetting.hyper === summary.active_setting.hyper
+    && bestSetting.ability === summary.active_setting.ability) ? `${name}/${bestSetting.equipment}/${bestSetting.hyper}/${bestSetting.ability}` : null;
+  useEffect(() => {
+    setPower(null);
+    if (!powerKey) return undefined;
+    let stop = false, timer = null, tries = 0;
+    const ask = async () => {
+      try {
+        const got = await getSettingPower(name, bestSetting);
+        if (stop) return;
+        if (got?.status === "pending" && ++tries < POWER_TRIES) timer = setTimeout(ask, POWER_POLL_MS);
+        else setPower(got?.status === "pending" ? { status: "none" } : got);
+      } catch { if (!stop) setPower({ status: "none" }); }
+    };
+    ask();
+    return () => { stop = true; clearTimeout(timer); };
+  }, [powerKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 캐릭터 정보는 이름이 바뀔 때만, 세팅 순위는 보스가 바뀔 때도 다시 부른다
   const touched = useRef(false);                 // 사용자가 보스·방어율을 직접 골랐는지
@@ -255,7 +276,7 @@ export default function Character({ route }) {
       {summary && (
         <div className="fade-in">
           <ProfileCard name={name} summary={summary} best={settings?.best} pending={!settings && !settingsFailed} defense={defense} onDefense={pickDefense} onRefresh={load} busy={busy}
-                       bosses={bosses || []} force={settings?.force} />
+                       bosses={bosses || []} force={settings?.force} power={power} />
           {lowered != null && (
             <p className="baseline-note small" role="note"><Icon name="info" size={14} />
               방어율 무시가 낮아 방어율 300% 보스에는 피해가 {barely ? "10%도 들어가지 않아요(이 상태로는 오르는 폭이 수천 %로 부풀어요)" : "들어가지 않아요"}. 그래서 방어율 {lowered}% 보스 기준으로 계산했어요 — 잡는 보스에 맞게 위에서 바꿀 수 있어요.</p>

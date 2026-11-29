@@ -289,21 +289,35 @@ describe("character page", () => {
   it("기본은 보스 세팅: 프로필 세팅, 주요 스탯, 장비창 프리셋이 보스 1위 조합 기준", async () => {
     const best = { setting: { equipment: 1, hyper: 3, ability: 2 }, stat_attack: 222000000,
                    final: { ...SUMMARY.final, boss: 333 } };
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+    let power = { status: "found", value: 177685644, date: "2026-11-17" };
+    const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url).includes("/setting-power")) return ok(power);
       if (String(url).includes("/settings")) return ok({ ...SETTINGS, best });
       if (String(url).includes("/roadmap")) return ok({ evaluation_setting: best.setting, note: "", value_ranking: [], slots: [] });
       return ok(SUMMARY);
     });
-    render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
+    const view = render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
     expect(await screen.findByText("보스 세팅")).toBeInTheDocument();
     expect(screen.getByText("장비 1 · 하이퍼 3 · 어빌 2")).toBeInTheDocument();
     expect(screen.queryByText(/지금 착용: /)).toBeNull();
     // 큰 숫자도 보스 세팅 기준(2026-11-26 사용자): 지금 낀 세팅이 보스 세팅과 다르면 인게임 전투력(9,876만 — 지금 낀 세팅의 기록) 대신
     // 보스 세팅의 스탯공격력을 보여 준다. 전에는 '넥슨이 준 전투력 그대로'(2026-11-07)였다 — 같을 때는 지금도 그대로다
-    expect(screen.getByText("스탯공격력(보스 세팅)")).toBeInTheDocument();
-    expect(screen.getByText("2억 2,200만")).toBeInTheDocument();
+    // 2026-11-30 사용자: 스탯공격력이 아니라 '보스 세팅 전투력'이어야 한다 — 넥슨 기록에서 그 세팅(장비·하이퍼·어빌)을 끼고 있던 날의 전투력을 찾아 보여 준다
+    expect(await screen.findByText("전투력(보스 세팅)")).toBeInTheDocument();
+    expect(await screen.findByText("1억 7,768만")).toBeInTheDocument();
+    expect(screen.getByText("11월 17일 보스 세팅일 때의 게임 기록이에요")).toBeInTheDocument();
+    expect(f.mock.calls.some(([u]) => String(u).endsWith("/setting-power?equipment=1&hyper=3&ability=2"))).toBe(true);
+    expect(screen.queryByText("스탯공격력(보스 세팅)")).toBeNull();
+    expect(screen.queryByText("2억 2,200만")).toBeNull();
     expect(screen.queryByText("전투력(인게임 기록)")).toBeNull();
     expect(screen.queryByText("9,876만")).toBeNull();
+    // 최근 30일에 그 세팅으로 나온 날이 없으면 그때만 스탯공격력(계산값) — 왜 그런지 적는다
+    view.unmount();
+    power = { status: "none" };
+    render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
+    expect(await screen.findByText("스탯공격력(보스 세팅)")).toBeInTheDocument();
+    expect(screen.getByText("2억 2,200만")).toBeInTheDocument();
+    expect(screen.getByText("최근 30일에 보스 세팅 전투력 기록이 없어 계산값이에요")).toBeInTheDocument();
     expect(screen.getByText("333%")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "프리셋 1" })).toHaveAttribute("aria-pressed", "true");
   });

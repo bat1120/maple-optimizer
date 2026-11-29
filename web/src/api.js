@@ -43,6 +43,11 @@ export function getCharacter(name) {
   return request(base(name));
 }
 
+// 그 세팅(장비·하이퍼·어빌 프리셋)을 끼고 있던 가장 최근 날의 인게임 전투력: { status: "found", value, date } · "none" · "pending"
+export function getSettingPower(name, setting) {
+  return request(`${base(name)}/setting-power?equipment=${setting.equipment}&hyper=${setting.hyper}&ability=${setting.ability}`);
+}
+
 export function getSettings(name, bossDefense = 300) {
   return request(`${base(name)}/settings?${bq(bossDefense)}`);
 }
@@ -174,10 +179,11 @@ export function getConsultBest(name, bossDefense = 300, total = 0, prices = 0, s
 }
 
 // 업그레이드 계획(2026-11-23): budget(메소 정수)이 있으면 그 안에서, 없으면 효율 순서 앞의 steps개
-export function getBudgetRoadmap(name, bossDefense = 300, budget = null, steps = null) {
+export function getBudgetRoadmap(name, bossDefense = 300, budget = null, steps = null, sf = "") {
   const q = new URLSearchParams(bossQuery(bossDefense));
   if (budget) q.set("budget", String(Math.round(budget)));
   if (steps) q.set("steps", String(steps));
+  if (sf) q.set("sf", sf);                                 // 스타포스 이벤트(2026-11-30) — 강화 단계 비용에 넣는다
   return request(`${base(name)}/budget-roadmap?${q}`);
 }
 

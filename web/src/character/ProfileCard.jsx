@@ -7,8 +7,12 @@ const ago = (m) => (m < 60 ? `${Math.max(m, 1)}분` : m < 1440 ? `${Math.floor(m
 
 // 요약 카드: 아바타 · 이름 · 월드 · 길드 · 직업 · 레벨 + 큰 숫자. 이미지는 넥슨 Open API 주소 그대로(저장하지 않는다).
 // defense: 보스 id(보스 목록) 또는 방어율 숫자(직접 입력). force: 서버가 계산한 포스 보정(요구·지금·피해 %)
-export default function ProfileCard({ name, summary, best = null, pending = false, defense, onDefense, onRefresh, busy, bosses = [], force = null }) {
+// power: 보스 세팅을 끼고 있던 날의 인게임 전투력({ status: "found", value, date } · "none" · "pending") — 지금 낀 세팅이 보스 세팅과 다를 때만 쓴다
+const dayText = (iso) => { const [, m, d] = String(iso).split("-").map(Number); return `${m}월 ${d}일`; };
+
+export default function ProfileCard({ name, summary, best = null, pending = false, defense, onDefense, onRefresh, busy, bosses = [], force = null, power = null }) {
   const p = summary.profile || {};
+  const same = (a, b) => a.equipment === b.equipment && a.hyper === b.hyper && a.ability === b.ability;
   return (
     <section className="card profile">
       <div className="avatar">
@@ -33,9 +37,20 @@ export default function ProfileCard({ name, summary, best = null, pending = fals
           {/* 큰 숫자도 보스 세팅 기준(2026-11-26 사용자). 인게임 전투력은 게임에서 마지막으로 낀 세팅의 기록이라, 사냥용을 끼고 나오면
               보스 세팅보다 훨씬 낮다(실사용: 하루 사이 1억 9,301만 → 1억 409만). 보스 세팅의 전투력은 넥슨이 주지 않으므로,
               지금 낀 세팅이 보스 세팅과 다를 때는 보스 세팅의 스탯공격력(계산값)을 보여 준다. 같을 때는 인게임 전투력 그대로(2026-11-07) */}
-          {best && best.stat_attack != null && settingLabel(best.setting) !== settingLabel(summary.active_setting) ? (
-            <div className="kpi kpi-primary"><dt>스탯공격력(보스 세팅)</dt><dd>{formatBig(best.stat_attack)}
-              <span className="kpi-sub">게임 전투력 기록은 지금 낀 세팅 기준이라 보스 세팅 값으로 보여 드려요</span></dd></div>
+          {/* 2026-11-30 사용자: 큰 숫자는 '보스 세팅 전투력'이어야 한다(스탯공격력 1억 3,342만이 나와 있었다). 세팅별 전투력은 넥슨이 주지 않고
+              공식으로 계산하면 실제 기록과 7~15% 어긋나서, 넥슨 기록에서 보스 세팅(장비·하이퍼·어빌 프리셋)을 끼고 있던 가장 최근 날의 전투력을 찾아 보여 준다.
+              장비·하이퍼·어빌이 지금과 같으면 지금 기록 그대로. 최근 30일에 그런 날이 없을 때만 스탯공격력(계산값)으로 남긴다 */}
+          {best && best.stat_attack != null && !same(best.setting, summary.active_setting) ? (
+            power?.status === "found" ? (
+              <div className="kpi kpi-primary"><dt>전투력(보스 세팅)</dt><dd>{formatBig(power.value)}
+                <span className="kpi-sub">{dayText(power.date)} 보스 세팅일 때의 게임 기록이에요</span></dd></div>
+            ) : power?.status === "none" ? (
+              <div className="kpi kpi-primary"><dt>스탯공격력(보스 세팅)</dt><dd>{formatBig(best.stat_attack)}
+                <span className="kpi-sub">최근 30일에 보스 세팅 전투력 기록이 없어 계산값이에요</span></dd></div>
+            ) : (
+              <div className="kpi kpi-primary"><dt>전투력(보스 세팅)</dt><dd>찾는 중…
+                <span className="kpi-sub">게임 기록에서 찾고 있어요</span></dd></div>
+            )
           ) : (
             <div className="kpi kpi-primary"><dt>전투력(인게임 기록)</dt><dd>{pending && !best ? "계산 중…" : formatBig(summary.combat_power_reference)}</dd></div>
           )}

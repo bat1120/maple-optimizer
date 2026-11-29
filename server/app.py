@@ -64,13 +64,18 @@ MEMO_TTL, MEMO_SIZE = 60, 300  # 계산 결과를 다시 쓰는 시간(초)과 �
 
 STALE_HOLD = 5 * 60  # 넥슨이 막혔을 때 같은 캐릭터를 다시 불러 보기까지 기다리는 시간(초)
 
+POWER_TTL, POWER_RETRY = 6 * 3600, 10 * 60  # 세팅 전투력을 찾은 결과를 기억하는 시간(초), 못 찾아봤을 때 다시 해 보기까지
+
 
 def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, rate_limit: int = 30,
                window: float = 60.0, clock: Callable[[], float] = time.time, static_dir: str | None = None,
                agent_client=None, admin_password_hash: str | None = None, session_secret: str | None = None,
                agent_daily_token_budget: int = 200_000, auction_mcp_command=None,
                vision_dataset_dir: str | None = None, vision_public_daily: int = 20, agent_ping_seconds: float = 10.0, agent_public_daily: int = 5, agent_public_request_tokens: int = 60000, agent_tracer=None,
-               vision_frames_per_min: int = 240, ocr=None, baseline_dates: int = 0, baseline_background: bool = True) -> FastAPI:
+               vision_frames_per_min: int = 240, ocr=None, baseline_dates: int = 0, baseline_background: bool = True,
+               power_finder=None, power_background: bool = True) -> FastAPI:
+    # power_finder(name, equipment, hyper, ability, today) → {"value", "date"} | None: 그 세팅을 끼고 있던 날의 인게임 전투력 찾기
+    # (nexon.client.find_setting_power). None이면 그 기능을 끈다. power_background=False면 요청 안에서 찾는다(테스트용)
     # baseline_dates: 버프 없는 기준을 뽑으려고 같이 보는 과거 날짜 수(0 = 끔). 날짜 하나에 넥슨 호출 13번쯤.
     # baseline_background: 과거 날짜를 뒤에서 불러온다(첫 조회가 느려지지 않게). False면 조회 안에서 불러온다(테스트용)
     baseline_busy, baseline_retry, baseline_lock = set(), {}, threading.Lock()
@@ -330,6 +335,48 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         out["stale_minutes"] = None if since is None else int((clock() - since) // 60)
         return out
 
+    # 보스 세팅의 전투력(2026-11-30): 넥슨 기록에서 그 세팅을 끼고 있던 날의 값을 찾는다. 넥슨 호출이 40번쯤이라 뒤에서 찾고,
+    # 찾은 값(없으면 없다는 사실)은 POWER_TTL초 동안 다시 찾지 않는다
+    power_vals: dict = {}
+    power_busy: set = set()
+    power_lock = threading.Lock()
+
+    def _find_power(key, name, eq, hy, ab):
+        try:
+            today = dt.datetime.fromtimestamp(clock(), dt.timezone(dt.timedelta(hours=9))).date()
+            found = power_finder(name, eq, hy, ab, today)
+            out = {"status": "found", **found} if found else {"status": "none"}
+            ttl = POWER_TTL
+        except Exception as e:  # noqa: BLE001 — 한도·점검 등: 잠깐 뒤 다시 찾을 수 있게 짧게만 기억한다
+            _log.warning("세팅 전투력 찾기 실패: %s", type(e).__name__)
+            out, ttl = {"status": "none"}, POWER_RETRY
+        with power_lock:
+            power_vals[key] = (out, clock() + ttl)
+            power_busy.discard(key)
+            for k in [k for k, (_, until) in power_vals.items() if until < clock()]:
+                del power_vals[k]
+
+    @app.get("/api/character/{name}/setting-power")
+    def setting_power(name: str, equipment: int = Query(..., ge=1, le=3), hyper: int = Query(..., ge=1, le=3),
+                      ability: int = Query(..., ge=1, le=3)):
+        """그 세팅(장비·하이퍼·어빌 프리셋)을 끼고 있던 가장 최근 날의 인게임 전투력. status: found(value, date) · none · pending."""
+        if power_finder is None:
+            return {"status": "none"}
+        key = (name.casefold(), equipment, hyper, ability)
+        with power_lock:
+            hit = power_vals.get(key)
+            if hit and hit[1] >= clock():
+                return hit[0]
+            start = key not in power_busy
+            power_busy.add(key)
+        if start:
+            if power_background:
+                threading.Thread(target=_find_power, args=(key, name, equipment, hyper, ability), daemon=True).start()
+            else:
+                _find_power(key, name, equipment, hyper, ability)
+                return power_vals[key][0]
+        return {"status": "pending"}
+
     @app.get("/api/character/{name}/settings")
     def settings(name: str, boss_defense: float = 300.0, date: str | None = None, boss: str | None = None, arcane_force: int | None = None, authentic_force: int | None = None):
         snap, b = pick(load(name, date), boss_defense, boss, arcane_force, authentic_force)
@@ -355,6 +402,9 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
               starforce: int = 18):
         """다른 템으로 갈아타기: 부위마다 다른 템(세트)을 끼면 실딜이 어떻게 되는지와 손익분기(잠재·추옵)."""
         snap, b = pick(load(name, date), boss_defense, boss, arcane_force, authentic_force)
+        if starforce == 0:               # 0 = 지금 그 자리 템과 같은 성(2026-11-30 — 업그레이드 계획의 '템을 바꾸면')
+            return memo("swaps", name, date, (boss_defense, boss, arcane_force, authentic_force, cooldown_main_pct, per_slot, 0),
+                        lambda: service.swaps(snap, b, cooldown_main_pct, max(1, min(per_slot, 10)), None))
         if starforce not in SWAP_STARS:  # 고를 수 있는 성(2026-11-16 사용자: 17 18 21 22가 대표적)
             return JSONResponse({"detail": f"스타포스는 {', '.join(map(str, SWAP_STARS))}성 중에서 골라 주세요"}, status_code=422)
         return memo("swaps", name, date, (boss_defense, boss, arcane_force, authentic_force, cooldown_main_pct, per_slot, starforce),
@@ -644,15 +694,16 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     @app.get("/api/character/{name}/budget-roadmap")
     def budget_roadmap(name: str, budget: float | None = None, steps: int | None = None, boss_defense: float = 300.0,
                        date: str | None = None, boss: str | None = None,
-                       arcane_force: int | None = None, authentic_force: int | None = None):
+                       arcane_force: int | None = None, authentic_force: int | None = None, sf: str | None = None):
         """업그레이드 계획: 억당 효율 순 단계와 누적 실딜. budget(가진 메소)이 있으면 그 안에서, 없으면 앞의 steps개."""
         if budget is not None and not service.MIN_BUDGET <= budget <= 1e13:
             raise ApiError(400, "BAD_BUDGET", "예산은 메소로 넣어 주세요(50억 → 5000000000).")
         if steps is not None and not 1 <= steps <= 120:
             raise ApiError(400, "BAD_STEPS", "단계 수는 1~120 사이여야 해요.")
+        events = sf_events(sf) if sf else None           # sf: 스타포스 이벤트(쉼표 — shining, discount30, destroy_down30, guarantee_5_10_15 …)
         snap, b = pick(load(name, date), boss_defense, boss, arcane_force, authentic_force)
-        return memo("budget-roadmap", name, date, (boss_defense, boss, arcane_force, authentic_force, budget, steps),
-                    lambda: service.budget_roadmap(snap, b, prices.rows(), budget, steps))
+        return memo("budget-roadmap", name, date, (boss_defense, boss, arcane_force, authentic_force, budget, steps, events),
+                    lambda: service.budget_roadmap(snap, b, prices.rows(), budget, steps, events))
 
     class MarketRefreshIn(BaseModel):
         name: str
@@ -891,7 +942,9 @@ def default_app() -> FastAPI:
         agent_client = openai.OpenAI(api_key=_env("OPENAI_API_KEY"))
         if _env("OPENAI_MODEL"):
             os.environ.setdefault("OPENAI_MODEL", _env("OPENAI_MODEL"))
+    from nexon.client import find_setting_power
     return create_app(client.fetch_bundle, str(ROOT / ".cache" / "cache.sqlite3"), static_dir=str(ROOT / "web" / "dist"),
+                      power_finder=lambda name, eq, hy, ab, today: find_setting_power(client, name, eq, hy, ab, today),
                       agent_client=agent_client, admin_password_hash=admin_hash, session_secret=secret,
                       agent_daily_token_budget=int(_env("AGENT_DAILY_TOKEN_BUDGET") or 200_000),
                       auction_mcp_command=_env("AUCTION_MCP_CMD"),

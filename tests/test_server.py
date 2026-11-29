@@ -470,3 +470,48 @@ def test_consult_buy_items_carry_observed_auction_prices(tmp_path, clock):
     assert service._observed_for("커맨더 포스 이어링", 22, []) is None
     r = make(tmp_path, clock).get("/api/character/x/consult").json()
     assert all("observed" in x for b in r["builds"] for x in b["buy"])                   # 관측이 없으면 None
+
+
+def test_setting_power_finds_once_and_remembers(tmp_path, clock):
+    """보스 세팅 전투력(2026-11-30): 넥슨 기록에서 찾은 값을 그대로 주고, 같은 세팅은 다시 찾지 않는다. 못 찾으면 none, 기능이 꺼져 있어도 none."""
+    asked = []
+
+    def finder(name, eq, hy, ab, today):
+        asked.append((name, eq, hy, ab, today.isoformat()))
+        return {"value": 177685644, "date": "2026-11-17"} if (eq, hy, ab) == (2, 3, 2) else None
+    c = make(tmp_path, clock, power_finder=finder, power_background=False)
+    url = "/api/character/내신부레테/setting-power"
+    assert c.get(url, params={"equipment": 2, "hyper": 3, "ability": 2}).json() == {"status": "found", "value": 177685644, "date": "2026-11-17"}
+    assert c.get(url, params={"equipment": 2, "hyper": 3, "ability": 2}).json()["status"] == "found" and len(asked) == 1
+    assert c.get(url, params={"equipment": 1, "hyper": 1, "ability": 1}).json() == {"status": "none"} and len(asked) == 2
+    assert c.get(url, params={"equipment": 9, "hyper": 1, "ability": 1}).status_code == 422
+    assert make(tmp_path, clock).get(url, params={"equipment": 2, "hyper": 3, "ability": 2}).json() == {"status": "none"}
+
+    def broken(*a):
+        raise RuntimeError("넥슨 한도")
+    c = make(tmp_path, clock, power_finder=broken, power_background=False)
+    assert c.get(url, params={"equipment": 2, "hyper": 3, "ability": 2}).json() == {"status": "none"}      # 오류 화면 대신 '없음'
+
+
+def test_budget_plan_applies_starforce_events_and_swaps_can_keep_the_current_star(tmp_path, clock):
+    """2026-11-30 사용자: "샤타포스가 적용이 안 되어 있다", "템을 바꿨을 때 기준도" — 계획이 스타포스 이벤트를 받고(강화 단계가 싸져 효율이 오른다),
+    갈아타기는 바꿀 템을 지금 그 자리 템과 같은 성으로도 잰다(starforce=0)."""
+    c = make(tmp_path, clock)
+    plain = c.get("/api/character/x/budget-roadmap", params={"steps": 60}).json()
+    shining = c.get("/api/character/x/budget-roadmap", params={"steps": 60, "sf": "shining"}).json()
+    assert plain["events_label"] == "이벤트 없음" and shining["events_label"] == "스타포스 30% 할인 · 파괴 30% 감소"
+    key = lambda s: (s["slot"], s["from_star"], s["to_star"])  # noqa: E731
+    a = {key(s): s for s in plain["steps"] if s["path"] == "스타포스"}
+    b = {key(s): s for s in shining["steps"] if s["path"] == "스타포스"}
+    both = set(a) & set(b)
+    assert both
+    for k in both:                                          # 같은 강화의 평균 비용이 싸져 1억당 효율이 오른다(실딜 몫은 순서가 바뀌면 조금 달라진다 — 앞 단계 위에서 잰 값이라)
+        assert b[k]["per_100m"] > a[k]["per_100m"] and b[k]["delta_pct"] == pytest.approx(a[k]["delta_pct"], rel=0.1)
+    first = lambda d: next(i for i, s in enumerate(d["steps"]) if s["path"] == "스타포스")  # noqa: E731
+    assert first(shining) <= first(plain)                   # 강화가 계획에서 더 앞으로 온다(뒤로 가지는 않는다)
+    assert c.get("/api/character/x/budget-roadmap", params={"sf": "없는이벤트"}).status_code == 400
+    same = c.get("/api/character/x/swaps", params={"starforce": 0}).json()
+    assert same["starforce"] is None and same["swaps"]
+    assert all(r["starforce"] <= max(r["current"]["starforce"], 0) for r in same["swaps"])      # 지금 템의 성(그 템 최대 성 이하)
+    assert any(r["set_change"] for r in same["swaps"])                                          # 세트 효과 변화가 들어 있다
+    assert c.get("/api/character/x/swaps", params={"starforce": 19}).status_code == 422

@@ -481,7 +481,7 @@ _BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target",
 
 
 def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, budget: float | None = None,
-                   steps: int | None = None) -> dict:
+                   steps: int | None = None, events=None) -> dict:
     """업그레이드 계획 하나(2026-11-23 사용자: 계획 하나로 합친다). 목표 배율 로드맵 엔진의 예산 모드 —
     억당 효율 순으로 쌓는다(추옵 재설정 포함). budget(가진 메소)이 있으면 남은 돈으로 못 하는 단계는 건너뛰어 예산을 채우고,
     없으면 효율 순서 앞의 steps개(기본 PLAN_STEPS). 큐브 단계에는 route(경매장에서 살 수 있는 템인지)를 붙인다."""
@@ -490,7 +490,8 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     from engine.market.recommend import _route
     from engine.stats.residual import preset_items
     limit = max(1, min(int(steps), 120)) if steps else (120 if budget is not None else PLAN_STEPS)
-    r = target_roadmap(snap, defense, observed, 100.0, 1e9, None, budget=budget, flames=True, max_steps=limit)
+    # events(2026-11-30 사용자: 샤타포스가 적용이 안 되어 있다): 스타포스 이벤트(샤이닝 = 30% 할인 + 21성 이하 파괴 30% 감소 등)를 강화 단계 비용에 넣는다
+    r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit)
     worn = preset_items(snap, r["evaluation_setting"]["equipment"])
 
     def brief(s):
@@ -509,6 +510,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "left_text": meso_text(budget - spent) if budget is not None else None,
             "gain_pct": (done[-1]["multiplier"] - 1) * 100 if done else 0.0,
             "auction_pick": auction,
+            "events_label": events.label() if events else "이벤트 없음",
             "next_step": None if skipped is None else (
                 brief(skipped | {"cost_text": meso_text(skipped["cost"])})
                 | {"short_text": meso_text(skipped["cost"] - (budget - spent))}),
@@ -516,7 +518,8 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                      "next_step은 건너뛴 단계 중 효율이 가장 높은 것, short_text는 그 단계를 하려면 더 필요한 금액이에요. "
                      "비용은 평균 기대값이라 실제로는 더 들거나 덜 들 수 있어요. 추옵은 목표 이상에서 멈췄을 때의 평균 상승(근사)이에요. "
                      "큐브 단계의 비용은 내 템에 큐브를 직접 돌릴 때의 평균이에요 — 경매장에 그 옵션 매물이 이보다 싸면 사는 쪽이 이득이에요. "
-                     "스타포스 스페어 값·이벤트 할인·경매장 구매는 들어 있지 않아요 — 매물은 화면으로 받아 따로 평가해요.")}
+                     "스타포스 이벤트는 위에서 켠 것만 강화 비용에 들어가요. 스타포스 스페어 값·경매장 구매는 들어 있지 않아요 — "
+                     "매물은 화면으로 받아 따로 평가해요.")}
 
 
 def _total_key(total: dict | None) -> tuple:
@@ -623,6 +626,7 @@ def paths(snap: CharacterSnapshot, defense: float, observed: list[dict] | None =
 @with_basis
 def swaps(snap: CharacterSnapshot, defense: float, cooldown_main_pct: float | None = None, per_slot: int = 3,
           starforce: int | None = 18) -> dict:
+    # starforce None = 바꿀 템을 지금 그 자리 템과 같은 성으로(그 템 최대 성 이하) — 업그레이드 계획의 '템을 바꾸면'이 쓴다(2026-11-30)
     """다른 템으로 갈아타기(2026-11-13): 부위마다 다른 템(다른 세트)을 끼면 실딜이 어떻게 되는지와 손익분기."""
     from engine.market.swaps import swap_candidates
     b = boss(defense)

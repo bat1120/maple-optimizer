@@ -949,6 +949,15 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .plan-what strong { font-size: var(--fs-base); }
 .plan-what .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-what .muted.plan-sub-full { white-space: normal; overflow: visible; }
+.plan-events-on { margin: var(--sp-2) 0 0; }
+.plan-swaps-gain { text-align: right; white-space: nowrap; }
+.plan-swaps-gain strong { font-size: var(--fs-lg); font-weight: 800; color: var(--accent); }
+.plan-swaps { margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.plan-swaps-title { margin: 0 0 var(--sp-2); font-size: var(--fs-base); }
+.plan-swaps-list { list-style: none; margin: 0; padding: 0; }
+.plan-swaps-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); align-items: center; }
+.plan-swaps-list li:last-child { border-bottom: 0; }
+.plan-swaps-price { grid-column: 1 / -1; color: var(--text-2); }
 .plan-eff { text-align: right; white-space: nowrap; }
 .plan-eff strong { font-size: var(--fs-lg); font-weight: 800; color: var(--accent); }
 .plan-cost { text-align: right; font-weight: 700; white-space: nowrap; }

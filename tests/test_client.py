@@ -140,3 +140,41 @@ def test_request_pacing_holds_across_threads():
         t.join()
     stamps.sort()
     assert stamps[-1] - stamps[0] >= 0.05 * 5 * 0.9
+
+
+def test_find_setting_power_returns_the_latest_days_record_worn_with_that_setting():
+    """2026-11-30 사용자: 큰 숫자는 보스 세팅 '전투력'이어야 한다. 세팅별 전투력은 넥슨이 주지 않아, 지난 날들의 전투력 기록에서
+    그 세팅(장비·하이퍼·어빌 프리셋)을 끼고 있던 가장 최근 날을 찾는다(실측: 내신부레테 2·3·2 → 11월 17일 1억 7,768만)."""
+    from nexon.client import find_setting_power
+    today = dt.date(2026, 11, 30)
+    # 날짜 → (전투력, 장비, 하이퍼, 어빌). 어제는 아직 자료가 없다(넥슨 오류). 17일·9일이 보스 세팅, 20일은 전투력이 높지만 다른 세팅
+    days = {"2026-11-28": (95378865, 1, 1, 1), "2026-11-20": (190000000, 3, 3, 2), "2026-11-17": (177685644, 2, 3, 2),
+            "2026-11-09": (171000000, 2, 3, 2), "2026-11-05": (95404621, 1, 1, 1)}
+    calls = []
+
+    def handler(req):
+        path, q = req.url.path.rsplit("/v1/", 1)[1], dict(req.url.params)
+        calls.append(path)
+        if path == "id":
+            return httpx.Response(200, json={"ocid": "abc"})
+        if q.get("date") == "2026-11-29":
+            return err(400, "OPENAPI00009")
+        row = days.get(q.get("date"))
+        if path == "character/stat":
+            return httpx.Response(200, json={"final_stat": [{"stat_name": "전투력", "stat_value": str(row[0])}] if row else []})
+        if row is None:
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json={"character/item-equipment": {"preset_no": row[1], "item_equipment": [{}]},
+                                         "character/hyper-stat": {"use_preset_no": str(row[2])},
+                                         "character/ability": {"preset_no": row[3]}}[path])
+
+    c = make_client(handler)
+    assert find_setting_power(c, "x", 2, 3, 2, today) == {"value": 177685644, "date": "2026-11-17"}
+    assert calls.count("character/stat") == 30 and calls.count("character/item-equipment") == 2      # 높은 날부터: 20일(다름) → 17일(같음)
+    assert find_setting_power(c, "x", 3, 1, 1, today) is None                                       # 그 세팅으로 나온 날이 없다
+    assert find_setting_power(c, "x", 1, 1, 1, today) == {"value": 95404621, "date": "2026-11-05"}  # 같은 값이 여러 날이면 그 값이 처음 보인(가장 최근) 날… 값이 다르면 높은 쪽부터
+
+    def limited(req):
+        return httpx.Response(200, json={"ocid": "abc"}) if req.url.path.endswith("/id") else err(429, "OPENAPI00007")
+    with pytest.raises(RateLimited):                                                                # 한도는 '없음'이 아니다
+        find_setting_power(make_client(limited), "x", 2, 3, 2, today)
