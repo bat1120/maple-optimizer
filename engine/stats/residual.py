@@ -11,6 +11,7 @@
 데미지·보공·크뎀·크확  합연산 잔차 / 최종뎀 곱연산 잔차 / 방무 곱연산 잔차
 """
 import math
+import statistics
 from dataclasses import dataclass, field, replace
 
 from engine.options import StatLine
@@ -111,13 +112,30 @@ def _ied_remain(values: list[float]) -> float:
 FLOOR_KEYS = ("dmg", "boss", "cd", "cr", "fd_factor")
 
 
+def _usual(values: list[float], digits: int) -> float:
+    """여러 날의 값 중 '평소 값': 가장 자주 나온 값(같은 횟수면 낮은 쪽). 되풀이된 값이 없으면 가장 낮은 값."""
+    counts: dict[float, int] = {}
+    for v in values:
+        counts[round(v, digits)] = counts.get(round(v, digits), 0) + 1
+    top = max(counts.values())
+    if top == 1:
+        return min(values)
+    key = min(k for k, n in counts.items() if n == top)
+    return min(v for v in values if round(v, digits) == key)
+
+
 def clean_floors(cals: list[Calibration]) -> dict:
-    """여러 날짜의 보정에서 '버프 없는 기준'을 뽑는다 — 버프는 값을 올리기만 하므로 항목마다 가장 낮은 값.
-    2026-11-23 실측(같은 캐릭터 15일): 평소 데미지 33·보공 65·크뎀 25·크확 65·최종뎀 배수 2.867로 같고, 버프가 켜진 날만 44~151·100~131 등으로 튀었다."""
+    """여러 날짜의 보정에서 '버프 없는 기준'을 뽑는다 — 항목마다 평소 값(가장 자주 나온 값).
+    2026-11-23 실측(같은 캐릭터 15일): 평소 데미지 33·보공 65·크뎀 25·크확 65·최종뎀 배수 2.867로 같고, 버프가 켜진 날만 44~151·100~131 등으로 튀었다.
+    2026-11-30: 전에는 '가장 낮은 값'이었다 — 그런데 하루(내신부레테 11월 14일, 평소와 다른 프리셋 조합)의 보정이 평소보다 낮게 나오면
+    (데미지 25·보공 19·크뎀 0) 그 하루가 기준이 되어 보스 세팅 스탯공격력을 6~8% 낮게 예측했다(날짜 7개: 1억 834만, 실제 1억 1,747만).
+    버프는 올리기만 하지만 보정 오차는 양쪽으로 난다 — 그래서 가장 자주 나온 값을 쓰고(되풀이가 없으면 전처럼 가장 낮은 값),
+    공/마 고정값은 날마다 조금씩 달라 가운데 값(3개 이상일 때)을 쓴다. 지금 값이 이보다 낮으면 calibrate가 지금 값을 그대로 둔다."""
     if not cals:
         return {}
-    out = {k: min(getattr(c, k) for c in cals) for k in FLOOR_KEYS}
-    out["attack_flat"] = {k: min(c.attack_flat[k] for c in cals) for k in ATTACKS}
+    out = {k: _usual([getattr(c, k) for c in cals], 3 if k == "fd_factor" else 1) for k in FLOOR_KEYS}
+    out["attack_flat"] = {k: (statistics.median_low([c.attack_flat[k] for c in cals]) if len(cals) >= 3 else min(c.attack_flat[k] for c in cals))
+                          for k in ATTACKS}
     return out
 
 

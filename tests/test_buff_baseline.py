@@ -117,3 +117,22 @@ def test_background_fetch_answers_first_then_fills_the_baseline(tmp_path):
     done = c.get("/api/character/레테").json()["baseline"]
     assert done["pending"] is False and done["buffed"] is False
     assert [d for d in calls if d is not None] and len([d for d in calls if d is not None]) == 2
+
+
+def test_one_odd_day_does_not_become_the_baseline():
+    """2026-11-30 내신부레테 16일 실측: 평소 데미지 33·크뎀 25·최종뎀 배수 2.867인데 하루(11월 14일, 평소와 다른 프리셋 조합)의 보정이
+    데미지 25·보공 19·크뎀 0으로 낮게 나왔다 — '가장 낮은 값'이 기준이면 그 하루 때문에 보스 세팅 스탯공격력을 6~8% 낮게 예측했다.
+    가장 자주 나온 값을 기준으로 삼고(같은 횟수면 낮은 쪽, 되풀이가 없으면 전처럼 가장 낮은 값), 공/마 고정값은 가운데 값을 쓴다."""
+    from engine.stats.residual import Calibration
+
+    def cal(dmg, boss, cd, fd, matk):
+        return Calibration(ap={}, stat_pct={}, attack_flat={"ATK": 0.0, "MATK": matk}, dmg=dmg, boss=boss, cd=cd, cr=65.0, fd_factor=fd, ied_remain=0.3)
+    # 실측 순서 그대로(지금 = 버프가 켜진 11월 28일, 그 앞 7일): 데미지·보공·크뎀·최종뎀 배수·마력 고정값
+    days = [cal(54, 45, 33, 2.8893, 507), cal(33, 45, 25, 2.867, 563), cal(33, 85, 25, 2.867, 624), cal(33, 85, 25, 2.867, 536),
+            cal(33, 65, 25, 2.867, 536), cal(71, 65, 33, 2.8893, 537), cal(33, 65, 33, 2.8893, 537), cal(25, 19, 0, 2.867, 465)]
+    fl = clean_floors(days)
+    assert (fl["dmg"], fl["cd"], fl["fd_factor"]) == (33, 25, 2.867)          # 버프(54·71, 33, 2.8893)도 이상한 하루(25, 0)도 아니다
+    assert fl["boss"] == 65                                                    # 가장 자주 나온 값 — 지금 값(45)이 더 낮으면 calibrate가 45를 그대로 둔다
+    assert fl["attack_flat"]["MATK"] == 536                                    # 가운데 값(465도 624도 아니다)
+    assert clean_floors(days[:2])["dmg"] == 33 and clean_floors(days[:2])["attack_flat"]["MATK"] == 507   # 날이 둘뿐이면 전처럼 낮은 쪽
+    assert clean_floors([cal(40, 45, 25, 2.867, 500), cal(33, 45, 25, 2.867, 500), cal(40, 45, 25, 2.867, 500), cal(33, 45, 25, 2.867, 500)])["dmg"] == 33  # 같은 횟수면 낮은 쪽
