@@ -22,7 +22,7 @@ from engine.enhance.starforce_stats import eligible
 from engine.enhance.starforce_stats import gain as sf_gain
 from engine.market.cube_value import expected_cost
 from engine.market.events import Events
-from engine.market.hexa_core_paths import core_paths, job_shares, shares_at
+from engine.market.hexa_core_paths import baseline_source, core_paths, job_shares, shares_at
 from engine.market.hexa_paths import hexa_stat_paths
 from engine.market.symbol_paths import symbol_paths
 from engine.market.listing import item_from_input
@@ -215,7 +215,7 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
     else:
         shares = (job_shares(snap.character_class) or {}).get("shares") or {}
         shares, source = (shares_at(snap, shares, boss.defense) if shares else shares,
-                          "직업 기준값(연무장 상위 기록 중앙값, 랭커 코어를 30레벨로 보고 내 레벨에 맞춤)")
+                          baseline_source(snap.character_class))
     out += core_paths(snap, shares, events.fragment_price, boss.defense, source)  # HEXA 스킬 코어
     out += symbol_paths(pl)  # 아케인·어센틱 심볼(다음 레벨부터 최대 레벨까지, 강화 메소)
     for obs in observed or []:

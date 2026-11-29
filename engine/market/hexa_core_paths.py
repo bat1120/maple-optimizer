@@ -189,16 +189,27 @@ def _ratios(core: dict, skills: dict, shares: dict, lv: int, target: int, final,
     return ratios, unvalued
 
 
-def shares_at(snap, shares: dict, boss_defense: float, ref_level: int = 30) -> dict:
+def baseline_source(job: str) -> str:
+    """직업 기준값을 썼을 때 화면에 적는 출처 — 랭커의 코어 레벨을 같이 받은 직업인지에 따라 다르다."""
+    if (job_shares(job) or {}).get("core_levels"):
+        return "직업 기준값(연무장 상위 기록 중앙값, 그 랭커들의 코어 레벨에서 내 레벨로 환산)"
+    return "직업 기준값(연무장 상위 기록 중앙값, 랭커 코어를 30레벨로 보고 내 레벨에 맞춤)"
+
+
+def shares_at(snap, shares: dict, boss_defense: float, ref_level: int = 30, ref_levels: dict | None = None) -> dict:
     """직업 기준값(상위 랭커의 연무장 지분)을 이 캐릭터의 코어 레벨에 맞춘다(2026-11-27).
-    랭커 기록의 코어 레벨은 저장돼 있지 않아 전부 ref_level(30, 최대)로 본다 — 내 코어가 낮은 스킬의 지분을 가장 많이 낮춰 잡는 쪽이다.
-    스킬 k의 지분 × (내 레벨 배율 ÷ ref 레벨 배율)을 구하고 합이 전과 같은 비율이 되게 다시 나눈다."""
+    랭커들의 코어 레벨(skill_share.json core_levels — 2026-11-29부터 수집할 때 같이 받는다, 코어마다 중앙값)이 있으면 그 레벨에서,
+    없는 직업·코어는 ref_level(30, 최대)에서 환산한다 — 30으로 보는 쪽은 내 코어가 낮은 스킬의 지분을 가장 많이 낮춰 잡는다.
+    스킬 k의 지분 × (내 레벨 배율 ÷ 랭커 레벨 배율)을 구하고 합이 전과 같은 비율이 되게 다시 나눈다."""
+    if ref_levels is None:
+        ref_levels = (job_shares(snap.character_class) or {}).get("core_levels") or {}
     f = {}
     for core in snap.hexa_cores:
         lv = core["level"]
-        if lv >= ref_level:
+        ref = min(30, max(1, int(ref_levels.get(core["name"], ref_level))))
+        if lv == ref:
             continue
-        for k, r in _ratios(core, snap.hexa_skills, shares, lv, ref_level, snap.final, boss_defense)[0].items():
+        for k, r in _ratios(core, snap.hexa_skills, shares, lv, ref, snap.final, boss_defense)[0].items():
             if r > 0:
                 f[k] = f.get(k, 1.0) / r
     rest = max(0.0, 100.0 - sum(shares.values()))            # 지분 목록에 없는 딜(그대로)

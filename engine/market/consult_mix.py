@@ -236,12 +236,12 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
     # 솔 에르다는 거래가 안 돼 개수만 같이 준다
     hexa_source = None
     if fragment_price and snap.hexa_cores:
-        from engine.market.hexa_core_paths import core_paths, job_shares, shares_at
+        from engine.market.hexa_core_paths import baseline_source, core_paths, job_shares, shares_at
         if snap.own_shares:
             shares, hexa_source = snap.own_shares, "내 연무장 기록"
         else:
             shares = (job_shares(snap.character_class) or {}).get("shares") or {}
-            hexa_source = "직업 기준값(연무장 상위 기록 중앙값, 랭커 코어를 30레벨로 보고 내 레벨에 맞춤)" if shares else None
+            hexa_source = baseline_source(snap.character_class) if shares else None
             shares = shares_at(snap, shares, boss.defense) if shares else shares
         for p in core_paths(snap, shares, fragment_price, boss.defense, hexa_source or "", all_levels=True):
             core, label = p["name"].rsplit(" ", 1)

@@ -185,3 +185,16 @@ def test_paths_screen_uses_the_same_scaled_shares_as_the_recommended_mix(tmp_pat
     raw = {p["name"]: p["delta_pct"] for p in core_paths(snap, job_shares("레테")["shares"], 7_000_000, 300.0, "x")}
     low = "오버로드 : 이터널 게이즈 1→2레벨"                                   # a level-1 core: its share shrinks, so does its gain
     assert want[low] < raw[low] and (low not in got or got[low] == pytest.approx(want[low]))
+
+
+def test_shares_scale_from_the_rankers_real_core_levels_when_they_were_collected():
+    """2026-11-29: the baseline shares are scaled from the rankers' own core levels when the job has them
+    (skill_share.json core_levels); cores without a recorded level still use level 30."""
+    from engine.market.hexa_core_paths import shares_at
+    snap = snapshot(bundle("레테"))
+    ref = job_shares("레테")["shares"]
+    at30 = shares_at(snap, ref, 300.0, ref_levels={})
+    mine = {c["name"]: c["level"] for c in snap.hexa_cores}
+    assert shares_at(snap, ref, 300.0, ref_levels=mine) == pytest.approx(ref)        # rankers at my levels: nothing to scale
+    low = shares_at(snap, ref, 300.0, ref_levels={"앱솔루트 레인": 10})
+    assert at30["앱솔루트 레인"] < low["앱솔루트 레인"] < ref["앱솔루트 레인"]       # a lower ranker level shrinks my share less

@@ -23,11 +23,12 @@ from nexon.client import NexonClient, NexonError, RateLimited, load_api_key  # n
 OUT = ROOT / "engine" / "data" / "skill_share.json"
 
 
-# 랭킹 API의 class 값은 '직업군-전직'인데 시그너스·레지스탕스·데몬은 직업군 이름이 전사·마법사가 아니다.
-# 2026-11-27 수집에서 소울마스터·미하일·플레임위자드·블래스터·데몬슬레이어·데몬어벤져가 '없음'이라 후보로 넣었다 —
-# 아래 이름은 넥슨 문서로 확인하지 못한 후보다(틀리면 다음 후보로 넘어가고, 호출 1번이 더 든다)
+# 랭킹 API의 class 값은 '직업군-전직'인데 직업군 이름이 전사·마법사가 아닌 직업이 있다. 아래는 실제 호출로 확인한 값이다
+# (2026-11-29: 기사단-소울마스터, 레지스탕스-블래스터·데몬슬레이어·데몬어벤져, 초월자-제로, 프렌즈 월드-키네시스 — 200명 모두 그 직업).
+# 틀린 class를 주면 넥슨은 오류 대신 전체 랭킹(여러 직업이 섞인 200명)을 돌려준다 — 그 안의 두세 명만 보고 '없음'이 됐었다
 _RANK_GROUPS = {"기사단": "소울마스터 미하일 플레임위자드 윈드브레이커 나이트워커 스트라이커",
-                "레지스탕스": "블래스터 배틀메이지 와일드헌터 메카닉", "데몬": "데몬슬레이어 데몬어벤져"}
+                "레지스탕스": "블래스터 배틀메이지 와일드헌터 메카닉 데몬슬레이어 데몬어벤져 제논",
+                "초월자": "제로", "프렌즈 월드": "키네시스"}
 
 
 def rank_classes(job: str) -> list[str]:
@@ -36,6 +37,7 @@ def rank_classes(job: str) -> list[str]:
 
 
 def _rank(c: NexonClient, job: str, day: str) -> list[dict]:
+    partial: list[dict] = []
     for cls in rank_classes(job):
         try:
             rows = (c._request("ranking/overall", {"date": day, "class": cls}) or {}).get("ranking") or []
@@ -44,9 +46,29 @@ def _rank(c: NexonClient, job: str, day: str) -> list[dict]:
         except NexonError:
             continue
         mine = [r for r in rows if job in (r.get("class_name"), r.get("sub_class_name"))]
-        if mine:
+        if len(mine) * 2 >= len(rows) and mine:              # 그 직업의 랭킹이 맞다
             return mine
-    return []
+        if len(mine) > len(partial):                         # 여러 직업이 섞인 목록(틀린 class) — 다른 후보가 없을 때만 쓴다
+            partial = mine
+    return partial
+
+
+class Budget:
+    """넥슨 호출 수를 세고 상한에서 멈춘다(2026-11-29) — 운영과 같은 키(개발 단계, 하루 1,000회)를 쓰기 때문에 하루에 쓸 만큼만 쓴다."""
+    def __init__(self, client, limit: int):
+        self.client, self.limit, self.used = client, limit, 0
+        self._inner = client._request
+        client._request = self._request
+
+    def _request(self, path, params):
+        if self.used >= self.limit:
+            raise OutOfBudget()
+        self.used += 1
+        return self._inner(path, params)
+
+
+class OutOfBudget(Exception):
+    pass
 
 
 def collect(c: NexonClient, job: str, top: int, day: str) -> dict | None:
@@ -71,12 +93,26 @@ def collect(c: NexonClient, job: str, top: int, day: str) -> dict | None:
         shares = {s["skill_name"]: float(s["damage_percent"]) for s in res.get("skill_statistic") or []
                   if s.get("skill_name") and s.get("damage_percent") not in (None, "")}
         if shares:
-            samples.append({"period": latest.get("period_no"), "date": (latest.get("register_date") or "")[:10], "shares": shares})
+            # 그 캐릭터의 HEXA 코어 레벨(2026-11-29) — 지분을 다른 캐릭터의 코어 레벨로 환산할 때 기준이 된다(없으면 30레벨로 본다)
+            try:
+                hx = c._request("character/hexamatrix", {"ocid": ocid}) or {}
+            except RateLimited:
+                raise
+            except NexonError:
+                hx = {}
+            levels = {x["hexa_core_name"]: int(x["hexa_core_level"]) for x in hx.get("character_hexa_core_equipment") or []
+                      if x.get("hexa_core_name") and x.get("hexa_core_level") is not None}
+            samples.append({"period": latest.get("period_no"), "date": (latest.get("register_date") or "")[:10], "shares": shares,
+                            "levels": levels})
     if not samples:
         return None
     names = sorted({k for s in samples for k in s["shares"]})
     med = {k: round(statistics.median(s["shares"].get(k, 0.0) for s in samples), 3) for k in names}
+    cores = sorted({k for s in samples for k in s.get("levels", {})})
+    with_levels = [s["levels"] for s in samples if s.get("levels")]
+    core_levels = {k: int(statistics.median_low(lv[k] for lv in with_levels if k in lv)) for k in cores}
     return {"collected": dt.date.today().isoformat(), "samples": len(samples),
+            **({"core_levels": core_levels, "level_samples": len(with_levels)} if core_levels else {}),
             "periods": sorted({s["period"] for s in samples}), "record_dates": sorted({s["date"] for s in samples}),
             "shares": {k: v for k, v in sorted(med.items(), key=lambda kv: -kv[1]) if v > 0}}
 
@@ -94,8 +130,10 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("jobs", nargs="+")
     ap.add_argument("--top", type=int, default=8)
+    ap.add_argument("--max-calls", type=int, default=400, help="이번 실행에서 쓸 넥슨 호출 상한(운영과 같은 키, 하루 1,000회)")
     a = ap.parse_args()
     c = NexonClient(load_api_key(ROOT))
+    budget = Budget(c, a.max_calls)
     day = (dt.date.today() - dt.timedelta(days=1)).isoformat()
     data = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {
         "_source": "넥슨 Open API 연무장(battle-practice/result skill_statistic.damage_percent), 직업 랭킹 상위 캐릭터 최신 기록의 스킬별 중앙값",
@@ -106,10 +144,14 @@ def main() -> None:
         except RateLimited:
             print(f"{job}: 넥슨 API 호출 한도에 걸려 여기서 멈춰요(운영과 같은 키) — 이 직업부터 다음에 다시")
             break
-        print(job, "없음" if r is None else f"{r['samples']}명, 스킬 {len(r['shares'])}개")
+        except OutOfBudget:
+            print(f"{job}: 이번 실행의 호출 상한({a.max_calls}회)을 다 써서 멈춰요 — 이 직업부터 다음에 다시")
+            break
+        print(job, "없음" if r is None else f"{r['samples']}명, 스킬 {len(r['shares'])}개, 코어 레벨 {r.get('level_samples', 0)}명", f"(누적 호출 {budget.used})")
         if r and not merge_job(data, job, r):
             print(f"  {job}: 기존 {data['jobs'][job]['samples']}명보다 적어 유지")
     OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"넥슨 호출 {budget.used}회")
 
 
 if __name__ == "__main__":
