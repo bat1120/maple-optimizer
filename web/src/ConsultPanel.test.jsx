@@ -446,6 +446,18 @@ describe("목표 세팅 컨설팅", () => {
     // 2026-11-29 사용자: "환산주스탯에서 최적화하면 그냥 똑같이 나오던데" — 지금 템에서는 지금 배치가 맞고, 갈아탄 뒤에만 이득이라는 걸 적는다
     expect(plan).toContain("이 조합대로 템을 다 맞춘 뒤 기준이에요");
     expect(plan).toContain("지금 템 그대로면 오르지 않아서(−0.04%) 지금 배치가 맞아요");
+    // 운영의 내신부레테는 지금 템에서도 +0.25%였다(2026-11-29) — 그때는 그 값을 그대로 적는다
+    cleanup();
+    const some = { ...withType, mix: { ...withType.mix, picks: withType.mix.picks.map((p) => (p.kind === "헥사종류" ? { ...p, now_pct: 0.251 } : p)) } };
+    globalThis.fetch.mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? some : DATA));
+    render(<ConsultPanel name="내신부레테" defense={300} />);
+    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
+    await screen.findByLabelText("추천 조합");
+    fireEvent.click(screen.getByRole("button", { name: "할 일 순서로 보기" }));
+    const plan2 = screen.getByRole("list", { name: "할 일 순서" }).textContent;
+    expect(plan2).toContain("지금 템 그대로면 +0.25%뿐이라 템을 맞춘 다음 마지막에 바꾸세요");
+    expect(plan2).not.toContain("지금 배치가 맞아요");
     expect(plan).toContain("코어 II: 크뎀(메인) 4·주스탯 10·마력 6 → 마력(메인) 4·주스탯 10·방무 6");
   });
 });
