@@ -122,6 +122,10 @@ class NexonClient:
             out["character/skill_6"] = self._request("character/skill", {"ocid": ocid, "character_skill_grade": "6"})
         except NexonError:
             out["character/skill_6"] = None
+        try:  # 하이퍼 패시브(2026-11-29) — 스킬별 방무(이그노어 가드)를 HEXA 스탯 방무 계산에 쓴다
+            out["character/skill_hyperpassive"] = self._request("character/skill", {"ocid": ocid, "character_skill_grade": "hyperpassive"})
+        except NexonError:
+            out["character/skill_hyperpassive"] = None
         out["battle-practice/result"] = None
         if day is None:  # 본인 최신 연무장 기록(있으면 딜 지분으로 쓴다). 기록이 없으면 넥슨이 400을 준다
             try:

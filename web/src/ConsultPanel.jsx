@@ -36,6 +36,11 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
   const [frag, setFragRaw] = useState(() => { try { return localStorage.getItem("consult-fragment") ?? "700"; } catch { return "700"; } });
   const setFrag = (v) => { setFragRaw(v); try { localStorage.setItem("consult-fragment", v); } catch { /* 저장 못 해도 화면은 된다 */ } };
   const fragMan = Number.isFinite(Number(frag)) && Number(frag) >= 0 ? Number(frag) : 700;
+  // 가진 솔 에르다(2026-11-29): 메소로 못 사서, 넣으면 HEXA 코어를 그 개수 안에서만 고른다. 비워 두면 한도 없이 고르고 필요한 개수를 적는다
+  const erdaKey = `consult-erda:${name}`;
+  const [erdaText, setErdaRaw] = useState(() => { try { return localStorage.getItem(erdaKey) ?? ""; } catch { return ""; } });
+  const setErda = (v) => { setErdaRaw(v); try { localStorage.setItem(erdaKey, v); } catch { /* 저장 못 해도 화면은 된다 */ } };
+  const erdaHave = erdaText.trim() === "" ? null : Number(erdaText);
   const haveKey = `consult-have:${name}`;
   const [have, setHaveRaw] = useState(() => { try { return localStorage.getItem(haveKey) || ""; } catch { return ""; } });
   const setHave = (v) => { setHaveRaw(v); try { if (v) localStorage.setItem(haveKey, v); else localStorage.removeItem(haveKey); } catch { /* 저장 못 해도 화면은 된다 */ } }; // 가진 메소(글자)
@@ -162,12 +167,12 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
     if (!build || !budget) { setBest(null); return undefined; }
     const mine = ++bestSeq.current;
     const t = setTimeout(() => {
-      getConsultBest(name, defense, budget, buyTotal, sf, fragMan)
+      getConsultBest(name, defense, budget, buyTotal, sf, fragMan, erdaHave)
         .then((d) => { if (mine === bestSeq.current) setBest(d); })
         .catch(() => { if (mine === bestSeq.current) setBest(null); });
     }, 400);                                                   // 메소를 치는 동안 매 글자마다 부르지 않는다
     return () => clearTimeout(t);
-  }, [name, defense, !!build, budget, buyTotal, sf, fragMan]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [name, defense, !!build, budget, buyTotal, sf, fragMan, erdaHave]); // eslint-disable-line react-hooks/exhaustive-deps
   const mixed = best?.mix || null;
   useEffect(() => {
     onBest?.(mixed && best ? { budget: best.total, star: best.best, delta_pct: mixed.delta_pct } : null);
@@ -320,8 +325,11 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 </div>
               )}
               {/* 솔 에르다는 메소로 못 산다 — 결과 숫자가 그 개수를 전제로 한다는 것을 숫자 가까이에 적는다(2026-11-27: 코어를 여러 레벨 올리면 수백 개) */}
-              {hexPicks.length > 0 && (
-                <p className="small consult-erda-note">이 값은 <strong>솔 에르다 {hexPicks.reduce((a, x) => a + x.erda, 0).toLocaleString()}개</strong>가 있을 때예요. 솔 에르다는 메소로 살 수 없어서, 모자라면 HEXA 코어는 그만큼 덜 올라요.</p>
+              {hexPicks.length > 0 && erdaHave == null && (
+                <p className="small consult-erda-note">이 값은 <strong>솔 에르다 {hexPicks.reduce((a, x) => a + x.erda, 0).toLocaleString()}개</strong>가 있을 때예요. 솔 에르다는 메소로 살 수 없어요 — 아래 "가진 솔 에르다"에 개수를 넣으면 그 안에서만 골라요.</p>
+              )}
+              {erdaHave != null && (
+                <p className="small consult-erda-note">가진 솔 에르다 <strong>{erdaHave.toLocaleString()}개</strong> 안에서 골랐어요{hexPicks.length ? ` — ${hexPicks.reduce((a, x) => a + x.erda, 0).toLocaleString()}개를 써요` : " — 이 개수로 올릴 수 있는 HEXA 코어가 없어요"}.</p>
               )}
               <p className="consult-mix-buttons">
                 <button type="button" className="ghost small" aria-expanded={starsOpen} onClick={() => setStarsOpen(!starsOpen)}>
@@ -333,6 +341,10 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 <label className="consult-frag muted small">솔 에르다 조각 1개
                   <input aria-label="솔 에르다 조각 1개 값(만 메소)" inputMode="numeric" autoComplete="off" value={frag}
                          onChange={(e) => setFrag(e.target.value.replace(/[^0-9.]/g, ""))} />만 메소
+                </label>
+                <label className="consult-frag consult-erda muted small">가진 솔 에르다
+                  <input aria-label="가진 솔 에르다 개수" inputMode="numeric" autoComplete="off" placeholder="모름" value={erdaText}
+                         onChange={(e) => setErda(e.target.value.replace(/[^0-9]/g, ""))} />개
                 </label>
               </p>
               {best.hexa && best.hexa !== "ok" && (

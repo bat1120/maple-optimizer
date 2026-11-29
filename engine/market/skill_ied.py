@@ -1,0 +1,71 @@
+"""스킬별 방어율 무시(2026-11-29): HEXA 스탯의 방무를 '모든 딜에 똑같이' 재면 부풀려진다 — 자체 방무가 있는 스킬은 덜 오른다.
+
+보스 지수의 방어 항은 1 − 방어율 × (1 − 방무) 하나다(engine/stats/metrics.boss_index). 스킬 k의 실제 항은
+1 − 방어율 × (1 − 캐릭터 방무) × Π(1 − 스킬 방무)이므로, 방무가 바뀔 때의 배율을 스킬 딜 지분으로 가중 평균해
+'똑같이 잰 배율'과의 비(armor_ratio)를 지수에 곱한다.
+
+스킬 방무의 출처:
+- 6차 스킬: 넥슨 API 효과 문장의 '방어율 N% 추가 무시' + 지금 레벨까지의 10·20·30레벨 보너스(합적용 — hexa_core_paths.bonus_factor와 같은 규칙)
+- 5차 이하: engine/data/skill_ied.json(확인한 직업만)
+- 하이퍼 패시브 'X-이그노어 가드'(방어율 무시 N% 증가): 이름이 X로 시작하는 스킬에 곱연산
+딜 지분: 본인 연무장 기록, 없으면 직업 기준값을 내 코어 레벨에 맞춘 것(shares_at). 지분이 없으면 보정하지 않는다(전과 같다).
+방무끼리 곱연산으로 합쳐진다고 본 것은 일반 방무 규칙을 따른 것이다(HEXA 스탯 방무도 같다고 본다 — 미확인).
+"""
+import json
+import pathlib
+import re
+
+from engine.market.hexa_core_paths import _BONUS, _BONUS_ITEM, _SKILL_IED, job_shares, shares_at
+
+_JOBS = json.loads((pathlib.Path(__file__).resolve().parents[1] / "data" / "skill_ied.json").read_text(encoding="utf-8"))["jobs"]
+_HYPER = re.compile(r"방어율 무시 (\d+(?:\.\d+)?)% 증가")
+
+
+def shares_for(snap, boss_defense: float) -> dict:
+    if snap.own_shares:
+        return snap.own_shares
+    ref = (job_shares(snap.character_class) or {}).get("shares") or {}
+    return shares_at(snap, ref, boss_defense) if ref else {}
+
+
+def skill_ied(snap, names) -> dict[str, list[float]]:
+    """names(지분 스킬 이름들) → 스킬마다 곱연산으로 들어가는 방무 목록(%)."""
+    out: dict[str, list[float]] = {}
+    for name, x in _JOBS.get(snap.character_class, {}).items():
+        out.setdefault(name, []).append(float(x))
+    for name, sk in snap.hexa_skills.items():
+        own = sum(map(float, _SKILL_IED.findall(sk.get("effect") or "")))
+        own += sum(float(x) for lv, text in _BONUS.findall(sk.get("description") or "") if int(lv) <= (sk.get("level") or 0)
+                   for kind, x in _BONUS_ITEM.findall(text) if kind == "방어율 무시")
+        if own:
+            out.setdefault(name, []).append(min(100.0, own))
+    for hname, h in snap.hyper_passives.items():
+        m = _HYPER.search(h.get("effect") or "")
+        if not m or "-" not in hname:
+            continue
+        prefix = hname.rsplit("-", 1)[0].strip()
+        for name in names:
+            if name.startswith(prefix):
+                out.setdefault(name, []).append(float(m.group(1)))
+    return {k: v for k, v in out.items() if k in set(names)}
+
+
+def armor_ratio(snap, boss_defense: float, ied_before: float, ied_after: float) -> float:
+    """방무가 ied_before → ied_after(%)로 바뀔 때 (스킬별로 잰 배율) ÷ (똑같이 잰 배율)."""
+    shares = shares_for(snap, boss_defense)
+    if not shares or ied_before == ied_after:
+        return 1.0
+    d, k0, k1 = boss_defense / 100, 1 - ied_before / 100, 1 - ied_after / 100
+    f0, f1 = max(0.0, 1 - d * k0), max(0.0, 1 - d * k1)
+    if f0 <= 0:
+        return 1.0
+    own = skill_ied(snap, shares)
+    rest = max(0.0, 100.0 - sum(shares.values()))            # 지분 목록에 없는 딜: 스킬 방무 없음
+    total = rest * f1 / f0
+    for name, s in shares.items():
+        keep = 1.0
+        for x in own.get(name, ()):
+            keep *= 1 - x / 100
+        a, b = max(0.0, 1 - d * k0 * keep), max(0.0, 1 - d * k1 * keep)
+        total += s * (b / a if a > 0 else 1.0)
+    return total / (sum(shares.values()) + rest) / (f1 / f0)

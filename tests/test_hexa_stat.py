@@ -67,3 +67,39 @@ def test_paths_api_includes_hexa_stat_when_fragment_price_given(tmp_path):
     r = c.get("/api/character/x/paths?fragment_price=7000000&hexa_sunday=true").json()
     hx = [p for p in r["all"] if p["path"] == "HEXA 스탯"]
     assert hx and all(p["fragments"] > 0 for p in hx) and "HEXA 스탯 확률" in r["events"]["label"]
+
+
+def test_hexa_stat_ied_counts_each_skills_own_defense_ignore():
+    """2026-11-29: HEXA 스탯 방무를 모든 딜에 똑같이 재면 부풀려진다(사용자: "방무가 제일 효율이 좋다고?").
+    스킬 자체 방무(5차 오버로드 30%, 앱솔루트 레인 60%)와 하이퍼 패시브 이그노어 가드(그 이름으로 시작하는 스킬에 20%)를
+    딜 지분으로 가중해 잰다. 내신부레테(넥슨 API 2026-11-29: 이딕트-이그노어 가드만 1레벨), 방어율 300%, 메인 10레벨:
+    방무 +3.74%(똑같이) → +3.61%(스킬 자체 방무) → +3.29%(이그노어 가드까지) < 주스탯 +3.46%."""
+    from engine.market.hexa_paths import expected_index
+    from engine.market.recommend import _Planner
+    from engine.market.skill_ied import skill_ied
+    from engine.stats import hexa as H
+    from engine.stats.evaluate import rank_settings
+    from engine.stats.metrics import BossProfile
+    from engine.stats.sets import SetCatalog
+    from helpers import bundle
+    from nexon.convert import snapshot
+    cat, boss = SetCatalog.load(), BossProfile("기준", 300.0)
+
+    def gains(hyper):
+        snap = snapshot({**bundle("레테"), "character/skill_hyperpassive": {"character_skill": hyper}})
+        pl = _Planner(snap, rank_settings(snap, boss, cat)[0][0], boss, cat, None)
+        none = H.stat_block([], "INT")
+        one = lambda name: (expected_index(pl.ev, pl.items, [(1.0, H.delta(H.stat_block([(name, 10, True)], "INT"), none))]) / pl.base - 1) * 100  # noqa: E731
+        uniform = (pl.ev.index(pl.items, H.delta(H.stat_block([("방어율 무시 증가", 10, True)], "INT"), none)) / pl.base - 1) * 100
+        return snap, uniform, one("방어율 무시 증가"), one("주력 스탯 증가")
+
+    snap, uniform, own_only, main = gains([{"skill_name": "이딕트-이그노어 가드", "skill_level": 0, "skill_effect": None}])
+    assert snap.hyper_passives == {}                                       # 0레벨은 안 찍은 것
+    assert uniform == pytest.approx(3.74, abs=0.01) and own_only == pytest.approx(3.61, abs=0.01) and main == pytest.approx(3.46, abs=0.01)
+    snap, _, with_hyper, main = gains([
+        {"skill_name": "이딕트-이그노어 가드", "skill_level": 1, "skill_effect": "방어율 무시 20% 증가"},
+        {"skill_name": "이딕트-보스 킬러", "skill_level": 1, "skill_effect": "보스 몬스터 공격 시 데미지 20% 증가"},
+        {"skill_name": "인보크 : 바르가르-이그노어 가드", "skill_level": 0, "skill_effect": None}])
+    assert with_hyper == pytest.approx(3.29, abs=0.01) and with_hyper < main
+    own = skill_ied(snap, ["이딕트 : 램페이지 VI", "인보크 : 바르가르 VI", "앱솔루트 레인", "오버로드 : 템플러 온슬로트", "임프린트 VI"])
+    assert own == {"이딕트 : 램페이지 VI": [20.0], "앱솔루트 레인": [60.0], "오버로드 : 템플러 온슬로트": [30.0]}

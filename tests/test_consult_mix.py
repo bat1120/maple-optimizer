@@ -1,4 +1,5 @@
 """섞은 목표(engine/market/consult_mix.py): 예산 안에서 칸마다 다른 잠재·에디 목표를 고른 조합."""
+import pytest
 from helpers import bundle
 from engine.market.consult import consult
 from engine.market.consult_mix import _options, mix, pick
@@ -186,3 +187,21 @@ def test_hexa_stat_cores_join_the_mix_one_option_per_core_measured_on_the_chosen
     assert all(x['gain_pct'] > 0 for x in got)
     tight = mix(snap, setting, b, service.CATALOG, 22, 300e8)
     assert tight['cost'] <= 300e8 and len([x for x in tight['picks'] if x['kind'] == '헥사스탯']) <= len(got)
+
+
+def test_owned_sol_erda_caps_the_hexa_cores_the_mix_may_pick():
+    """가진 솔 에르다(2026-11-29): 메소로 못 사는 재료라, 개수를 주면 HEXA 코어를 그 안에서만 고른다 — 안 주면 한도 없이 고른다(전과 같다).
+    한도가 줄면 실딜은 늘지 않고, 0개면 HEXA 코어를 고르지 않는다(HEXA 스탯은 솔 에르다를 쓰지 않아 그대로 고를 수 있다)."""
+    snap, setting, b = _setup()
+    used = lambda r: sum(x["erda"] for x in r["picks"] if x["kind"] == "헥사")  # noqa: E731
+    free = mix(snap, setting, b, service.CATALOG, 22, 3000e8)
+    assert free["erda_have"] is None and used(free) > 60
+    prev = free
+    for have in (used(free), 60, 20, 5, 0):
+        r = mix(snap, setting, b, service.CATALOG, 22, 3000e8, erda=have)
+        assert r["erda_have"] == have and used(r) <= have and r["cost"] <= 3000e8
+        assert r["delta_pct"] <= prev["delta_pct"] + 1e-9
+        prev = r
+    assert not [x for x in prev["picks"] if x["kind"] == "헥사"]
+    same = mix(snap, setting, b, service.CATALOG, 22, 3000e8, erda=used(free))
+    assert same["delta_pct"] == pytest.approx(free["delta_pct"])              # 넉넉한 한도는 결과를 바꾸지 않는다

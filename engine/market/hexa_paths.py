@@ -95,7 +95,11 @@ def expected_index(ev, items, outcomes, extra: dict | None = None) -> float:
         merged = dict(extra or {})
         merged["pct"] = merged.get("pct", StatBlock()) + e["pct"]
         merged["nopct"] = merged.get("nopct", StatBlock()) + e["nopct"]
-        total += q * ev.index(items, merged)
+        idx = ev.index(items, merged)
+        if e["pct"].ied:   # 방무가 바뀌는 선택지: 자체 방무가 있는 스킬은 덜 오른다(2026-11-29, engine/market/skill_ied)
+            from engine.market.skill_ied import armor_ratio
+            idx *= armor_ratio(ev.snap, ev.boss.defense, ev.ied(items, extra or None), ev.ied(items, merged))
+        total += q * idx
     return total
 
 
@@ -104,7 +108,7 @@ def hexa_stat_paths(pl, fragment_price: float, sunday: bool = False) -> list[dic
     for o in stat_options(pl.snap, fragment_price, sunday):
         d = 0.0
         for q, e in o["outcomes"]:
-            d += q * (pl.ev.index(pl.items, e) / pl.base - 1) * 100
+            d += q * (expected_index(pl.ev, pl.items, [(1.0, e)]) / pl.base - 1) * 100
         if d > 0 and o["cost"] > 0:
             out.append({"slot": "HEXA 스탯", "path": "HEXA 스탯", "name": o["name"], "cost": o["cost"], "delta_pct": d,
                         "per_100m": d / (o["cost"] / 1e8), "fragments": o["fragments"], "core": o["core"],

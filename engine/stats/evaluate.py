@@ -69,6 +69,13 @@ class Evaluator:
     def base_items(self) -> dict[str, Item]:
         return preset_items(self.snap, self.setting.equipment)
 
+    def ied(self, items: dict[str, Item], extra: dict | None = None) -> float:
+        """그 세팅의 방어율 무시(%) — 스킬별 방무 보정(engine/market/skill_ied)이 바뀌기 전·후 값을 본다."""
+        src = sources_for(self.snap, self.setting, self.catalog, items)
+        if extra:
+            src = Sources(src.pct + extra.get("pct", StatBlock()), src.nopct + extra.get("nopct", StatBlock()), src.excluded)
+        return predict(self._cal, src).ied
+
     def index(self, items: dict[str, Item], extra: dict | None = None) -> float:
         """extra: 장비 밖 스탯 변화 {'pct': StatBlock, 'nopct': StatBlock}(예: HEXA 스탯 바꾸기)
         와 포스 변화 {'force': {'아케인'|'어센틱': 증가량}}(심볼 레벨업 — 요구 포스가 있는 보스만 실딜이 바뀐다)."""

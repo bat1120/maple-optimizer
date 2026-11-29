@@ -91,19 +91,56 @@ def pick(options: dict[tuple[str, str], list[dict]], budget: float) -> dict[tupl
     return _trace(options, keys, choice, cap)
 
 
-def pick_with_hexa(options: dict, budget: float, base_ratio: float) -> dict:
+def _hexa_table(options: dict, cap: int, penalty: float):
+    """헥사 배낭 표 — 고를 때는 몫 − penalty × 솔 에르다 개수로 겨루고, 실제 몫(true)과 쓰는 솔 에르다(erda)를 예산별로 같이 들고 간다."""
+    keys = list(options)
+    best, true, erda = np.zeros(cap + 1), np.zeros(cap + 1), np.zeros(cap + 1)
+    choice = []
+    for k in keys:
+        nb, nt, ne, pick_ = best.copy(), true.copy(), erda.copy(), np.full(cap + 1, -1, dtype=np.int16)
+        for i, o in enumerate(options[k]):
+            c = int(np.ceil(o["cost"] / UNIT))
+            value = o["gain_pct"] - penalty * o["erda"]
+            if c > cap or o["gain_pct"] <= 0 or value <= 0:
+                continue
+            cand = np.full(cap + 1, -np.inf)
+            cand[c:] = best[:cap + 1 - c] + value
+            better = cand > nb
+            nb[better], pick_[better] = cand[better], i
+            nt[c:][better[c:]] = true[:cap + 1 - c][better[c:]] + o["gain_pct"]
+            ne[c:][better[c:]] = erda[:cap + 1 - c][better[c:]] + o["erda"]
+        best, true, erda = nb, nt, ne
+        choice.append(pick_)
+    return keys, choice, true, erda
+
+
+def pick_with_hexa(options: dict, budget: float, base_ratio: float, erda: int | None = None) -> dict:
     """HEXA 코어는 스킬 배율이라 장비로 오른 값에 곱해진다 — 몫을 그냥 더해 고르면 둘이 같이 클 때(코어를 여러 레벨 올릴 때) 곱해지는 몫을
     놓친다(2026-11-27: 예산이 늘었는데 실딜이 줄었다). 장비 쪽과 헥사 쪽 배낭을 따로 풀고, 예산을 둘로 나누는 모든 경우에서
-    (기준 세팅 비율 + 장비 몫) × (1 + 헥사 몫)이 가장 큰 나눔을 고른다. base_ratio: 기준 세팅 지수 ÷ 지금 지수."""
+    (기준 세팅 비율 + 장비 몫) × (1 + 헥사 몫)이 가장 큰 나눔을 고른다. base_ratio: 기준 세팅 지수 ÷ 지금 지수.
+    erda(2026-11-29): 가진 솔 에르다 개수 — 헥사 쪽은 그 개수 안에서만 고른다. 솔 에르다는 메소로 못 사서 두 번째 한도인데,
+    솔 에르다 1개에 벌점을 매겨 여러 번 풀고(벌점이 클수록 덜 쓴다) 한도를 지키는 답 중 가장 좋은 것을 쓴다 — 한도는 반드시 지키고, 최적에 가까운 답이다."""
     cap = int(budget // UNIT)
     hexa = {k: v for k, v in options.items() if k[1] == "헥사"}
     if cap <= 0 or not hexa:
         return pick(options, budget)
     gear = {k: v for k, v in options.items() if k[1] != "헥사"}
     g, gk, gc = _table(gear, cap)
-    h, hk, hc = _table(hexa, cap)                             # 헥사 몫은 gain_pct = hexa_pct × base_ratio로 들어 있다
-    score = (base_ratio * 100 + g) * (100 + h[::-1] / base_ratio)
-    b = int(np.argmax(score))
+    rates = [o["gain_pct"] / o["erda"] for v in hexa.values() for o in v if o["erda"] and o["gain_pct"] > 0]
+    top = max(rates, default=0.0)
+    penalties = [0.0] if erda is None or not rates else [0.0] + [top * 0.5 ** i for i in range(24, -1, -1)]
+    found = None                                              # (점수, 장비 예산, 헥사 표)
+    for lam in penalties:
+        hk, hc, true, used = _hexa_table(hexa, cap, lam)      # 헥사 몫은 gain_pct = hexa_pct × base_ratio로 들어 있다
+        score = (base_ratio * 100 + g) * (100 + true[::-1] / base_ratio)
+        if erda is not None:
+            score = np.where(used[::-1] <= erda, score, -np.inf)
+        b = int(np.argmax(score))
+        if np.isfinite(score[b]) and (found is None or score[b] > found[0]):
+            found = (float(score[b]), b, hk, hc)
+    if found is None:                                         # 한도 안에서 고를 헥사가 없다
+        return pick(gear, budget)
+    _, b, hk, hc = found
     return {**_trace(gear, gk, gc, b), **_trace(hexa, hk, hc, cap - b)}
 
 
@@ -132,7 +169,7 @@ def _flame_match(sw: _Swapper, catalog, slot: str, it) -> dict | None:
 
 def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pct: float | None = None,
         builds: list[dict] | None = None, sf=None, symbols: bool = True, flames: bool = True,
-        fragment_price: float = FRAGMENT_PRICE, hexa_stat: bool = True) -> dict:
+        fragment_price: float = FRAGMENT_PRICE, hexa_stat: bool = True, erda: int | None = None) -> dict:
     """star성 세팅에서 큐브에 budget 메소를 쓸 때 칸마다 고른 잠재·에디 목표와, 그 조합을 실제로 낀 보스 실딜.
 
     살 템의 기준은 '잠재·에디 없는 매물'이다(2026-11-26 — 전에는 지금 그 자리 템의 잠재·에디를 공짜로 옮겨 실딜이 부풀었다).
@@ -235,7 +272,7 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
             new = flamed[s] if kind == "추옵" else SWAP[kind](raw[s], o["target"], snap.level)
             trial[s] = _valued(new, sw.pl.mains, sw.pl.per_sec)
             o["gain_pct"] = (sw.pl.ev.index(trial) - base_index) / sw.pl.base * 100
-    chosen = pick_with_hexa(options, budget, base_index / sw.pl.base)
+    chosen = pick_with_hexa(options, budget, base_index / sw.pl.base, erda)
     stat, force, hexa, hexa_stats = {}, {}, 0.0, []
     for (s, kind) in chosen:                                # 추옵을 맞추는 살 템은 그 템에서 시작한다(그 위에 잠재·에디)
         if kind == "추옵":
@@ -281,7 +318,7 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
             # 참고: 살 템에 지금 템 수준 잠재·에디가 공짜로 붙어 있다고 본 컨설팅 '지금 그대로' 값
             "with_current_delta_pct": same["delta_pct"], "bare_buys": len(current), "flame_assumed": assumed,
             "approx_pct": base_delta + sum(x["gain_pct"] for x in picks), "cost": sum(x["cost"] for x in picks),
-            "fragment_price": fragment_price, "hexa_source": hexa_source,
+            "fragment_price": fragment_price, "hexa_source": hexa_source, "erda_have": erda,
             "picks": picks, "candidates": sum(len(v) for v in options.values())}
 
 
@@ -289,7 +326,7 @@ __all__ = ["best_star", "mix", "pick"]
 
 
 def best_star(snap, setting, boss, catalog, total: float, prices: float = 0.0, stars: tuple[int, ...] | None = None,
-              cooldown_main_pct: float | None = None, sf=None, builds_for=None, fragment_price: float = FRAGMENT_PRICE) -> dict:
+              cooldown_main_pct: float | None = None, sf=None, builds_for=None, fragment_price: float = FRAGMENT_PRICE, erda: int | None = None) -> dict:
     """가진 메소 전체(total, 강화 + 큐브)로 성까지 같이 고른다: 성마다 큐브 예산 = total − 그 성 강화 평균 − 넣은 살 템 시세(prices),
     그 예산의 추천 조합을 정확히 잰 실딜이 가장 큰 성. 강화도 못 하는 성은 short(모자란 메소)만 적는다.
     살 템 시세는 성마다 따로 받지 않는다(같은 템의 성만 다르다) — 넣은 값을 모든 성에서 똑같이 뺀다."""
@@ -303,7 +340,7 @@ def best_star(snap, setting, boss, catalog, total: float, prices: float = 0.0, s
         raise_cost = builds[0]["raise_cost"]
         left = total - raise_cost - prices
         if left >= 0:
-            r = mix(snap, setting, boss, catalog, star, float(int(left // UNIT) * UNIT), cooldown_main_pct, builds=builds, fragment_price=fragment_price)
+            r = mix(snap, setting, boss, catalog, star, float(int(left // UNIT) * UNIT), cooldown_main_pct, builds=builds, fragment_price=fragment_price, erda=erda)
             if best is None or r["delta_pct"] > best["delta_pct"]:
                 best = r
         rows.append({"starforce": star, "raise_cost": raise_cost, "cube_budget": max(0.0, left), "short": max(0.0, -left),
