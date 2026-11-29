@@ -81,6 +81,26 @@ describe("character page", () => {
     expect(screen.queryByText("계산 중…")).toBeNull();
   });
 
+  // 2026-11-29 직업·구간 점검: 피해가 0은 아니지만 0.1%만 들어가는 캐릭터(방무 66.7%)는 '30억이면 +92,314%'가 나왔다 — 그때도 낮춘다
+  it("방어율 300%에 피해가 10%도 안 들어가면 그때도 자동으로 낮추고, 사용자가 직접 고른 보스는 건드리지 않는다", async () => {
+    const asked = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const u = String(url);
+      const d = Number(new URL(u, "http://x").searchParams.get("boss_defense") ?? 300);
+      if (u.includes("/bosses")) return ok({ bosses: [] });
+      if (u.includes("/settings")) { asked.push(d); return ok({ ...SETTINGS, armor: d > 100 ? 0.001 : 0.667 }); }
+      if (u.includes("/budget-roadmap")) return ok({ steps: [], note: "" });
+      return ok(SUMMARY);
+    });
+    render(<Character route={{ page: "character", name: "약한캐릭2", tab: "summary" }} />);
+    expect(await screen.findByText(/피해가 10%도 들어가지 않아요.*방어율 100% 보스 기준으로 계산했어요/)).toBeInTheDocument();
+    await waitFor(() => expect(asked).toEqual([300, 100]));
+    fireEvent.change(screen.getByLabelText("보스 방어율(%)"), { target: { value: "300" } });   // 직접 300으로 되돌리면 그대로 둔다
+    await waitFor(() => expect(asked).toEqual([300, 100, 300]));
+    expect(screen.queryByText(/보스 기준으로 계산했어요/)).toBeNull();
+    expect(screen.getByLabelText("보스 방어율(%)")).toHaveValue(300);
+  });
+
   // 2026-11-25: 약한 캐릭터는 방어율 300%에 피해가 0 — 오류만 띄우지 않고 피해가 들어가는 방어율로 낮춰서 보여 준다
   it("방어율 300%에 피해가 안 들어가면 자동으로 낮춰 계산하고, 그 사실을 알린다", async () => {
     const asked = [];

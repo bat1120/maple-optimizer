@@ -68,6 +68,17 @@ def test_settings_boss_defense_changes_index(tmp_path, clock):
     assert a > b
 
 
+def test_settings_reports_how_much_damage_gets_through_the_boss_defense(tmp_path, clock):
+    """2026-11-29 직업·구간 점검: 방무 66.7%로 방어율 300%에 피해가 0.1%만 들어가는 캐릭터에게 '+92,314%'가 나왔다 — 화면이 보스를 낮출 수 있게
+    방어율 계수(1 − 방어율 × (1 − 방무), 1위 세팅의 예측 방무)를 같이 준다."""
+    c = make(tmp_path, clock)
+    r = c.get("/api/character/내신부레테/settings?boss_defense=300").json()
+    assert r["armor"] == pytest.approx(1 - 3 * (1 - r["best"]["final"]["ied"] / 100))
+    assert 0.1 < r["armor"] < 1
+    assert c.get("/api/character/내신부레테/settings?boss_defense=100").json()["armor"] > r["armor"]
+    assert c.get("/api/character/내신부레테/settings?boss_defense=100000").json()["armor"] == 0.0
+
+
 def test_listings_ranked_by_efficiency(tmp_path, clock):
     body = {"setting": {"equipment": 1, "hyper": 1, "ability": 1}, "boss_defense": 300,
             "listings": [{**RING, "price": 5_000_000_000}, {**RING, "price": 1_000_000_000}]}
@@ -405,7 +416,7 @@ def test_consult_mix_picks_per_slot_goals_within_budget(tmp_path, clock):
     r = c.get("/api/character/x/consult/mix", params={"total": 3000e8 + 7, "prices": 50e8})
     assert r.status_code == 200
     d = r.json()
-    assert d["total"] == 3000e8 and d["prices"] == 50e8 and [x["starforce"] for x in d["stars"]] == [17, 18, 21, 22]
+    assert d["total"] == 3000e8 and d["prices"] == 50e8 and [x["starforce"] for x in d["stars"]] == [0, 17, 18, 21, 22]   # 0 = 지금 템 그대로(2026-11-29)
     best = max((x for x in d["stars"] if x["delta_pct"] is not None), key=lambda x: x["delta_pct"])
     assert d["best"] == best["starforce"] == d["mix"]["starforce"] and d["mix"]["delta_pct"] == best["delta_pct"]
     assert all(x["raise_cost_text"] and x["cube_budget_text"] for x in d["stars"]) and all(p["cost_text"] for p in d["mix"]["picks"])
@@ -438,7 +449,7 @@ def test_consult_best_reuses_per_star_builds_across_budgets(tmp_path, clock, mon
     a = c.get("/api/character/x/consult/mix", params={"total": 2000e8}).json()
     first = len(calls)
     b = c.get("/api/character/x/consult/mix", params={"total": 3000e8}).json()
-    assert first == 4 and len(calls) == first                                          # 성 4개 — 두 번째는 다시 안 잰다
+    assert first == 5 and len(calls) == first                                          # 지금 템 그대로(2026-11-29) + 성 4개 — 두 번째는 다시 안 잰다
     assert [x["raise_cost"] for x in a["stars"]] == [x["raise_cost"] for x in b["stars"]]
     assert b["mix"]["delta_pct"] >= a["mix"]["delta_pct"]
 

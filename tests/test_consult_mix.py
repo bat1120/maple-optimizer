@@ -74,15 +74,16 @@ def test_best_star_picks_the_star_with_the_highest_exact_damage_within_total():
     seen = []
     for total in (0, 1000e8, 3000e8, 6000e8, 12000e8):
         r = best_star(snap, setting, b, service.CATALOG, total, prices=50e8)
-        assert [x["starforce"] for x in r["stars"]] == [17, 18, 21, 22]
+        # 2026-11-29: 맨 앞에 0 = '지금 템 그대로'(템을 사지도 강화하지도 않는다 — 넣은 살 템 시세도 빼지 않는다)가 생겼다
+        assert [x["starforce"] for x in r["stars"]] == [0, 17, 18, 21, 22]
         for x in r["stars"]:
-            assert x["cube_budget"] == max(0.0, total - x["raise_cost"] - 50e8) and x["short"] == max(0.0, x["raise_cost"] + 50e8 - total)
+            buy = 0.0 if x["starforce"] == 0 else 50e8
+            assert x["cube_budget"] == max(0.0, total - x["raise_cost"] - buy) and x["short"] == max(0.0, x["raise_cost"] + buy - total)
             assert (x["delta_pct"] is None) == (x["short"] > 0)
+        assert r["stars"][0]["raise_cost"] == 0 and r["stars"][0]["delta_pct"] is not None      # 지금 템 그대로는 언제나 할 수 있다
         ok = [x for x in r["stars"] if x["delta_pct"] is not None]
-        if not ok:
-            assert r["best"] is None and r["mix"] is None
-            seen.append(None)
-            continue
+        if total == 0:                                       # 메소가 없으면 지금 템 그대로(0%)다 — 전에는 추천이 비었다
+            assert r["best"] == 0 and r["mix"]["delta_pct"] == pytest.approx(0.0, abs=1e-9) and not r["mix"]["picks"]
         top = max(ok, key=lambda x: x["delta_pct"])
         assert r["best"] == top["starforce"] == r["mix"]["starforce"]
         again = mix(snap, setting, b, service.CATALOG, top["starforce"], float(int(top["cube_budget"] // UNIT) * UNIT))
@@ -244,3 +245,60 @@ def test_star_targets_follow_the_characters_own_stars():
     assert stars(30) == (22, 27, 28, 29, 30)                 # 30성을 넘지 않는다
     assert stars(12) == (17, 18, 21, 22)
     assert max(SF_TARGETS) == 30                             # 한 템씩 올리는 계획도 30성까지 본다(전에는 25성)
+
+
+def test_small_budget_never_recommends_a_build_weaker_than_the_current_gear():
+    """2026-11-29 직업·구간 점검(289레벨 레테 실측): 30억을 넣으면 17성 갈아타기(잠재·에디 없는 매물 12개)를 추천했는데 실딜이 −7.2%였다 —
+    큐브 30억으로는 지금 템의 잠재를 못 따라간다. '지금 템 그대로'(템을 바꾸지도 강화하지도 않고 큐브·심볼·헥사만)를 같이 재서,
+    추천은 언제나 0% 이상이어야 한다."""
+    from engine.market.consult_mix import best_star
+    snap, setting, b = _setup()
+    for total in (0.0, 5e8, 30e8, 100e8):
+        r = best_star(snap, setting, b, service.CATALOG, total)
+        assert r["mix"]["delta_pct"] >= 0.0
+        swap17 = next(x for x in r["stars"] if x["starforce"] == 17)
+        if swap17["delta_pct"] is not None and swap17["delta_pct"] < 0:
+            assert r["best"] == 0
+    stay = mix(snap, setting, b, service.CATALOG, 0, 30e8)
+    assert stay["starforce"] == 0 and stay["bare_buys"] == 0 and stay["base_delta_pct"] == pytest.approx(0.0, abs=1e-9)
+    assert stay["picks"] and all(x["kept"] for x in stay["picks"]) and stay["cost"] <= 30e8
+    build = next(o for o in consult(snap, setting, b, service.CATALOG, stars=(0,)) if o["potential"] == "same")
+    assert not build["buy"] and not build["raise"] and build["raise_cost"] == 0 and build["delta_pct"] == pytest.approx(0.0, abs=1e-9)
+    assert all(p["kept"] and p["starforce"] == p["from_star"] for p in build["pieces"])
+
+
+def test_a_character_saved_with_an_empty_armor_slot_still_gets_a_consult():
+    """2026-11-29 직업·구간 점검: 모자를 벗은 채 저장된 히어로(300·275레벨 둘 다)가 목표 세팅 컨설팅·추천 조합에서 KeyError('모자')로 죽었다.
+    빈 칸은 잠재·추옵 없는 새 템을 끼는 것으로 보고, 살 템 목록에 넣는다."""
+    from engine.market.consult_mix import best_star
+    raw = bundle("레테")
+    eq = dict(raw["character/item-equipment"])
+    for key in [k for k in eq if k.startswith("item_equipment") and isinstance(eq[k], list)]:
+        eq[key] = [it for it in eq[key] if it.get("item_equipment_slot") != "모자"]
+    snap = snapshot({**raw, "character/item-equipment": eq})
+    assert "모자" not in snap.equipment_presets[snap.active_equipment_preset]
+    b = service.boss(300.0)
+    setting = service.rank_settings(snap, b, service.CATALOG)[0][0]
+    build = next(o for o in consult(snap, setting, b, service.CATALOG, stars=(22,)) if o["potential"] == "same")
+    hat = next(p for p in build["pieces"] if p["slot"] == "모자")
+    assert not hat["kept"] and hat["from_star"] is None and "모자" in {x["slot"] for x in build["buy"]}
+    r = best_star(snap, setting, b, service.CATALOG, 3000e8, stars=(22,))
+    assert r["mix"] and r["mix"]["delta_pct"] > 0
+    assert service.consult(snap, 300.0)["builds"]
+
+
+def test_more_meso_on_the_current_gear_never_lowers_the_result_and_type_change_never_mixes_with_a_reset():
+    """2026-11-29 직업·구간 점검(랭커 4명): 지금 템 그대로에 30억 +1.52% → 300억 +1.24%로 내려갔다 — 종류 바꾸기와 초기화가 같이 뽑히면
+    종류 바꾸기만 지워 버렸기 때문이다. 이제 한쪽씩 뺀 조합 둘을 실제로 재서 큰 쪽을 쓴다."""
+    snap = snapshot({**bundle("레테"), "character/skill_hyperpassive": {"character_skill": [
+        {"skill_name": "이딕트-이그노어 가드", "skill_level": 1, "skill_effect": "방어율 무시 20% 증가"}]}})
+    b = service.boss(380.0)
+    setting = service.rank_settings(snap, b, service.CATALOG)[0][0]
+    builds = consult(snap, setting, b, service.CATALOG, stars=(0,))
+    seen = []
+    for budget in (3e8, 30e8, 100e8, 300e8, 1000e8):
+        r = mix(snap, setting, b, service.CATALOG, 0, budget, builds=builds)
+        kinds = {x["kind"] for x in r["picks"]}
+        assert not {"헥사종류", "헥사스탯"} <= kinds
+        seen.append(r["delta_pct"])
+    assert seen == sorted(seen) and seen[0] > 0          # 3억이면 종류 바꾸기(코어당 1억)부터

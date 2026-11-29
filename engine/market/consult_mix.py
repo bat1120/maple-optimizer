@@ -179,12 +179,16 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
         builds = consult(snap, setting, boss, catalog, stars=(star,), cooldown_main_pct=cooldown_main_pct, sf=sf)
     same = next(b for b in builds if b["potential"] == "same")
     options = _options(builds)
-    sw = _Swapper(snap, setting, boss, catalog, cooldown_main_pct, star)
+    from engine.market.armor_sets import _build
+    sw = _Swapper(snap, setting, boss, catalog, cooldown_main_pct, star or None)   # 0 = 지금 템 그대로
     raw, current = {}, {}                                   # 기준 세팅(쿨감 환산 전 템), 살 템에 옮겨 놓았던 지금 수준 줄
     flamed, assumed = {}, 0                                 # 추옵을 지금 수준으로 맞춘 살 템(잠재·에디 없음), 추옵을 못 재 그대로 둔 살 템 수
     for p in same["pieces"]:
-        cur = sw.pl.raw[p["slot"]]
-        it = sw.like_current(p["slot"], p["name"]) if not p["kept"] or p["starforce"] > cur.starforce else cur
+        cur = sw.pl.raw.get(p["slot"])
+        if cur is None:                                     # 비어 있던 칸에 새로 끼는 템(잠재·추옵 없음)
+            it = _build(sw, p["slot"], p["name"])
+        else:
+            it = sw.like_current(p["slot"], p["name"]) if not p["kept"] or p["starforce"] > cur.starforce else cur
         if not p["kept"]:
             current[p["slot"]] = {"잠재": list(it.potentials), "에디": list(it.additional)}
             it = SWAP["에디"](SWAP["잠재"](it, [], snap.level), [], snap.level)
@@ -281,10 +285,6 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
             new = flamed[s] if kind == "추옵" else SWAP[kind](raw[s], o["target"], snap.level)
             trial[s] = _valued(new, sw.pl.mains, sw.pl.per_sec)
             o["gain_pct"] = (sw.pl.ev.index(trial) - base_index) / sw.pl.base * 100
-    chosen = pick_with_hexa(options, budget, base_index / sw.pl.base, erda)
-    # 종류 바꾸기는 '지금 레벨 그대로'를 전제로 잰 값이라, 같은 조합에 초기화·강화 계속이 있으면 뺀다(둘을 같이 재는 근거가 없다)
-    if ("HEXA 스탯 종류", "헥사종류") in chosen and any(k == "헥사스탯" for _, k in chosen):
-        del chosen[("HEXA 스탯 종류", "헥사종류")]
     def measure(chosen: dict) -> float:
         """고른 조합을 실제로 낀 세팅의 보스 실딜(%)."""
         worn_raw = dict(raw)
@@ -324,12 +324,37 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
 
     # 고르는 기준(칸별 몫의 합)은 근사라, 헥사 코어를 넣은 조합이 뺀 조합보다 실제로는 낮을 수 있다(2026-11-29: 솔 에르다 5개가 0개보다 낮게 나왔다).
     # 헥사 코어를 고른 경우 뺀 조합도 실제로 재서 높은 쪽을 쓴다
-    delta = measure(chosen)
+    def choose(opts: dict, cores: bool) -> dict:
+        """예산 안의 조합. 종류 바꾸기는 '지금 레벨 그대로'를 전제로 잰 값이라 초기화·강화 계속과 같이 고르지 않는다(둘을 같이 재는 근거가 없다) —
+        둘이 같이 뽑히면 한쪽을 뺀 조합 둘을 각각 다시 골라 실제로 잰 값이 큰 쪽을 쓴다. 전에는 뽑은 뒤에 종류 바꾸기만 지워서,
+        메소가 늘었는데 결과가 내려갔다(2026-11-29 직업·구간 점검: 랭커 4명 — 30억 +1.52% → 300억 +1.24%)."""
+        run = (lambda o: pick_with_hexa(o, budget, base_index / sw.pl.base, erda)) if cores else (lambda o: pick(o, budget))
+        got = run(opts)
+        if ("HEXA 스탯 종류", "헥사종류") in got and any(k == "헥사스탯" for _, k in got):
+            got = max((run({k: v for k, v in opts.items() if k[1] != "헥사종류"}),
+                       run({k: v for k, v in opts.items() if k[1] != "헥사스탯"})), key=measure)
+        return got
+
+    def settle(opts: dict, cores: bool, depth: int = 0) -> tuple[dict, float]:
+        """조합을 고르고 실제로 잰다. 고른 것끼리 서로 깎아 먹으면(2026-11-30, 저장해 둔 레테·방어율 380%: 종류 바꾸기 +0.84%와 보조무기 잠재 2줄
+        +1.04%를 같이 하면 실제로는 −0.02% — 둘 다 방무를 줄이는 선택이라 몫을 더한 +1.88%와 크게 어긋났다) 하나를 뺐을 때 실제 실딜이
+        가장 많이 오르는 둘을 찾아, 각각을 선택지에서 빼고 다시 고른 조합들과 견줘 실제 값이 가장 큰 것을 쓴다."""
+        got = choose(opts, cores)
+        val = measure(got)
+        drops = sorted(((measure({k: v for k, v in got.items() if k != key}), key) for key in got), key=lambda t: -t[0])[:2]
+        drops = [(d, key) for d, key in drops if d > val + 1e-9]
+        if not drops:
+            return got, val
+        cands = [({k: v for k, v in got.items() if k != drops[0][1]}, drops[0][0])]
+        if depth < 2:
+            cands += [settle({k: v for k, v in opts.items() if k != key}, cores, depth + 1) for _, key in drops]
+        return max(cands, key=lambda t: t[1])
+
+    # 고르는 기준(칸별 몫의 합)은 근사라, 헥사 코어를 넣은 조합이 뺀 조합보다 실제로는 낮을 수 있다(2026-11-29: 솔 에르다 5개가 0개보다 낮게 나왔다).
+    # 헥사 코어를 고른 경우 뺀 조합도 실제로 재서 높은 쪽을 쓴다
+    chosen, delta = settle(options, True)
     if any(k == "헥사" for _, k in chosen):
-        plain = pick({k: v for k, v in options.items() if k[1] != "헥사"}, budget)
-        if ("HEXA 스탯 종류", "헥사종류") in plain and any(k == "헥사스탯" for _, k in plain):
-            del plain[("HEXA 스탯 종류", "헥사종류")]
-        other = measure(plain)
+        plain, other = settle({k: v for k, v in options.items() if k[1] != "헥사"}, False)
         if other > delta:
             chosen, delta = plain, other
     base_delta = (base_index / sw.pl.base - 1) * 100
@@ -358,15 +383,15 @@ def best_star(snap, setting, boss, catalog, total: float, prices: float = 0.0, s
     """가진 메소 전체(total, 강화 + 큐브)로 성까지 같이 고른다: 성마다 큐브 예산 = total − 그 성 강화 평균 − 넣은 살 템 시세(prices),
     그 예산의 추천 조합을 정확히 잰 실딜이 가장 큰 성. 강화도 못 하는 성은 short(모자란 메소)만 적는다.
     살 템 시세는 성마다 따로 받지 않는다(같은 템의 성만 다르다) — 넣은 값을 모든 성에서 똑같이 뺀다."""
-    from engine.market.consult import STARS
+    from engine.market.consult import STARS, STAY
     rows, best = [], None
-    for star in stars or STARS:
+    for star in (STAY,) + tuple(s for s in (stars or STARS) if s != STAY):   # 맨 앞 = 지금 템 그대로(템을 바꾸지도 강화하지도 않는다)
         r = None
         # builds_for: 성마다 컨설팅 계산을 저장해 둔 것(서버가 넘긴다 — 가진 메소만 바꿔 다시 물을 때 다시 계산하지 않게)
         builds = builds_for(star) if builds_for else consult(snap, setting, boss, catalog, stars=(star,),
                                                              cooldown_main_pct=cooldown_main_pct, sf=sf)
         raise_cost = builds[0]["raise_cost"]
-        left = total - raise_cost - prices
+        left = total - raise_cost - (0.0 if star == STAY else prices)   # 지금 템 그대로는 사는 템이 없다
         if left >= 0:
             r = mix(snap, setting, boss, catalog, star, float(int(left // UNIT) * UNIT), cooldown_main_pct, builds=builds, fragment_price=fragment_price, erda=erda)
             if best is None or r["delta_pct"] > best["delta_pct"]:

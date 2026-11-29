@@ -203,13 +203,19 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
   // 메소 배분 막대(2026-11-27 디자인): 가진 메소가 강화·살 템·큐브·심볼에 얼마씩 가는지, 남는 메소까지 한눈에
   const spend = mixed && bestRow ? [
     { key: "raise", label: "강화", cost: bestRow.raise_cost || 0 },
-    { key: "buy", label: "살 템", cost: buyTotal },
+    { key: "buy", label: "살 템", cost: best.best === 0 ? 0 : buyTotal },
     { key: "cube", label: (mixed.picks || []).some((x) => x.kind === "추옵") ? "큐브·추옵" : "큐브", cost: cubeCost },
     { key: "symbol", label: "심볼", cost: symCost },
     { key: "hexa", label: "헥사", cost: hexCost },
-    { key: "left", label: "남는 메소", cost: Math.max(0, budget - (bestRow.raise_cost || 0) - buyTotal - (mixed.cost || 0)) },
+    { key: "left", label: "남는 메소", cost: Math.max(0, budget - (bestRow.raise_cost || 0) - (best.best === 0 ? 0 : buyTotal) - (mixed.cost || 0)) },
   ].filter((x) => x.cost >= 1e8) : [];
-  const planBuild = best?.best != null ? all.find((b) => (b.potential || "same") === "same" && b.starforce === best.best) : null;
+  // 0성 = '지금 템 그대로'(2026-11-29): 템을 바꾸지도 강화하지도 않고 큐브·심볼·헥사만 — 메소가 적어 갈아타면 오히려 약해질 때 고른다
+  const stay = best?.best === 0;
+  const starName = stay ? "지금 템 그대로" : `${best?.best}성`;
+  const planBuild = stay ? { buy: [], raise: [] }
+    : best?.best != null ? all.find((b) => (b.potential || "same") === "same" && b.starforce === best.best) : null;
+  const unpriced = planBuild?.buy?.filter((x) => !parsePrice(prices[x.name] || "")).length || 0;   // 추천 성의 살 템 중 시세를 안 넣은 것
+  const stayRow = best?.stars?.find((x) => x.starforce === 0);
   const verdict = (o) => {
     if (!budget) return o.missing ? `${goal ? "강화·큐브" : "강화"} ${formatMeso(o.raise) || "0"} + 살 템 ${o.missing}개 시세` : formatMeso(o.cost);
     if (o.cost > budget) return `${formatMeso(o.cost - budget)} 모자라요${o.missing ? `(시세를 안 넣은 템 ${o.missing}개 빼고도)` : ""}`;
@@ -232,11 +238,13 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
           {/* 가진 메소를 넣으면 결론은 추천 조합(고른 성 · 잠재 없는 매물 + 큐브 — 진짜로 할 수 있는 것)이고, 탭 결론은 비교용으로 내린다(2026-11-27) */}
           {mixed && bestRow ? (
             <p className="consult-headline">
-              <span>{formatMeso(budget)}이면 {best.best}성 추천 조합으로 보스 실딜</span>
-              <strong className="consult-gain num">{pct1(mixed.delta_pct)}</strong>
+              {/* 최상위 캐릭터에게 30억은 쓸 곳이 없다(2026-11-29 점검: 랭커 4명) — '+0.0%' 대신 그렇다고 적는다 */}
+              <span>{stay && !mixed.picks.length ? `${formatMeso(budget)}으로는 지금 올릴 수 있는 것이 없어요 — 가장 싼 것도 이보다 비싸요` : `${formatMeso(budget)}이면 ${stay ? "지금 템을 그대로 쓰는" : `${best.best}성`} 추천 조합으로 보스 실딜`}</span>
+              {!(stay && !mixed.picks.length) && <strong className="consult-gain num">{pct1(mixed.delta_pct)}</strong>}
               <span className="muted small">
                 {/* 같은 성끼리 비교한다(2026-11-27 운영: 추천은 21성인데 비교가 22성 탭이라 엇갈렸다) */}
-                비교: {best.best}성 탭 결론 {pct1(mixed.with_current_delta_pct ?? whole)}(살 템에 지금 수준 잠재가 붙은 매물, 큐브 전)
+                {stay ? "템을 사서 갈아타면 이 메소로는 이보다 덜 올라요(살 템은 잠재·에디 없는 매물 기준)"
+                  : `비교: ${best.best}성 탭 결론 ${pct1(mixed.with_current_delta_pct ?? whole)}(살 템에 지금 수준 잠재가 붙은 매물, 큐브 전)`}
               </span>
             </p>
           ) : (
@@ -310,10 +318,17 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
             <div className="consult-fit consult-mix" aria-label="추천 조합">
               <p>
                 <span className="muted small">추천 조합 · </span>
-                {formatMeso(budget)}이면 <strong>{best.best}성</strong>이 가장 많이 올라요 — {bestRow.raise_cost ? `강화 ${bestRow.raise_cost_text}` : "강화 없이"}{buyTotal ? ` + 살 템 ${formatMeso(buyTotal)}` : ""} + 큐브{symCost ? "·심볼" : ""}{hexCost ? "·헥사" : ""} <strong>{mixed.cost_text || "0"}</strong>,
+                {formatMeso(budget)}이면 <strong>{stay ? "지금 템을 그대로 쓰는 쪽" : starName}</strong>이 가장 많이 올라요 — {bestRow.raise_cost ? `강화 ${bestRow.raise_cost_text}` : stay ? "템을 사거나 강화하지 않고" : "강화 없이"}{buyTotal && !stay ? ` + 살 템 ${formatMeso(buyTotal)}` : ""} + 큐브{symCost ? "·심볼" : ""}{hexCost ? "·헥사" : ""} <strong>{mixed.cost_text || "0"}</strong>,
                 보스 실딜 <strong className="num consult-mix-gain">{pct1(mixed.delta_pct)}</strong>
-                {best.best !== build.starforce && <> <button type="button" className="ghost small" onClick={() => setStar(best.best)}>{best.best}성 세팅 보기</button></>}
+                {!stay && best.best !== build.starforce && <> <button type="button" className="ghost small" onClick={() => setStar(best.best)}>{best.best}성 세팅 보기</button></>}
               </p>
+              {/* 살 템 값을 안 넣었으면 이 숫자는 그 값을 뺀 것이다 — 전부 값이 매겨진 답(템을 사지 않는 쪽)을 바로 옆에 둔다(2026-11-29 직업·구간 점검:
+                  240레벨대 캐릭터에게 '30억이면 22성 +990%'가 나왔다. 22성 템 12개 값이 빠진 숫자다) */}
+              {!stay && unpriced > 0 && stayRow?.delta_pct != null && (
+                <p className="small consult-unpriced" role="note">
+                  <strong>살 템 {unpriced}개 값은 이 {formatMeso(budget)}에 들어 있지 않아요.</strong> 템을 사지 않고 지금 템에만 쓰면 보스 실딜 <strong className="num">{pct1(stayRow.delta_pct)}</strong>예요
+                  <span className="muted"> — 살 템 시세를 넣으면 그 값을 빼고 다시 골라요.</span></p>
+              )}
               {spend.length > 0 && (
                 <div className="consult-spend" aria-label="메소 배분">
                   <div className="consult-spend-bar" aria-hidden="true">
@@ -360,7 +375,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                   <tbody>
                     {best.stars.map((x) => (
                       <tr key={x.starforce} className={x.starforce === best.best ? "is-ok" : ""}>
-                        <td>{x.starforce}성</td>
+                        <td>{x.starforce === 0 ? "지금 템 그대로" : `${x.starforce}성`}</td>
                         <td className="num">{x.raise_cost ? x.raise_cost_text : "강화 없음"}<span className="muted small">{x.delta_pct == null ? "—" : `+ 큐브 ${x.cost_text}`}</span></td>
                         <td className="num">{x.delta_pct == null ? <span className="muted">{x.short_text} 모자라요</span> : (
                           <span className="consult-starbar"><span className="track" aria-hidden="true"><span className="fill" style={{ width: `${Math.max(2, Math.min(100, (x.delta_pct / (mixed.delta_pct || 1)) * 100))}%` }} /></span><strong>{pct1(x.delta_pct)}</strong></span>)}</td>
@@ -423,7 +438,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                       <span className="consult-plan-items">{lines(x.label.split(" / "))}</span></li>
                   ))}
                   <li><strong>보스 실딜 {pct1(mixed.delta_pct)}</strong>
-                    <span className="muted small"> — 강화 {bestRow.raise_cost ? bestRow.raise_cost_text : "없음"}{buyTotal ? ` + 살 템 ${formatMeso(buyTotal)}` : ""} + 큐브{symCost ? "·심볼" : ""}{hexCost ? "·헥사" : ""} {mixed.cost_text || "0"}{missing > 0 ? ` + 시세를 안 넣은 살 템 ${missing}개` : ""}</span></li>
+                    <span className="muted small"> — 강화 {bestRow.raise_cost ? bestRow.raise_cost_text : "없음"}{buyTotal && !stay ? ` + 살 템 ${formatMeso(buyTotal)}` : ""} + 큐브{symCost ? "·심볼" : ""}{hexCost ? "·헥사" : ""} {mixed.cost_text || "0"}{missing > 0 && !stay ? ` + 시세를 안 넣은 살 템 ${missing}개` : ""}</span></li>
                 </ol>
               )}
               {mixOpen && (

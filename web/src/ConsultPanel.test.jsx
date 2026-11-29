@@ -263,6 +263,47 @@ describe("목표 세팅 컨설팅", () => {
     expect(document.querySelector(".consult-gain").textContent).toBe("약 +77.2%");       // 다 빼면 '지금 그대로'(77.24)와 같다
   });
 
+  it("메소가 적어 갈아타면 약해질 때는 '지금 템 그대로' 추천을 성 이름 없이 보여 준다(2026-11-29)", async () => {
+    // 서버가 고른 성이 0이면 템을 사지도 강화하지도 않는 조합이다 — '0성'이라고 쓰지 않고, 살 템 시세·세팅 보기 버튼도 붙이지 않는다
+    const stay = { ...BEST, total: 3000000000, best: 0,
+                   stars: [{ starforce: 0, raise_cost: 0, raise_cost_text: "0", cube_budget: 3000000000, cube_budget_text: "30억", short: 0, short_text: null, delta_pct: 1.23, cost: 2500000000, cost_text: "25억" },
+                           { ...BEST.stars[0], delta_pct: -7.2 }, ...BEST.stars.slice(1).map((x) => ({ ...x, delta_pct: null, short: x.raise_cost, short_text: x.raise_cost_text }))],
+                   mix: { ...MIX, starforce: 0, delta_pct: 1.23, cost: 2500000000, cost_text: "25억" } };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? stay : DATA));
+    render(<ConsultPanel name="내신부레테" defense={300} />);
+    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "30억" } });
+    const box = await screen.findByLabelText("추천 조합");
+    expect(box.textContent).toContain("30억이면 지금 템을 그대로 쓰는 쪽이 가장 많이 올라요 — 템을 사거나 강화하지 않고 + 큐브");
+    expect(box.textContent).toContain("보스 실딜 +1.2%");
+    expect(box.textContent).not.toContain("0성");
+    expect(screen.queryByRole("button", { name: /성 세팅 보기/ })).toBeNull();
+    expect(document.querySelector(".consult-headline").textContent).toContain("30억이면 지금 템을 그대로 쓰는 추천 조합으로 보스 실딜+1.2%");
+    fireEvent.click(screen.getByRole("button", { name: "성별 비교" }));
+    const rows = within(screen.getByRole("table", { name: "성별 비교" })).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(rows[0]).toBe("지금 템 그대로강화 없음+ 큐브 25억+1.2%");
+    expect(rows[1]).toContain("17성");
+    fireEvent.click(screen.getByRole("button", { name: "할 일 순서로 보기" }));
+    const steps = within(screen.getByRole("list", { name: "할 일 순서" })).getAllByRole("listitem").map((li) => li.textContent);
+    expect(steps.some((t) => t.startsWith("경매장에서 살 템"))).toBe(false);
+    expect(steps.at(-1)).toContain("보스 실딜 +1.2% — 강화 없음 + 큐브");
+    expect(steps.at(-1)).not.toContain("시세를 안 넣은");
+  });
+
+  it("살 템 시세를 안 넣은 추천에는 '템을 사지 않으면 얼마'를 바로 옆에 적는다(2026-11-29)", async () => {
+    const withStay = { ...BEST, stars: [{ starforce: 0, raise_cost: 0, raise_cost_text: "0", cube_budget: 73000000000, cube_budget_text: "730억", short: 0, short_text: null, delta_pct: 31.4, cost: 70000000000, cost_text: "700억" }, ...BEST.stars] };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? withStay : DATA));
+    render(<ConsultPanel name="내신부레테" defense={300} />);
+    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
+    fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
+    const box = await screen.findByLabelText("추천 조합");
+    expect(within(box).getByRole("note").textContent).toBe("살 템 2개 값은 이 730억에 들어 있지 않아요. 템을 사지 않고 지금 템에만 쓰면 보스 실딜 +31.4%예요 — 살 템 시세를 넣으면 그 값을 빼고 다시 골라요.");
+    fireEvent.change(screen.getByLabelText("커맨더 포스 이어링 시세"), { target: { value: "30억" } });
+    fireEvent.change(screen.getByLabelText("근원의 속삭임 시세"), { target: { value: "50억" } });
+    await waitFor(() => expect(within(screen.getByLabelText("추천 조합")).queryByRole("note")).toBeNull());   // 다 넣으면 사라진다
+  });
+
   it("가진 메소를 넣으면 성까지 같이 고른 '추천 조합'을 서버에 물어 정확한 실딜과 성별 비교를 보여 준다", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
@@ -274,6 +315,7 @@ describe("목표 세팅 컨설팅", () => {
     expect(String(f.mock.calls.at(-1)[0])).toContain("/consult/mix?boss_defense=300&total=73000000000&prices=3000000000");
     expect(box.textContent).toContain("730억이면 21성이 가장 많이 올라요 — 강화 342억 + 살 템 30억 + 큐브·심볼 130억, 보스 실딜 +95.3%");
     expect(box.textContent).toContain("시세를 안 넣은 살 템 1개는 계산에 없어요");
+    expect(screen.queryByText(/값은 이 730억에 들어 있지 않아요/)).toBeNull();          // '지금 템 그대로' 줄이 없는 응답이면 비교를 붙이지 않는다
     expect(box.textContent).toContain("살 템은 잠재·에디 없는 매물을 사서 큐브로 맞춘다고 봤어요(지금 템 수준 잠재가 이미 붙은 매물을 사면 큐브 전에 +77.2%부터 시작해요)");
     fireEvent.click(screen.getByRole("button", { name: "성별 비교" }));
     const rows = within(screen.getByRole("table", { name: "성별 비교" })).getAllByRole("row").slice(1).map((r) => r.textContent);

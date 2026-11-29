@@ -564,7 +564,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             raise ApiError(400, "BAD_EVENTS", str(e)) from None
 
     @app.get("/api/character/{name}/consult/mix")
-    def consult_mix(name: str, star: int = Query(22, ge=0, le=25), budget: float | None = Query(None, ge=0, le=1e16),
+    def consult_mix(name: str, star: int = Query(22, ge=0, le=30), budget: float | None = Query(None, ge=0, le=1e16),
                     total: float | None = Query(None, ge=0, le=1e16), prices: float = Query(0, ge=0, le=1e16),
                     boss_defense: float = 300.0, cooldown_main_pct: float | None = None, date: str | None = None,
                     boss: str | None = None, arcane_force: int | None = None, authentic_force: int | None = None,

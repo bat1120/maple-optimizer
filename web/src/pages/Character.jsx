@@ -146,6 +146,9 @@ function NotFound({ name }) {
 // 약한 캐릭터: 방어율 무시가 낮으면 기본값(방어율 300%) 보스에는 피해가 0이라 추천을 만들 수 없다. 사용자가 방어율을 직접
 // 고르기 전이라면 피해가 들어가는 값까지 차례로 낮춰서 보여 준다(2026-11-25 — 전에는 오류 문구만 나와 직접 낮춰야 했다)
 export const AUTO_DEFENSES = [100, 50, 10];
+// 이 보스에 들어가는 피해가 이 비율보다 작으면 피해가 0일 때처럼 보스를 낮춘다(2026-11-29 직업·구간 점검: 방무 66.7%로 방어율 300%에
+// 0.1%만 들어가는 216레벨 캐릭터에게 '30억이면 +92,314%'가 나왔다 — 틀린 숫자는 아니지만 쓸 수 없는 답이다)
+export const MIN_ARMOR = 0.1;
 
 export const BASELINE_POLL_MS = 8000; // 과거 날짜 3개를 불러오는 데 10초 안팎 — 그동안 이 간격으로 다시 묻는다
 
@@ -182,6 +185,7 @@ export default function Character({ route }) {
   // 캐릭터 정보는 이름이 바뀔 때만, 세팅 순위는 보스가 바뀔 때도 다시 부른다
   const touched = useRef(false);                 // 사용자가 보스·방어율을 직접 골랐는지
   const [lowered, setLowered] = useState(null);  // 자동으로 낮췄다면 낮춘 값
+  const [barely, setBarely] = useState(false);   // 피해가 0은 아니지만 거의 안 들어가서 낮췄는지
   const pickDefense = (v) => { touched.current = true; setLowered(null); setDefense(v); };
   const loadSettings = useCallback(async () => {
     // 피해가 0인지: 세팅 순위는 오류 없이 1위 실딜 지수 0으로 온다(운영에서 확인 — 처음엔 NO_DAMAGE 오류만 봐서 안 낮춰졌다). 오류로 와도 같게 다룬다
@@ -192,7 +196,9 @@ export default function Character({ route }) {
     };
     try {
       const got = await getSettings(name, calcDefense);
-      if (got?.ranking?.length && got.ranking[0].index === 0 && lower()) return;
+      const none = got?.ranking?.length && got.ranking[0].index === 0;
+      const tiny = !none && typeof got?.armor === "number" && got.armor < MIN_ARMOR;
+      if ((none || tiny) && lower()) { setBarely(tiny); return; }
       setSettings(got);
     } catch (e) {
       if (!(e.code === "NO_DAMAGE" && lower())) { setError(e); setSettingsFailed(true); }
@@ -252,7 +258,7 @@ export default function Character({ route }) {
                        bosses={bosses || []} force={settings?.force} />
           {lowered != null && (
             <p className="baseline-note small" role="note"><Icon name="info" size={14} />
-              방어율 무시가 낮아 방어율 300% 보스에는 피해가 들어가지 않아요. 그래서 방어율 {lowered}% 보스 기준으로 계산했어요 — 잡는 보스에 맞게 위에서 바꿀 수 있어요.</p>
+              방어율 무시가 낮아 방어율 300% 보스에는 피해가 {barely ? "10%도 들어가지 않아요(이 상태로는 오르는 폭이 수천 %로 부풀어요)" : "들어가지 않아요"}. 그래서 방어율 {lowered}% 보스 기준으로 계산했어요 — 잡는 보스에 맞게 위에서 바꿀 수 있어요.</p>
           )}
           {summary.baseline?.buffed && (
             <p className="baseline-note small" role="note"><Icon name="info" size={14} />{summary.baseline.note}</p>

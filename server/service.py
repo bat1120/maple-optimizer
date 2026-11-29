@@ -163,6 +163,9 @@ def settings(snap: CharacterSnapshot, defense: float) -> dict:
             "final": {"stats": pred.stats, "atk": pred.atk, "matk": pred.matk, "dmg": pred.dmg, "boss": pred.boss,
                       "fd": pred.fd, "cd": pred.cd, "ied": pred.ied}}
     return {"boss": asdict(b), "force": force_of(snap, ranked[0][0], b), "best": best,
+            # 방어율 계수(1 − 방어율 × (1 − 방무)) = 이 보스에 들어가는 피해의 비율(2026-11-29). 0에 가까우면 '몇 % 오른다'가 수십만 %로 부푼다
+            # (직업·구간 점검 실측: 방무 66.7%·방어율 300% → 계수 0.001, 30억 추천이 +92,314%) — 화면이 보스를 자동으로 낮추는 데 쓴다
+            "armor": max(0.0, 1 - b.defense / 100 * (1 - pred.ied / 100)),
             "free_breakdown": free_breakdown(snap, top, b),
             # 2026-11-26 사용자: 전부 보스 세팅 기준 — 지금 착용(사냥용일 수 있다)이 아니라 1위 조합과 비교한 값을 같이 준다
             "ranking": [{"setting": asdict(s), "index": v, "relative_to_active": v / active if active > 0 else None,

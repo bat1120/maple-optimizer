@@ -23,6 +23,7 @@ from engine.stats.snapshot import CharacterSnapshot, Setting
 ACCESSORY_PARTS = ("반지", "펜던트", "귀고리", "얼굴장식", "눈장식", "벨트", "포켓 아이템", "뱃지")
 ACCESSORY_SETS = ("칠흑의 보스 세트", "여명의 보스 세트", "보스 장신구 세트", "광휘의 보스 세트")
 STARS = (17, 18, 21, 22)  # 2026-11-16·2026-11-26 사용자: 대표적인 성
+STAY = 0  # "지금 템 그대로" — 템을 바꾸지도 강화하지도 않는 세팅(2026-11-29, 가진 메소 추천의 기준)
 # 2026-11-29 사용자: "26~27성 둘둘일 텐데 22성이면 2.4% 세진다고? … 모든 유저에 대해 스펙업이 어떤 게 효율인지 나타내는 거잖아" —
 # 목표 성을 17·18·21·22로만 두면 이미 그보다 높은 유저에게는 할 말이 없다. 대표 성 위로 23~30성을 잇고, 캐릭터의 지금 성 근처 네 개를 쓴다
 STAR_LADDER = (17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
@@ -167,29 +168,38 @@ def consult(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, catalo
     """성(17·18·21·22) × 잠재 목표(지금 그대로·레전드리 2줄·3줄)마다 목표 세팅 하나: 방어구 1위 조합 + 장신구 1위 조합을 같이 낀
     세팅의 보스 실딜(지금 = 0%). 템 구성은 성마다 하나(잠재 목표는 그 템들에 얹는다)."""
     out = []
+    from engine.market.armor_sets import _build
     for star in stars:
-        sw = _Swapper(snap, setting, boss, catalog, cooldown_main_pct, star)
-        acc = accessory_builds(sw, catalog, top=1)
-        armor = armor_combos(snap, setting, boss, catalog, starforce=star, cooldown_main_pct=cooldown_main_pct, top=1, raise_kept=True)
+        # star 0 = '지금 템 그대로'(2026-11-29): 템을 바꾸지도 강화하지도 않는 세팅. 메소가 적을 때 살 템(잠재·에디 없는 매물)으로 갈아타면
+        # 지금보다 약해진다(실측: 289레벨 레테 30억 → −7.2%를 추천했다) — 그럴 때 고를 수 있는 기준이 있어야 한다
+        stay = star == STAY
+        sw = _Swapper(snap, setting, boss, catalog, cooldown_main_pct, None if stay else star)
+        acc = None if stay else accessory_builds(sw, catalog, top=1)
+        armor = None if stay else armor_combos(snap, setting, boss, catalog, starforce=star, cooldown_main_pct=cooldown_main_pct, top=1, raise_kept=True)
         trial = dict(sw.pl.items)
         pieces, raws = {}, {}
+        if stay:
+            for s, it in sw.pl.raw.items():
+                group = "방어구" if s in ARMOR_SLOTS else "장신구" if s in accessory_slots(sw) else None
+                if group:
+                    pieces[s] = {"name": it.name, "set": None, "starforce": it.starforce, "kept": True, "group": group}
         if armor:
             from engine.market.armor_sets import slot_candidates
             by = {s: {c.name: c for c in cs} for s, cs in slot_candidates(sw, raise_kept=True).items()}
             for s, p in armor[0]["pieces"].items():
                 trial[s] = by[s][p["name"]].item
                 pieces[s] = {**p, "group": "방어구"}
-                if not p["kept"]:
-                    raws[s] = sw.like_current(s, p["name"])
+                if not p["kept"]:                           # 비어 있는 칸(2026-11-29: 모자 없이 저장된 캐릭터가 KeyError)은 잠재·추옵 없는 템으로
+                    raws[s] = sw.like_current(s, p["name"]) if s in sw.pl.raw else _build(sw, s, p["name"])
         if acc:
             raws.update(acc[0]["_raw"])
             trial.update(acc[0]["_items"])
             pieces.update({s: {**p, "group": "장신구"} for s, p in acc[0]["pieces"].items()})
         before = count_sets(sw.pl.items.values(), sw.job.branches, catalog)
         after = count_sets(trial.values(), sw.job.branches, catalog)
-        order = [s for s in sw.pl.raw if s in pieces]
+        order = [s for s in sw.pl.raw if s in pieces] + [s for s in pieces if s not in sw.pl.raw]   # 뒤쪽 = 비어 있던 칸에 새로 끼는 템
         for s in order:                                    # 지금 템을 그대로 쓰되 성을 올리는 칸: 몇 성에서 몇 성으로, 평균 얼마
-            cur, p = sw.pl.raw[s], pieces[s]
+            cur, p = sw.pl.raw.get(s), pieces[s]
             p["from_star"] = cur.starforce if p["kept"] else None
             p["raise_cost"] = None
             if p["kept"] and p["starforce"] > cur.starforce:
@@ -335,5 +345,5 @@ def _goals(sw: _Swapper, trial: dict, raws: dict, order: list[str], pieces: dict
     return out
 
 
-__all__ = ["ACCESSORY_PARTS", "ACCESSORY_SETS", "ADDITIONALS", "ARMOR_SLOTS", "POTENTIALS", "STARS", "STAR_LADDER", "accessory_builds",
+__all__ = ["ACCESSORY_PARTS", "ACCESSORY_SETS", "ADDITIONALS", "ARMOR_SLOTS", "POTENTIALS", "STARS", "STAR_LADDER", "STAY", "accessory_builds",
            "accessory_candidates", "consult", "stars_for"]

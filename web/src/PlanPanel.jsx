@@ -128,10 +128,15 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
           ))}
           {data.budget_text && compare && compare.budget === data.budget && (
             <p className="muted small plan-compare" aria-label="컨설팅과 비교">
-              같은 {data.budget_text}을 위 '목표 세팅 컨설팅'처럼 템을 갈아타는 데 쓰면 {compare.star}성 추천 조합{" "}
-              <strong className="num">{pct(compare.delta_pct, 1)}</strong>
-              {Math.abs(compare.delta_pct - data.gain_pct) < 0.5 ? "이에요 — 이 계획과 비슷해요."
-                : compare.delta_pct > data.gain_pct ? "이에요 — 이 계획보다 더 올라요(심볼은 들어 있지 않아요)." : "이에요 — 이 계획이 더 올라요."}
+{compare.star ? (
+                <>같은 {data.budget_text}을 위 '목표 세팅 컨설팅'처럼 템을 갈아타는 데 쓰면 {compare.star}성 추천 조합{" "}
+                  <strong className="num">{pct(compare.delta_pct, 1)}</strong>
+                  {Math.abs(compare.delta_pct - data.gain_pct) < 0.5 ? "이에요 — 이 계획과 비슷해요."
+                    : compare.delta_pct > data.gain_pct ? "이에요 — 이 계획보다 더 올라요(심볼은 들어 있지 않아요)." : "이에요 — 이 계획이 더 올라요."}</>
+              ) : (
+                /* 컨설팅이 '지금 템 그대로'를 골랐다(2026-11-29) — 갈아타는 답이 아니라서 견주지 않고, 이 계획이 그 메소의 할 일이라고 적는다 */
+                <>위 '목표 세팅 컨설팅'도 {data.budget_text}으로는 템을 갈아타지 않는 쪽을 추천해요 — 아래 순서가 그 메소로 할 일이에요.</>
+              )}
             </p>
           )}
           {compare?.budget && compare.budget !== data.budget && (
@@ -156,7 +161,8 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                     <div className="plan-line">
                       <span className={`plan-no${s.isNext || s.isPick ? " is-next" : ""}`}>{s.isNext ? "다음" : s.isPick ? "경매장" : i + 1}</span>
                       <span className="plan-what"><strong>{stepLabel(s)}</strong>
-                        <span className="muted small">{[stepSub(s), how(s)].filter(Boolean).join(" · ")}</span></span>
+                        {/* 종류 바꾸기는 '무엇을 무엇으로'가 할 일 자체라 잘리면 안 된다(2026-11-29 운영: 한 줄에서 …로 잘렸다) */}
+                        <span className={`muted small${s.path === "HEXA 스탯 종류" ? " plan-sub-full" : ""}`}>{[stepSub(s), how(s)].filter(Boolean).join(" · ")}</span></span>
                       {/* 큰 숫자 = 순서의 기준인 1억 메소당 효율(2026-11-23 사용자 결정 — 전에는 보스 실딜이 커서 순서가 틀린 것처럼 보였다) */}
                       <span className="plan-eff" title="이 순서의 기준: 1억 메소를 쓸 때 오르는 보스 실딜"><strong className="num">{effPct(s.per_100m)}</strong></span>
                       {/* 비용·누적은 한 묶음: PC에서는 칸 두 개(display: contents), 휴대폰에서는 한 줄로 나란히 */}
