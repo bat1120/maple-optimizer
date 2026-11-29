@@ -24,10 +24,11 @@ export function stepLabel(s) {
   return s.name;
 }
 // 그 줄을 어디서 하는지 — 목록만 있고 다음 행동이 없었다(심사 2회차)
-export const HOW = { 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화" };
+export const HOW = { 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경" };
 const how = (s) => (s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
   : HOW[s.path] || (String(s.path).startsWith("HEXA") ? "게임에서 HEXA 강화" : s.path));
-const stepSub = (s) => (s.path === "큐브" && s.target?.length ? s.target.join(" / ") : s.path === "추옵" || s.path === "큐브" ? s.name : null);
+const stepSub = (s) => (s.path === "큐브" && s.target?.length ? s.target.join(" / ") : s.path === "추옵" || s.path === "큐브" ? s.name
+  : s.path === "HEXA 스탯 종류" ? `레벨은 그대로, 코어당 1억 · ${(s.labels || []).join(" / ")}` : null);
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
 
 // 휴대폰 → PC로 넘기기(심사 2회차: '휴대폰에서는 여기까지'에서 흐름이 끊겼다)

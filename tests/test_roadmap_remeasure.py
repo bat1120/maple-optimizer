@@ -28,7 +28,12 @@ def _replay(snap, setting, out):
             for k, v in st["force_gain"].items():
                 force[k] = force.get(k, 0) + v
     val = lambda its: {s: _valued(it, pl.mains, pl.per_sec) for s, it in its.items()}  # noqa: E731
-    return pl.ev.index(val(items), extra_of(stat, force)) / pl.ev.index(val(pl.raw), extra_of({}, {}))
+    extra = extra_of(stat, force)
+    if out.get("hexa_type_extra"):                         # HEXA 스탯 종류 바꾸기(2026-11-29)도 고른 변경이다 — 같이 다시 적용한다
+        from engine.stats.model import StatBlock
+        for k in ("pct", "nopct"):
+            extra[k] = extra.get(k, StatBlock()) + out["hexa_type_extra"][k]
+    return pl.ev.index(val(items), extra) / pl.ev.index(val(pl.raw), extra_of({}, {}))
 
 
 @pytest.mark.parametrize("target", [50.0, 80.0])

@@ -52,7 +52,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
     need = target_ratio / current_ratio if current_ratio > 0 else float("inf")
     out = {"current_ratio": current_ratio, "target_ratio": target_ratio, "needed_multiplier": need, "steps": [],
            "reached": need <= 1, "final_ratio": current_ratio, "total_cost": 0.0, "changed": {}, "hexa_stat": {},
-           "symbols": {}, "skipped_first": None, "cube_candidates": []}
+           "symbols": {}, "skipped_first": None, "cube_candidates": [], "hexa_type_extra": None}
     if need <= 1:
         return out
     pl = _Planner(snap, setting, boss, catalog, None, events.miracle)
@@ -132,6 +132,18 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         if c:
             cands[("스타포스", slot)] = c
 
+    # HEXA 스탯 종류 바꾸기(2026-11-29): 추천 조합에는 있는데 이 계획에는 없었다 — 고성 유저(실측: 26성, 3억에 +0.56%)에게는
+    # 억당 효율이 가장 높은 줄인데 빠져 있었다. 레벨은 그대로, 코어당 1억(engine/market/hexa_paths.type_change). 지금 템 기준으로 잰다
+    from engine.market.hexa_paths import type_change
+    tc = type_change(pl.ev, pl.items, snap) if snap.hexa_stat else None
+    if tc:
+        ex = tc["outcomes"][0][1]
+        d = (index_of(hx={k: hexa[k] + ex[k] for k in ("pct", "nopct")}) / index_of() - 1) * 100
+        if d > 0:
+            cands[("HEXA 스탯 종류",)] = {"slot": "HEXA 스탯", "path": "HEXA 스탯 종류", "name": "HEXA 스탯 종류 바꾸기", "cost": tc["cost"],
+                                       "cores": tc["cores"], "labels": tc["labels"], "delta_pct": d, "per_100m": d / (tc["cost"] / 1e8),
+                                       "_hextra": ex}
+
     def symbol_candidate(sym):
         lv = sym_level[sym["name"]]
         st = symbol_step(sym, lv, lv + 1, snap.character_class)
@@ -167,6 +179,11 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 return None
             d = (index_of({**raw, p["slot"]: new}) / index_of() - 1) * 100
             return {**p, "delta_pct": d, "per_100m": d / (p["cost"] / 1e8), "_item": new}
+        if p["path"] == "HEXA 스탯 종류":                 # '지금 레벨·종류 그대로'에서 잰 배치라, 초기화·강화 계속을 이미 골랐으면 쓰지 않는다
+            if out["hexa_stat"]:
+                return None
+            d = (index_of(hx={k: hexa[k] + p["_hextra"][k] for k in ("pct", "nopct")}) / index_of() - 1) * 100
+            return {**p, "delta_pct": d, "per_100m": d / (p["cost"] / 1e8)}
         if p["path"] == "HEXA 스탯":
             ex = p.get("_hextra") or hexa_extra(p)
             if ex is not None:
@@ -196,6 +213,12 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         if p["path"] in ("스타포스", "큐브"):
             raw[p["slot"]] = p["_item"]
             out["changed"][p["slot"]] = p["_item"]
+        elif p["path"] == "HEXA 스탯 종류":
+            out["hexa_type_extra"] = p["_hextra"]           # 고른 배치의 스탯 변화(처음 대비) — 다시 재거나 변화량을 복사할 때 쓴다
+            for k in ("pct", "nopct"):
+                hexa[k] = hexa[k] + p["_hextra"][k]
+            for key in [k for k in cands if k[0] == "HEXA 스탯"]:   # 종류를 바꾼 뒤의 초기화·강화 계속은 잰 적이 없다 — 같이 넣지 않는다
+                cands.pop(key)
         elif p["path"] == "HEXA 스탯":
             out["hexa_stat"][p["core"]] = p.get("target_level")
             if p.get("_hextra") is not None:

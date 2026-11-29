@@ -161,6 +161,15 @@ def test_service_roadmap_puts_symbol_stat_into_scouter_nopct():
     sym = [s for s in out["steps"] if s["path"] == "심볼"]
     assert sym and all(s["cost_text"] for s in sym)
     gained = sum(s["stat_gain"].get("INT", 0) for s in sym)
-    # 조각 값이 없어 HEXA 스탯 단계가 없다 — '% 미적용' 칸은 심볼 몫 그대로
-    assert out["scouter"]["fields"]["INT|% 미적용"] == pytest.approx(gained)
+    # 조각 값이 없어 HEXA 스탯 초기화 단계는 없다. 2026-11-29부터 'HEXA 스탯 종류 바꾸기'(조각이 필요 없다)가 계획에 들어올 수 있어,
+    # '% 미적용' 칸은 심볼 몫 + 종류 바꾸기로 바뀐 주스탯이다(엔진이 고른 배치의 변화량을 그대로 더한 값)
+    from engine.market.events import Events
+    from engine.market.target_roadmap import target_roadmap as engine_target
+    from server import service
+    snap = snapshot(bundle("레테"))
+    b = service.boss(300.0)
+    raw = engine_target(snap, service.rank_settings(snap, b, service.CATALOG)[0][0], b, service.CATALOG, Events(), [], 34.52, 80.0)
+    typed = raw["hexa_type_extra"]["nopct"].flat.get("INT", 0.0) if raw["hexa_type_extra"] else 0.0
+    assert bool(typed) == any(s["path"] == "HEXA 스탯 종류" for s in out["steps"])
+    assert out["scouter"]["fields"]["INT|% 미적용"] == pytest.approx(gained + typed)
     assert "심볼" in out["note"]

@@ -438,6 +438,9 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             sub_lv = (H.MAX_G - lv) / 2
             d = H.delta(_block(_lines(core, lv, (sub_lv, sub_lv)), job), _block(core["lines"], job))
             extra = d if extra is None else {k: extra[k] + d[k] for k in ("pct", "nopct")}
+    if r.get("hexa_type_extra"):                           # HEXA 스탯 종류 바꾸기로 바뀐 스탯(2026-11-29)
+        d = r["hexa_type_extra"]
+        extra = d if extra is None else {k: extra[k] + d[k] for k in ("pct", "nopct")}
     sym_stat: dict = {}  # 심볼 단계로 늘어난 주스탯(%미적용) — MapleScouter '% 미적용' 칸
     for s in r["steps"]:
         if s["path"] == "심볼":
@@ -447,7 +450,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
         d = extra_of(sym_stat)
         extra = {"pct": StatBlock(), **d} if extra is None else {"pct": extra["pct"], "nopct": extra["nopct"] + d["nopct"]}
     steps = [{**s, "cost_text": meso_text(s["cost"]), "total_cost_text": meso_text(s["total_cost"])} for s in r["steps"]]
-    eq = sum(1 for s in r["steps"] if s["path"] in ("큐브", "스타포스", "HEXA 스탯", "심볼"))
+    eq = sum(1 for s in r["steps"] if s["path"] in ("큐브", "스타포스", "HEXA 스탯", "HEXA 스탯 종류", "심볼"))
     scouter = (scouter_delta_multi(snap, chosen, r["changed"], extra, label=f"목표 {target_ratio:g}% 로드맵")
                if (r["changed"] or extra) else None)
     hexa_core = [s for s in r["steps"] if s["path"] == "HEXA 코어"]
@@ -470,7 +473,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
 
 MIN_BUDGET = 10_000  # 이보다 작은 예산은 '50억'을 50으로 넣은 단위 실수다
 PLAN_STEPS = 16  # 메소를 넣지 않았을 때 계산하는 단계 수(화면은 앞의 몇 줄과 경매장에서 살 수 있는 첫 줄을 보여 준다)
-_BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target", "flame", "from_star", "to_star", "from_level", "to_level",
+_BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target", "flame", "from_star", "to_star", "from_level", "to_level", "labels",
                 "cost_text", "delta_pct", "per_100m", "total_cost_text")
 
 

@@ -181,7 +181,8 @@ def test_plan_without_budget_lists_the_first_steps_and_marks_buyable_cube_steps(
     assert len(body["steps"]) == service.PLAN_STEPS
     eff = [s["per_100m"] for s in body["steps"]]
     assert eff[0] == max(eff)
-    cube = [s for s in body["steps"] if s["path"] == "큐브"]
+    # 2026-11-29: HEXA 스탯 종류 바꾸기가 계획에 들어오면서 첫 큐브 단계가 16번째 밖(17번째)으로 밀렸다 — 큐브 단계의 표시는 24단계에서 본다
+    cube = [s for s in c.get("/api/character/레테/budget-roadmap", params={"steps": 24}).json()["steps"] if s["path"] == "큐브"]
     assert cube and all(s["route"] in ("경매장", "큐브") and s["target"] and s["lines_good"] for s in cube)
     assert len(c.get("/api/character/레테/budget-roadmap", params={"steps": 1}).json()["steps"]) == 1
     assert c.get("/api/character/레테/budget-roadmap", params={"steps": 0}).status_code == 400
@@ -195,3 +196,21 @@ def test_plan_always_names_the_best_auction_buyable_cube_step():
     assert all(s["path"] != "큐브" for s in r["steps"])            # 앞의 두 줄에는 큐브가 없다
     pick = r["auction_pick"]
     assert pick["path"] == "큐브" and pick["route"] == "경매장" and pick["target"] and pick["cost_text"]
+
+
+def test_budget_plan_offers_the_hexa_stat_type_change_and_never_mixes_it_with_a_reset():
+    """2026-11-29: 추천 조합에는 'HEXA 스탯 종류 바꾸기'가 있는데 업그레이드 계획에는 없었다 — 26성 유저(운영 실측)는 3억에 +0.56%로
+    억당 효율이 가장 높은 줄인데 계획 1번이 '펜던트 18→19성(억당 +0.005%)'이었다. 방어율 380%의 저장해 둔 레테는 +0.85%쯤(3억)이다."""
+    from helpers import bundle
+    from nexon.convert import snapshot
+    from server import service
+    snap = snapshot({**bundle("레테"), "character/skill_hyperpassive": {"character_skill": [
+        {"skill_name": "이딕트-이그노어 가드", "skill_level": 1, "skill_effect": "방어율 무시 20% 증가"}]}})
+    r = service.budget_roadmap(snap, 380.0, None, 300e8)
+    tc = [s for s in r["steps"] if s["path"] == "HEXA 스탯 종류"]
+    assert len(tc) == 1 and tc[0]["name"] == "HEXA 스탯 종류 바꾸기" and tc[0]["labels"]
+    assert tc[0]["delta_pct"] == pytest.approx(0.85, abs=0.1)
+    assert all(" → " in lab for lab in tc[0]["labels"])
+    assert not [s for s in r["steps"] if s["path"] == "HEXA 스탯"]           # 종류를 바꾼 계획에는 초기화·강화 계속을 같이 넣지 않는다
+    plain = service.budget_roadmap(snap, 300.0, None, 300e8)
+    assert not [s for s in plain["steps"] if s["path"] == "HEXA 스탯 종류"]   # 방어율 300%에서는 지금 배치가 최선(+0.06%)이라 넣지 않는다
