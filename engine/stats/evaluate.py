@@ -67,6 +67,8 @@ class Evaluator:
         self._base_cr = None
         self._base_ied = None    # 지금 세팅의 방무(%) — 스킬별 방무 보정의 기준
         self._armor = False      # engine/market/skill_ied.armor_model(아직 안 만듦 = False, 지분 없음 = None)
+        self._base_dmg = None    # 지금 세팅의 데미지+보공(%) — 스킬별 데미지 보정의 기준
+        self._damage = False     # engine/market/skill_ied.damage_model(같은 규칙)
 
     def base_items(self) -> dict[str, Item]:
         return preset_items(self.snap, self.setting.equipment)
@@ -99,4 +101,12 @@ class Evaluator:
             self._base_ied = predict(self._cal, sources_for(self.snap, self.setting, self.catalog, self.base_items())).ied
         if self._armor is not None and pred.ied != self._base_ied:
             idx *= self._armor(self._base_ied, pred.ied)
+        # 스킬별 데미지(2026-11-29): 하이퍼 패시브(리인포스·보스 킬러)로 자기만의 데미지·보공이 붙은 스킬은 보공·데미지가 오를 때 덜 오른다
+        if self._damage is False:
+            from engine.market.skill_ied import damage_model
+            self._damage = damage_model(self.snap, self.boss.defense)
+            base = predict(self._cal, sources_for(self.snap, self.setting, self.catalog, self.base_items()))
+            self._base_dmg = base.dmg + base.boss
+        if self._damage is not None and pred.dmg + pred.boss != self._base_dmg:
+            idx *= self._damage(self._base_dmg, pred.dmg + pred.boss)
         return idx

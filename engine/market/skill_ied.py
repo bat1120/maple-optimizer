@@ -19,6 +19,7 @@ from engine.market.hexa_core_paths import _BONUS, _BONUS_ITEM, _SKILL_IED, job_s
 
 _JOBS = json.loads((pathlib.Path(__file__).resolve().parents[1] / "data" / "skill_ied.json").read_text(encoding="utf-8"))["jobs"]
 _HYPER = re.compile(r"방어율 무시 (\d+(?:\.\d+)?)% 증가")
+_HYPER_DMG = re.compile(r"데미지 (\d+(?:\.\d+)?)% 증가")      # 'X-리인포스: 데미지 20% 증가', 'X-보스 킬러: 보스 몬스터 공격 시 데미지 20% 증가'
 
 
 def shares_for(snap, boss_defense: float) -> dict:
@@ -86,3 +87,41 @@ def armor_ratio(snap, boss_defense: float, ied_before: float, ied_after: float) 
     """방무가 ied_before → ied_after(%)로 바뀔 때 (스킬별로 잰 배율) ÷ (똑같이 잰 배율)."""
     model = armor_model(snap, boss_defense)
     return model(ied_before, ied_after) if model else 1.0
+
+
+def skill_damage(snap, names) -> dict[str, float]:
+    """names(지분 스킬 이름들) → 그 스킬에만 붙는 데미지·보공(%)의 합(2026-11-29).
+    출처는 넥슨 API의 하이퍼 패시브뿐이다: 'X-리인포스'(데미지 N% 증가)·'X-보스 킬러'(보스 몬스터 공격 시 데미지 N% 증가)를
+    이름이 X로 시작하는 스킬에 더한다(데미지·보공은 합적용). 스킬 자체에 적힌 다른 데미지 증가는 넣지 않았다."""
+    out: dict[str, float] = {}
+    for hname, h in snap.hyper_passives.items():
+        m = _HYPER_DMG.search(h.get("effect") or "")
+        if not m or "-" not in hname:
+            continue
+        prefix = hname.rsplit("-", 1)[0].strip()
+        for name in names:
+            if name.startswith(prefix):
+                out[name] = out.get(name, 0.0) + float(m.group(1))
+    return out
+
+
+def damage_model(snap, boss_defense: float):
+    """(데미지+보공 전 %, 후 %) → (스킬별로 잰 배율) ÷ (똑같이 잰 배율)을 주는 함수(2026-11-29 — 방무의 armor_model과 같은 구조).
+    보스 지수의 데미지 항은 100 + 데미지 + 보공 하나인데, 하이퍼 패시브로 자기만의 데미지·보공이 붙은 스킬 k의 실제 항은
+    100 + 데미지 + 보공 + e_k라서 보공·데미지가 오를 때 덜 오른다. 지분이 없거나 그런 스킬이 없으면 None — 보정하지 않는다."""
+    shares = shares_for(snap, boss_defense)
+    if not shares:
+        return None
+    own = skill_damage(snap, shares)
+    if not own:
+        return None
+    rest = max(0.0, 100.0 - sum(shares.values()))
+    whole = sum(shares.values()) + rest
+    rows = [(rest, 0.0)] + [(s, own.get(name, 0.0)) for name, s in shares.items()]
+
+    def ratio(before: float, after: float) -> float:
+        if before == after:
+            return 1.0
+        total = sum(s * (100 + after + e) / (100 + before + e) for s, e in rows)
+        return total / whole / ((100 + after) / (100 + before))
+    return ratio

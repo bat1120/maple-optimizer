@@ -142,3 +142,41 @@ def test_type_change_keeps_levels_follows_the_slot_rules_and_never_loses():
         subs += [re.sub(r" \d+", "", x) for x in after.split("·") if "(메인)" not in x]
     if tc["cores"] == len(snap.hexa_stat):                                             # 전부 바뀐 경우에만 코어 사이 규칙을 문구로 확인할 수 있다
         assert len(set(mains)) == len(mains) and all(subs.count(x) <= 2 for x in subs)
+
+
+def test_boss_damage_is_worth_less_for_skills_with_their_own_damage_hyper_passives():
+    """스킬별 데미지(2026-11-29 — 사용자: "환산주스탯에서 헥사 최적화하면 그냥 똑같이 나오던데"): 운영의 내신부레테는 지금 템에서도
+    마력을 보공으로 바꾸라고 나왔다. 하이퍼 패시브(리인포스 데미지 20%, 보스 킬러 20%)가 붙은 스킬은 보공이 오를 때 덜 오르는데 그걸 안 넣고 있었다.
+    넣으면 보공 1단위가 +0.159% → +0.155%, 데미지 1단위가 +0.119% → +0.116%로 내려간다(지금 세팅의 기준 지수는 그대로)."""
+    from engine.market.hexa_paths import _block, expected_index
+    from engine.market.recommend import _Planner
+    from engine.market.skill_ied import damage_model, shares_for, skill_damage
+    from engine.stats import hexa as H
+    from engine.stats.evaluate import rank_settings
+    from engine.stats.jobs import job_profile
+    from engine.stats.metrics import BossProfile
+    from engine.stats.sets import SetCatalog
+    from helpers import bundle
+    from nexon.convert import snapshot
+    hyper = {"character_skill": [{"skill_name": n, "skill_level": 1, "skill_effect": e} for n, e in [
+        ("인보크 : 바르가르-리인포스", "데미지 20% 증가"), ("인보크 : 템플러-리인포스", "데미지 20% 증가"), ("이딕트-리인포스", "데미지 20% 증가"),
+        ("이딕트-이그노어 가드", "방어율 무시 20% 증가"), ("이딕트-보스 킬러", "보스 몬스터 공격 시 데미지 20% 증가")]]}
+    cat, boss = SetCatalog.load(), BossProfile("기준", 300.0)
+    with_hp = snapshot({**bundle("레테"), "character/skill_hyperpassive": hyper})
+    plain = snapshot(bundle("레테"))
+    own = skill_damage(with_hp, shares_for(with_hp, 300.0))
+    assert own["이딕트 : 램페이지 VI"] == 40.0 and own["인보크 : 바르가르 VI"] == 20.0 and "임프린트 VI" not in own
+    assert damage_model(plain, 300.0) is None                                  # 그런 스킬이 없으면 보정하지 않는다
+    assert damage_model(with_hp, 300.0)(500.0, 500.0) == 1.0
+
+    def unit(snap, name):
+        job = job_profile(snap.character_class)
+        pl = _Planner(snap, rank_settings(snap, boss, cat)[0][0], boss, cat, None)
+        return pl, (expected_index(pl.ev, pl.items, [(1.0, H.delta(_block([(name, 1, False)], job), _block([], job)))]) / pl.base - 1) * 100
+    a, boss_plain = unit(plain, "보스 데미지 증가")
+    b, boss_hp = unit(with_hp, "보스 데미지 증가")
+    assert a.base == pytest.approx(b.base)                                     # 지금 세팅의 기준 지수는 그대로
+    assert boss_plain == pytest.approx(0.159, abs=0.001) and boss_hp == pytest.approx(0.1546, abs=0.001)
+    assert unit(with_hp, "데미지 증가")[1] == pytest.approx(0.1159, abs=0.001)
+    assert unit(with_hp, "데미지 증가")[1] < unit(plain, "데미지 증가")[1]
+    assert unit(with_hp, "크리티컬 데미지 증가")[1] == pytest.approx(unit(plain, "크리티컬 데미지 증가")[1])   # 다른 종류는 그대로
