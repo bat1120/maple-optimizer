@@ -12,6 +12,7 @@
 
 import numpy as np
 
+import math
 from engine.market.consult import consult
 from engine.market.recommend import SWAP, _valued
 from engine.market.swaps import _Swapper
@@ -328,7 +329,10 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
         """예산 안의 조합. 종류 바꾸기는 '지금 레벨 그대로'를 전제로 잰 값이라 초기화·강화 계속과 같이 고르지 않는다(둘을 같이 재는 근거가 없다) —
         둘이 같이 뽑히면 한쪽을 뺀 조합 둘을 각각 다시 골라 실제로 잰 값이 큰 쪽을 쓴다. 전에는 뽑은 뒤에 종류 바꾸기만 지워서,
         메소가 늘었는데 결과가 내려갔다(2026-11-29 직업·구간 점검: 랭커 4명 — 30억 +1.52% → 300억 +1.24%)."""
-        run = (lambda o: pick_with_hexa(o, budget, base_index / sw.pl.base, erda)) if cores else (lambda o: pick(o, budget))
+        # 고르는 표의 크기는 메소에 비례한다 — 모든 칸의 가장 비싼 선택지를 다 사고도 남는 메소는 표를 키우기만 한다(2026-11-30 점검:
+        # 20조를 넣으면 한 번 고르는 데 수십 초, 다시 고르기까지 겹쳐 최대 216초였다). 전부 살 수 있는 금액에서 자른다(결과는 같다)
+        spend = min(budget, sum(math.ceil(max(o["cost"] for o in v) / UNIT) + 1 for v in opts.values()) * UNIT)
+        run = (lambda o: pick_with_hexa(o, spend, base_index / sw.pl.base, erda)) if cores else (lambda o: pick(o, spend))
         got = run(opts)
         if ("HEXA 스탯 종류", "헥사종류") in got and any(k == "헥사스탯" for _, k in got):
             got = max((run({k: v for k, v in opts.items() if k[1] != "헥사종류"}),
