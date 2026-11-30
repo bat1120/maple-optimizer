@@ -1,7 +1,7 @@
 // 표시·입력 변환. 계산은 서버(engine)가 한다.
 
 // 환산 숫자가 환산주스탯(MapleScouter)과 다른 이유(2026-10-10) — 환산이 나오는 화면에 같은 문구를 쓴다
-export const SCOUTER_DIFF_NOTE = "환산 주스탯은 이 사이트 기준(지금 상태·보스 세팅의 실딜)이에요. 환산주스탯(MapleScouter)은 도핑·버프를 모두 켠 기준이라, 같은 템이라도 오르는 숫자가 달라요.";
+export const SCOUTER_DIFF_NOTE = "환산 주스탯은 이 사이트 기준(보스 세팅의 실딜 — 늘 켜는 버프는 켜진 상태, 도핑은 뺌)이에요. 환산주스탯(MapleScouter)은 도핑까지 모두 켠 기준이라, 같은 템이라도 오르는 숫자가 달라요.";
 
 export function formatMeso(meso) {
   // 1조부터는 조 단위로 끊는다(2026-11-29: "30000억" → "3조")

@@ -28,7 +28,7 @@ export const HOW = { 추옵: "게임에서 추가옵션 재설정", 스타포스
 const how = (s) => (s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
   : HOW[s.path] || (String(s.path).startsWith("HEXA") ? "게임에서 HEXA 강화" : s.path));
 const stepSub = (s) => (s.path === "큐브" && s.target?.length ? s.target.join(" / ") : s.path === "추옵" || s.path === "큐브" ? s.name
-  : s.path === "HEXA 스탯 종류" ? `레벨은 그대로, 코어당 1억 · ${(s.labels || []).join(" / ")}` : null);
+  : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억" : null);
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
 
 // 휴대폰 → PC로 넘기기(심사 2회차: '휴대폰에서는 여기까지'에서 흐름이 끊겼다)
@@ -56,12 +56,14 @@ export function SwapChoices({ swaps, steps }) {
   return (
     <section className="plan-swaps" aria-label="템을 바꾸는 선택">
       <h3 className="plan-swaps-title">템을 바꾸면 <span className="muted small">— 다른 세트 효과까지 넣은 보스 실딜이에요. 위 순서에는 들어 있지 않아요(시세를 몰라서요)</span></h3>
+      {/* 줄마다 되풀이하던 기준을 위에 한 번만(2026-12-01 화면 평가) */}
+      <p className="muted small plan-swaps-basis">줄마다 그 템 <strong>하나만</strong> 바꿨을 때예요(같은 템을 두 칸에 낄 수는 없어요). 바꿀 템은 지금 템과 같은 성, 지금 템의 잠재·에디·추옵이 그대로 붙은 매물 기준이에요.</p>
       <ul className="plan-swaps-list">
         {rows.map((r) => (
           <li key={r.slot}>
             <span className="plan-what"><strong>{r.slot} {r.current.name} → {r.name}</strong>
               <span className="muted small plan-sub-full">{r.starforce}성 · {r.set_change?.length ? r.set_change.map((c) => `${SET_SHORT(c.set)} ${c.before}→${c.after}개`).join(" · ") : "세트 변화 없음"}
-                {" · "}지금 템의 잠재·에디·추옵이 그대로 붙은 매물 기준{r.potential?.none != null ? `(잠재가 없는 매물이면 ${r.potential.none >= 0 ? "+" : "−"}${Math.abs(r.potential.none).toFixed(2)}%)` : ""}</span></span>
+                {r.potential?.none != null ? ` · 잠재가 없는 매물이면 ${r.potential.none >= 0 ? "+" : "−"}${Math.abs(r.potential.none).toFixed(2)}%` : ""}</span></span>
             <span className="plan-swaps-gain"><strong className="num">{pct(r.same)}</strong></span>
             <span className="plan-swaps-price small">{top ? <><strong>{under(r, top)}</strong> 이하면 1번보다{last && last !== top ? <>, <strong>{under(r, last)}</strong> 이하면 {real.length}번보다</> : ""} 효율이 높아요</> : "계획 단계가 없어 값 기준은 못 적어요"}</span>
           </li>
@@ -225,7 +227,9 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                       <span className={`plan-no${s.isNext || s.isPick ? " is-next" : ""}`}>{s.isNext ? "다음" : s.isPick ? "경매장" : i + 1}</span>
                       <span className="plan-what"><strong>{stepLabel(s)}</strong>
                         {/* 종류 바꾸기는 '무엇을 무엇으로'가 할 일 자체라 잘리면 안 된다(2026-11-29 운영: 한 줄에서 …로 잘렸다) */}
-                        <span className={`muted small${s.path === "HEXA 스탯 종류" ? " plan-sub-full" : ""}`}>{[stepSub(s), how(s)].filter(Boolean).join(" · ")}</span></span>
+                        <span className={`muted small${s.path === "HEXA 스탯 종류" ? " plan-sub-full" : ""}`}>{[stepSub(s), how(s)].filter(Boolean).join(" · ")}</span>
+                        {/* 코어마다 한 줄(2026-12-01 화면 평가: 세 코어가 한 문단으로 이어져 무엇을 무엇으로 바꾸는지 읽기 어려웠다) */}
+                        {s.path === "HEXA 스탯 종류" && (s.labels || []).map((lab) => <span key={lab} className="muted small plan-sub-full plan-sub-line">{lab}</span>)}</span>
                       {/* 큰 숫자 = 순서의 기준인 1억 메소당 효율(2026-11-23 사용자 결정 — 전에는 보스 실딜이 커서 순서가 틀린 것처럼 보였다) */}
                       <span className="plan-eff" title="이 순서의 기준: 1억 메소를 쓸 때 오르는 보스 실딜"><strong className="num">{effPct(s.per_100m)}</strong></span>
                       {/* 비용·누적은 한 묶음: PC에서는 칸 두 개(display: contents), 휴대폰에서는 한 줄로 나란히 */}

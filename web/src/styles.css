@@ -950,6 +950,11 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .plan-what .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan-what .muted.plan-sub-full { white-space: normal; overflow: visible; }
 .plan-events-on { margin: var(--sp-2) 0 0; }
+.plan-what .plan-sub-line { display: block; padding-left: var(--sp-2); border-left: 2px solid var(--line); margin-top: 2px; }
+.plan-swaps-basis { margin: 0 0 var(--sp-2); }
+/* 휴대폰에서도 템 이름 오른쪽에 실딜이 붙게(2026-12-01 화면 평가: .plan-what이 풀려 실딜이 설명 아래 줄로 떨어졌다) */
+.plan-swaps-list .plan-what { display: flex; flex-direction: column; min-width: 0; }
+.plan-swaps-list .plan-what > strong, .plan-swaps-list .plan-what > .muted { grid-column: auto; grid-row: auto; }
 .plan-swaps-gain { text-align: right; white-space: nowrap; }
 .plan-swaps-gain strong { font-size: var(--fs-lg); font-weight: 800; color: var(--accent); }
 .plan-swaps { margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line); }

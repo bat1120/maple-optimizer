@@ -21,8 +21,9 @@ def boss(defense: "float | BossProfile") -> BossProfile:
 
 
 # 계산 기준 고지(2026-10-17 점검) — 추천 화면마다 붙인다
-BASIS_NOTE = ("실딜은 넥슨 스탯창(버프·도핑 없음) 기준이에요. 보스전 버프·도핑이 빠져 있어 방어율 무시·크리티컬 데미지 가치가 "
-              "버프를 켠 기준(MapleScouter 등)보다 크게 나올 수 있어요. 크리티컬 확률은 스탯창 값을 하한으로 봐요.")
+BASIS_NOTE = ("실딜은 넥슨 스탯창 기준이에요 — 늘 켜는 버프(쓸만한 샤프 아이즈 같은 것)는 켜진 상태로 맞추고, 도핑·하루짜리 버프는 넣지 않았어요"
+              "(최근 한 달 스탯창을 불러온 뒤부터 적용돼요). 도핑이 빠져 있어 방어율 무시·크리티컬 데미지 가치가 "
+              "도핑까지 켠 기준(MapleScouter 등)보다 크게 나올 수 있어요. 크리티컬 확률은 스탯창 값을 하한으로 봐요.")
 LOW_ARMOR = 0.5  # 방어율 계수(1 − 방어율×(1 − 방무))가 이보다 작으면 방무 줄 가치가 크게 부풀어 경고
 
 
@@ -126,8 +127,8 @@ def _baseline(snap: CharacterSnapshot) -> dict | None:
     lowered = [k for k in FLOOR_KEYS if k in snap.floors and
                (abs(getattr(raw, k) - snap.floors[k]) > 1e-9 if k in ON_KEYS else getattr(raw, k) > snap.floors[k] + 1e-9)]
     return {"pending": pending, "buffed": bool(lowered), "lowered": lowered,
-            "note": ("늘 켜는 버프(쓸만한 샤프 아이즈 같은 것)는 켜진 상태, 하루짜리 버프는 뺀 상태로 맞춰 계산했어요 — "
-                     "최근 한 달 스탯창에서 되풀이해 보인 값이 기준이라, 조회한 날의 버프 상태와 상관없이 같은 답이 나와요." if lowered else
+            # 한 줄로 짧게(2026-12-01 화면 평가: 전 문구는 화면 폭을 꽉 채운 한 줄이라 읽히지 않았다)
+            "note": ("늘 켜는 버프(쓸만한 샤프 아이즈 등)가 켜진 상태로 맞춰 계산했어요. 도핑·하루짜리 버프는 넣지 않아요." if lowered else
                      "최근 한 달의 스탯창을 불러와 늘 켜는 버프 기준을 확인하는 중이에요." if pending else
                      "최근 한 달의 스탯창과 비교해 지금 스탯창이 기준(늘 켜는 버프가 켜진 상태)과 같은 것을 확인했어요.")}
 

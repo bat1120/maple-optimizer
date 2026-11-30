@@ -190,7 +190,8 @@ describe("PlanPanel — 계획 하나", () => {
     const items = within(box).getAllByRole("listitem").map((li) => li.textContent);
     expect(items).toHaveLength(2);                                             // 부위마다 가장 많이 오르는 템 하나, 손해인 교체는 뺀다
     expect(items[0]).toContain("펜던트2 도미네이터 펜던트 → 고통의 근원");
-    expect(items[0]).toContain("15성 · 보스 장신구 5→4개 · 칠흑 3→4개 · 지금 템의 잠재·에디·추옵이 그대로 붙은 매물 기준(잠재가 없는 매물이면 −0.75%)");
+    expect(items[0]).toContain("15성 · 보스 장신구 5→4개 · 칠흑 3→4개 · 잠재가 없는 매물이면 −0.75%");
+    expect(box.textContent).toContain("줄마다 그 템 하나만 바꿨을 때예요(같은 템을 두 칸에 낄 수는 없어요). 바꿀 템은 지금 템과 같은 성, 지금 템의 잠재·에디·추옵이 그대로 붙은 매물 기준이에요.");
     expect(items[0]).toContain("+3.97%");
     // 값 기준 = 실딜 ÷ 그 단계의 1억당 효율: 3.9712 ÷ 0.3537 = 11.2억, 3.9712 ÷ 0.019 = 209억
     expect(items[0]).toContain("11억 이하면 1번보다, 209억 이하면 4번보다 효율이 높아요");

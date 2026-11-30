@@ -18,7 +18,7 @@ export default function StatSummary({ final, setting = null, hpMain = false }) {
   return (
     <section className="card stat-summary">
       <h3 className="panel-title">주요 스탯</h3>
-      <p className="panel-sub">{setting ? `보스 세팅(${settingLabel(setting)}) 기준 예측 합계예요(버프·도핑 제외).` : "지금 착용 기준 합계예요(버프·도핑 제외)."}</p>
+      <p className="panel-sub">{setting ? `보스 세팅(${settingLabel(setting)}) 기준 예측 합계예요(늘 켜는 버프 포함 · 도핑 제외).` : "지금 착용 기준 합계예요(도핑 제외)."}</p>
       <dl className="stat-grid">
         {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="num">{v}</dd></div>)}
       </dl>

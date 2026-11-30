@@ -9,7 +9,7 @@ describe("settings ranking", () => {
   it("환산 주스탯이 이 사이트 기준이라 환산주스탯 사이트와 숫자가 다를 수 있다고 알린다", () => {
     const setting = { equipment: 1, hyper: 1, ability: 1, union: 1, link: 1 };
     render(<SettingsRanking ranking={[{ setting, relative_to_active: 1.01, main_stat_vs_active: 120 }]} />);
-    expect(screen.getByText(/환산주스탯\(MapleScouter\)은 도핑·버프를 모두 켠 기준/)).toBeInTheDocument();
+    expect(screen.getByText(/환산주스탯\(MapleScouter\)은 도핑까지 모두 켠 기준/)).toBeInTheDocument();
   });
 
   // 2026-10-11 심사 6회차: 조합 글이 2~3줄로 꺾여 비교가 안 됐다 → 프리셋 번호 칸.
