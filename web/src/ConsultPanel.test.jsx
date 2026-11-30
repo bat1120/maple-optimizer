@@ -316,6 +316,18 @@ describe("목표 세팅 컨설팅", () => {
     await screen.findByLabelText("추천 조합");
     expect(String(f.mock.calls.at(-1)[0])).toContain("total=300000000000");
     expect(screen.queryByLabelText("자주 쓰는 금액")).toBeNull();                 // 넣은 뒤에는 버튼 자리에 설명
+    expect(screen.queryByText(/아직 열지 않은 HEXA 코어/)).toBeNull();           // 없으면 적지 않는다
+  });
+
+  it("아직 열지 않은 HEXA 코어는 추천에 못 넣었다고 이름과 함께 적는다(2026-12-01 직업별 대조)", async () => {
+    try { localStorage.clear(); } catch { /* 없으면 넘어간다 */ }
+    const body = { ...BEST, hexa_unopened: ["릴리즈 파일 벙커 VI", "매그넘 펀치 VI/더블 팡 VI", "벙커 버스터", "발칸 펀치"] };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? body : DATA));
+    render(<ConsultPanel name="코어시험" defense={300} />);
+    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
+    const box = await screen.findByLabelText("추천 조합");
+    expect(box.textContent).toContain("아직 열지 않은 HEXA 코어 4개(릴리즈 파일 벙커 VI, 매그넘 펀치 VI/더블 팡 VI, 벙커 버스터 등)는 추천에 넣지 못했어요 — 여는 값은 계산할 자료가 없어요. 주력 스킬 코어라면 여는 것이 먼저일 수 있어요.");
   });
 
   it("가진 메소를 넣으면 성까지 같이 고른 '추천 조합'을 서버에 물어 정확한 실딜과 성별 비교를 보여 준다", async () => {

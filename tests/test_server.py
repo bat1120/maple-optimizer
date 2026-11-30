@@ -528,3 +528,4 @@ def test_plan_and_recommendation_also_give_the_gain_as_main_stat(tmp_path, clock
     assert all(x["main_stat_after"] == pytest.approx(x["gain_pct_after"] / 100 * base, rel=1e-6) for x in plan["steps"])   # 줄마다 '여기까지'도
     best = c.get("/api/character/x/consult/mix", params={"total": 300e8}).json()
     assert best["mix"]["main_stat"] == pytest.approx(best["mix"]["delta_pct"] / 100 * base, rel=1e-6)
+    assert best["hexa_unopened"] == []                       # 저장해 둔 레테는 코어를 다 열었다(0레벨 코어 이름을 주는 칸 — 2026-12-01)

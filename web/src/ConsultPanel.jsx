@@ -378,6 +378,9 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                   : best.hexa === "no_cores" ? "HEXA 코어 정보가 없어 헥사는 넣지 않았어요."
                     : "이 직업은 스킬 딜 지분 자료가 아직 없어 HEXA 코어를 넣지 못했어요(연무장 기록이 있는 캐릭터는 그 기록으로 계산해요)."}</p>
               )}
+              {best.hexa_unopened?.length > 0 && (
+                <p className="small consult-erda-note" role="note">아직 열지 않은 HEXA 코어 <strong>{best.hexa_unopened.length}개</strong>({best.hexa_unopened.slice(0, 3).join(", ")}{best.hexa_unopened.length > 3 ? " 등" : ""})는 추천에 넣지 못했어요 — 여는 값은 계산할 자료가 없어요. 주력 스킬 코어라면 여는 것이 먼저일 수 있어요.</p>
+              )}
               {starsOpen && (
                 <table className="consult-options" aria-label="성별 비교">
                   <thead><tr><th>성</th><th className="num">강화 평균 · 큐브</th><th className="num">보스 실딜</th></tr></thead>

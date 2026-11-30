@@ -816,6 +816,9 @@ def consult_best(snap: CharacterSnapshot, defense: float, total: float, prices: 
         r["mix"]["main_stat"] = main_stat_of(snap, setting, r["mix"]["delta_pct"])   # 주스탯으로 치면(2026-12-01)
     return {**r, "evaluation_setting": asdict(setting), "boss": asdict(b), "events_label": events.label(),
             "fragment_price": fragment_price, "hexa": hexa, "erda_have": erda,
+            # 아직 열지 않은(0레벨) HEXA 코어(2026-12-01 직업별 대조: 블래스터·제논 등에서 주력 코어가 추천에 통째로 없었다 — 0레벨 코어는
+            # 넥슨이 효과 문장을 주지 않아 '여는 값'을 잴 수 없다). 못 넣은 것을 숨기지 않고 이름을 준다
+            "hexa_unopened": [c["name"] for c in (snap.hexa_cores or []) if not c.get("level")],
             "note": ("가진 메소에서 성마다 강화 평균(고른 스타포스 이벤트 반영)과 넣은 살 템 시세를 먼저 빼고, 남는 메소로 칸마다 잠재·에디 목표를 고른 "
                      "추천 조합을 성마다 정확히 재서 가장 많이 오르는 성을 골랐어요. 살 템 시세는 성마다 따로 받지 않아 넣은 값을 모든 성에서 똑같이 뺐어요. "
                      "HEXA 코어는 코어마다 몇 레벨까지 올릴지 골라요 — 스킬 딜 지분(내 연무장 기록, 없으면 직업 기준값) × 스킬 배율 증가, "
