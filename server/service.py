@@ -119,14 +119,17 @@ def _baseline(snap: CharacterSnapshot) -> dict | None:
     """버프 없는 기준을 썼는지(화면이 알려 줄 수 있게). 기준이 없으면 None."""
     if not snap.floors:
         return None
-    from engine.stats.residual import FLOOR_KEYS, _raw_calibrate
+    from engine.stats.residual import FLOOR_KEYS, ON_KEYS, _raw_calibrate
     pending = bool(snap.floors.get("pending"))
     raw = _raw_calibrate(snap, CATALOG)
-    lowered = [k for k in FLOOR_KEYS if k in snap.floors and getattr(raw, k) > snap.floors[k] + 1e-9]
+    # lowered = 기준에 맞추느라 바뀐 항목(이름은 예전 그대로 둔다 — 화면이 쓴다). 늘 켜는 버프 항목(ON_KEYS)은 올라갈 수도 있다(2026-12-01)
+    lowered = [k for k in FLOOR_KEYS if k in snap.floors and
+               (abs(getattr(raw, k) - snap.floors[k]) > 1e-9 if k in ON_KEYS else getattr(raw, k) > snap.floors[k] + 1e-9)]
     return {"pending": pending, "buffed": bool(lowered), "lowered": lowered,
-            "note": ("접속을 끝낼 때 버프가 켜져 있던 스탯창이라, 버프가 없던 날 기준으로 계산했어요." if lowered else
-                     "최근 며칠의 스탯창을 불러와 버프가 섞였는지 확인하는 중이에요." if pending else
-                     "최근 며칠의 스탯창과 비교해 버프가 섞이지 않은 것을 확인했어요.")}
+            "note": ("늘 켜는 버프(쓸만한 샤프 아이즈 같은 것)는 켜진 상태, 하루짜리 버프는 뺀 상태로 맞춰 계산했어요 — "
+                     "최근 한 달 스탯창에서 되풀이해 보인 값이 기준이라, 조회한 날의 버프 상태와 상관없이 같은 답이 나와요." if lowered else
+                     "최근 한 달의 스탯창을 불러와 늘 켜는 버프 기준을 확인하는 중이에요." if pending else
+                     "최근 한 달의 스탯창과 비교해 지금 스탯창이 기준(늘 켜는 버프가 켜진 상태)과 같은 것을 확인했어요.")}
 
 
 FREE_AXES = ("equipment", "hyper", "ability", "union", "link")

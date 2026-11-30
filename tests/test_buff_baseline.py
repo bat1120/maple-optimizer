@@ -71,7 +71,7 @@ def test_server_fetches_past_anchor_dates_only_when_enabled(tmp_path):
     body = on.get("/api/character/레테").json()
     assert calls[0] is None and len(calls) == 3
     assert all(d.toordinal() % 4 == 0 and d <= dt.date(2026, 11, 21) for d in calls[1:]) and calls[1] - calls[2] == dt.timedelta(days=4)
-    assert body["baseline"] == {"pending": False, "buffed": False, "lowered": [], "note": "최근 며칠의 스탯창과 비교해 버프가 섞이지 않은 것을 확인했어요."}
+    assert body["baseline"] == {"pending": False, "buffed": False, "lowered": [], "note": "최근 한 달의 스탯창과 비교해 지금 스탯창이 기준(늘 켜는 버프가 켜진 상태)과 같은 것을 확인했어요."}
     calls.clear()
     on.get("/api/character/레테/settings")                                  # 과거 날짜는 캐시에서 — 다시 부르지 않는다
     assert calls == []
@@ -131,8 +131,61 @@ def test_one_odd_day_does_not_become_the_baseline():
     days = [cal(54, 45, 33, 2.8893, 507), cal(33, 45, 25, 2.867, 563), cal(33, 85, 25, 2.867, 624), cal(33, 85, 25, 2.867, 536),
             cal(33, 65, 25, 2.867, 536), cal(71, 65, 33, 2.8893, 537), cal(33, 65, 33, 2.8893, 537), cal(25, 19, 0, 2.867, 465)]
     fl = clean_floors(days)
-    assert (fl["dmg"], fl["cd"], fl["fd_factor"]) == (33, 25, 2.867)          # 버프(54·71, 33, 2.8893)도 이상한 하루(25, 0)도 아니다
+    assert fl["dmg"] == 33                                                     # 하루짜리 버프(54·71)도 이상한 하루(25)도 아니다
+    # 2026-12-01 사용자: "유저들이 무조건 켜는 버프(쓸만한 샤프 아이즈 같은 것)는 켜져 있다고 보고 계산" — 크뎀·최종뎀 배수는
+    # 되풀이해 보인 값 중 높은 쪽(33 = 25 + 쓸만한 샤프 아이즈 8%, 2.8893)이 기준이다. 전날에는 꺼진 상태(25·2.867)를 기준으로 삼았었다
+    assert (fl["cd"], fl["fd_factor"]) == (33, 2.8893)
     assert fl["boss"] == 65                                                    # 가장 자주 나온 값 — 지금 값(45)이 더 낮으면 calibrate가 45를 그대로 둔다
     assert fl["attack_flat"]["MATK"] == 536                                    # 가운데 값(465도 624도 아니다)
     assert clean_floors(days[:2])["dmg"] == 33 and clean_floors(days[:2])["attack_flat"]["MATK"] == 507   # 날이 둘뿐이면 전처럼 낮은 쪽
     assert clean_floors([cal(40, 45, 25, 2.867, 500), cal(33, 45, 25, 2.867, 500), cal(40, 45, 25, 2.867, 500), cal(33, 45, 25, 2.867, 500)])["dmg"] == 33  # 같은 횟수면 낮은 쪽
+
+
+def test_always_on_buffs_are_assumed_on_even_when_the_stat_window_was_saved_without_them():
+    """2026-12-01 사용자: 늘 켜는 버프는 켜진 상태가 기준이다. 버프를 끈 채 나온 날(크뎀 25)도, 하루짜리 버프가 더 얹힌 날(크뎀 76)도
+    보정은 켜진 상태(33)가 된다 — 조회한 날에 따라 답이 달라지지 않는다. 데미지·보공은 전처럼 평소 값을 넘지 않게만 자른다."""
+    from engine.stats.residual import Calibration
+    snap = snapshot(bundle("레테"))
+    raw = _raw_calibrate(snap, CAT)
+
+    def day(cd, fd, dmg):
+        return dataclasses.replace(raw, cd=cd, fd_factor=fd, dmg=dmg)
+    off, on, event = day(raw.cd, raw.fd_factor, raw.dmg), day(raw.cd + 8, raw.fd_factor * 1.0078, raw.dmg), day(raw.cd + 51, raw.fd_factor * 1.0078, raw.dmg + 128)
+    fl = clean_floors([off, off, on, on, event, off])
+    assert fl["cd"] == raw.cd + 8 and fl["dmg"] == raw.dmg
+    got = calibrate(dataclasses.replace(snap, floors=fl), CAT)                # 지금 스탯창은 꺼진 상태(레테 fixture)
+    assert got.cd == raw.cd + 8 and abs(got.fd_factor - raw.fd_factor * 1.0078) < 1e-9 and got.dmg == raw.dmg
+    assert isinstance(got, Calibration)
+
+
+def test_answers_computed_before_the_baseline_arrived_are_not_reused_after_it(tmp_path):
+    """2026-12-01: 기준일을 뒤에서 다 불러온 직후 화면이 세팅 순위를 다시 물어도, 60초 동안은 기준 없이 계산해 저장해 둔 옛 답이 돌아왔다
+    (화면은 그 뒤 다시 묻지 않는다 — 옛 숫자가 남는다). 기준이 바뀌면 저장해 둔 답을 버린다."""
+    import copy
+    import threading
+    gate = threading.Event()
+
+    def on_day(body):                                                       # 늘 켜는 버프가 켜진 날의 스탯창: 크리티컬 데미지 +8%
+        out = copy.deepcopy(body)
+        for row in out["character/stat"]["final_stat"]:
+            if row["stat_name"] == "크리티컬 데미지":
+                row["stat_value"] = str(float(row["stat_value"]) + 8)
+        return out
+
+    def fetch(name, day):
+        if day is None:
+            return bundle("레테")
+        gate.wait(5)
+        return on_day(bundle("레테"))
+    now = dt.datetime(2026, 11, 23, 12, tzinfo=dt.timezone(dt.timedelta(hours=9))).timestamp()
+    app = create_app(fetch, str(tmp_path / "e.sqlite3"), clock=lambda: now, baseline_dates=2)
+    c = TestClient(app)
+    assert c.get("/api/character/레테").json()["baseline"]["pending"] is True
+    before = c.get("/api/character/레테/settings").json()["best"]["final"]["cd"]      # 기준 없이 계산해 저장된 답
+    gate.set()
+    for t in app.state.baseline_jobs:
+        t.join(5)
+    done = c.get("/api/character/레테").json()["baseline"]
+    assert done["pending"] is False and done["buffed"] is True and "cd" in done["lowered"]
+    after = c.get("/api/character/레테/settings").json()["best"]["final"]["cd"]       # 시계가 멈춰 있어도(저장 시간 안) 새로 계산한다
+    assert after == before + 8

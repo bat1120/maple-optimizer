@@ -79,6 +79,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     # baseline_dates: 버프 없는 기준을 뽑으려고 같이 보는 과거 날짜 수(0 = 끔). 날짜 하나에 넥슨 호출 13번쯤.
     # baseline_background: 과거 날짜를 뒤에서 불러온다(첫 조회가 느려지지 않게). False면 조회 안에서 불러온다(테스트용)
     baseline_busy, baseline_retry, baseline_lock = set(), {}, threading.Lock()
+    baseline_gen: dict = {}  # 이름 → 기준일을 새로 불러온 횟수(계산 결과를 다시 쓸지 가르는 열쇠의 일부)
     app = FastAPI(title="maple-optimizer", docs_url=None, redoc_url=None, openapi_url=None)  # 운영에 API 목록 노출 안 함
     usage = admin.UsageStore(db_path, clock)
     if agent_tracer is None:  # AI 상담 추적(Langfuse) — 키가 없으면 아무것도 안 한다(agent/tracing.py)
@@ -238,6 +239,9 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         finally:
             with baseline_lock:
                 baseline_busy.discard(name.casefold())
+                # 기준이 바뀌었다 — 그 전에 계산해 둔 답(memo)을 다시 쓰지 않게 한다(2026-12-01: 기준일을 다 불러온 직후 화면이 다시 물어도
+                # 60초 동안은 기준 없이 계산한 옛 답이 돌아왔다 — 화면은 그 뒤 다시 묻지 않아 옛 숫자가 그대로 남는다)
+                baseline_gen[name.casefold()] = baseline_gen.get(name.casefold(), 0) + 1
 
     def _floors(name: str, now) -> dict:
         """버프 없는 기준: 지금 + 과거 기준일들의 잔차 중 항목별 최저(engine/stats/residual.py clean_floors).
@@ -291,7 +295,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             stamp = None
         if stamp is None:
             return compute()
-        key = (kind, name.casefold(), date, stamp, params)
+        key = (kind, name.casefold(), date, stamp, baseline_gen.get(name.casefold(), 0), params)
         with memo_guard:
             for k in [k for k, (_, at) in memo_vals.items() if clock() - at >= MEMO_TTL]:
                 del memo_vals[k]
@@ -952,7 +956,8 @@ def default_app() -> FastAPI:
                       vision_public_daily=int(_env("VISION_PUBLIC_DAILY") or 20),
                       agent_public_daily=int(_env("AGENT_PUBLIC_DAILY") or 5),
                       vision_frames_per_min=int(_env("VISION_FRAMES_PER_MIN") or 240),
-                      baseline_dates=int(_env("BASELINE_DATES") or 0),  # 2026-11-24 사용자 결정: 끈다 — 3개 날짜로는 기준 없을 때보다 더 흔들리는 캐릭터가 있었다(7개면 3% 안). 켜려면 BASELINE_DATES
+                      baseline_dates=int(_env("BASELINE_DATES") or 7),  # 2026-12-01 사용자: "늘 켜는 버프는 켜져 있다고 보고 계산" — 기준을 뽑으려고 과거 7개 날짜를 본다(4일 간격, 첫 조회 때 넥슨 호출 110회쯤 — 뒤에서, 30일 저장).
+                      # 2026-11-24에는 껐었다(3개 날짜·'가장 낮은 값' 기준으로는 더 흔들렸다 — 2026-11-30에 그 계산을 고쳤다). 끄려면 BASELINE_DATES=0
                       ocr=_ocr.lazy_reader())
 
 

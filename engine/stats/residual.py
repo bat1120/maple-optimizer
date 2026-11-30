@@ -124,6 +124,25 @@ def _usual(values: list[float], digits: int) -> float:
     return min(v for v in values if round(v, digits) == key)
 
 
+# 늘 켜는 버프가 얹히는 항목(2026-12-01 사용자: "유저들이 무조건 켜는 버프 — 쓸만한 샤프 아이즈 같은 것 — 는 켜져 있다고 보고 계산").
+# 쓸만한 샤프 아이즈 30레벨 = 크리티컬 확률 10%·크리티컬 데미지 8%(나무위키 'V 매트릭스/전 직업 공용 스킬', 펫 버프 자동 등록 가능).
+# 내신부레테 16일 실측: 크뎀 잔차가 25(8일)·33(5일)로 갈리고 33인 날은 최종뎀 배수도 2.867 → 2.8893으로 같이 올라 있었다 — 그 버프들이 켜진 날이다.
+# 이 항목들은 '켜진 상태'(되풀이해 보인 값 중 가장 높은 값)를 기준으로 삼고, 지금 스탯창이 꺼진 상태여도 그 값으로 올린다
+ON_KEYS = ("cd", "cr", "fd_factor")
+
+
+def _on_state(values: list[float], digits: int) -> float:
+    """늘 켜는 버프가 켜진 상태의 값: 이틀 이상 되풀이해 보인 값 중 가장 높은 값. 되풀이가 없으면 _usual(가장 낮은 값).
+    하루만 보인 높은 값(이벤트·도핑·파티 버프)은 '늘 켜는 버프'가 아니라서 기준으로 삼지 않는다."""
+    counts: dict[float, int] = {}
+    for v in values:
+        counts[round(v, digits)] = counts.get(round(v, digits), 0) + 1
+    seen = [k for k, n in counts.items() if n >= 2]
+    if not seen:
+        return _usual(values, digits)
+    return max(v for v in values if round(v, digits) == max(seen))
+
+
 def clean_floors(cals: list[Calibration]) -> dict:
     """여러 날짜의 보정에서 '버프 없는 기준'을 뽑는다 — 항목마다 평소 값(가장 자주 나온 값).
     2026-11-23 실측(같은 캐릭터 15일): 평소 데미지 33·보공 65·크뎀 25·크확 65·최종뎀 배수 2.867로 같고, 버프가 켜진 날만 44~151·100~131 등으로 튀었다.
@@ -133,7 +152,7 @@ def clean_floors(cals: list[Calibration]) -> dict:
     공/마 고정값은 날마다 조금씩 달라 가운데 값(3개 이상일 때)을 쓴다. 지금 값이 이보다 낮으면 calibrate가 지금 값을 그대로 둔다."""
     if not cals:
         return {}
-    out = {k: _usual([getattr(c, k) for c in cals], 3 if k == "fd_factor" else 1) for k in FLOOR_KEYS}
+    out = {k: (_on_state if k in ON_KEYS else _usual)([getattr(c, k) for c in cals], 3 if k == "fd_factor" else 1) for k in FLOOR_KEYS}
     out["attack_flat"] = {k: (statistics.median_low([c.attack_flat[k] for c in cals]) if len(cals) >= 3 else min(c.attack_flat[k] for c in cals))
                           for k in ATTACKS}
     return out
@@ -172,7 +191,8 @@ def calibrate(snap: CharacterSnapshot, catalog: SetCatalog) -> Calibration:
     fl = snap.floors
     if not fl:
         return cal
-    return replace(cal, **{k: min(getattr(cal, k), fl[k]) for k in FLOOR_KEYS if k in fl},
+    # 늘 켜는 버프 항목(ON_KEYS)은 기준값으로 맞춘다(꺼진 채 나왔으면 올리고, 하루짜리 버프가 더 얹혔으면 내린다). 그 밖은 기준을 넘지 않게만 자른다
+    return replace(cal, **{k: (fl[k] if k in ON_KEYS else min(getattr(cal, k), fl[k])) for k in FLOOR_KEYS if k in fl},
                    attack_flat={k: min(v, fl.get("attack_flat", {}).get(k, v)) for k, v in cal.attack_flat.items()})
 
 
