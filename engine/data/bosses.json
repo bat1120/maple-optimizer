@@ -3,7 +3,8 @@
   "https://namu.wiki/w/%EC%95%84%EC%BC%80%EC%9D%B8%ED%8F%AC%EC%8A%A4 (나무위키 '아케인포스' 8. 아케인포스 필드: 캐릭터 ARC / 요구 ARC 비율별 주는 피해, 보스별 요구 아케인포스, 심볼 레벨당 포스 10(n+2), 2026-10-11 열람)",
   "https://namu.wiki/w/%EC%96%B4%EC%84%BC%ED%8B%B1%ED%8F%AC%EC%8A%A4 (나무위키 '어센틱포스' 9. 어센틱포스 필드: 캐릭터 AUT − 요구 AUT 격차별 주는 피해, 보스별 요구 어센틱포스, 4.1 지역별 추가 데미지 적용 보스, 심볼 레벨당 포스 10n, 2026-10-11 열람)",
   "https://maplestory.nexon.com/news/update/791 (2025-12-18 공지: 어센틱·그랜드 어센틱심볼 성장 레벨 11 이상 '[보스] 공격 시 데미지 +20%' — 최종 데미지인지 데미지%인지 없음)",
-  "보스별 방어율·요구 포스: 각 항목 source의 나무위키 보스 문서 정보창(물리·마법 방어), 2026-10-11 열람"
+  "보스별 방어율·요구 포스: 각 항목 source의 나무위키 보스 문서 정보창(물리·마법 방어), 2026-10-11 열람",
+  "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0 (나무위키 '메이플스토리/보스 몬스터/보스 컨텐츠'의 '주간 / 월간 보스 별 스펙' 표: 카오스 자쿰 100%, 하드 매그너스·카오스 반반·피에르·블러디퀸 120%, 카오스 벨룸 200%, 카오스 파풀라투스 250%, 데미안·가디언 엔젤 슬라임 300%, 2026-12-01 열람)"
  ],
  "_checked": "2026-10-11",
  "_notes": [
@@ -11,7 +12,8 @@
   "arcane/authentic = 주는 피해 100%가 되는 요구 포스. 아케인은 비율표(arcane_table), 어센틱은 격차표(authentic_table)",
   "symbol_region = 그 지역 어센틱(그랜드 포함)심볼 11레벨 효과 '[보스] 공격 시 데미지 +20%' 대상. 넥슨 API 심볼 설명과 공지 791로 확인 — 종류 미확인이라 실딜에 넣지 않는다",
   "넣지 않은 보스: 발드릭스(나무 노멀·하드 정보창 방어율 칸이 비어 있음), 스토리 모드(사용 안 함), 그 밖에 출처를 아직 안 본 보스",
-  "익스트림 스우는 380%(나무 '방어율이 300%에서 380%로') — 서버 기본값 300은 노멀·하드 스우·검은 마법사와 같다"
+  "익스트림 스우는 380%(나무 '방어율이 300%에서 380%로') — 서버 기본값 300은 노멀·하드 스우·검은 마법사와 같다",
+  "2026-12-01: 방어율 300% 미만 보스(카오스 자쿰~카오스 파풀라투스)와 데미안·가디언 엔젤 슬라임을 넣었다 — 저레벨 캐릭터가 고를 보스가 없었다. 일일 보스(노멀 자쿰·힐라·혼테일 등)는 그 표에 없어 넣지 않았다(출처 미확인)"
  ],
  "arcane_table": {
   "_note": "캐릭터 ARC / 요구 ARC 비율(%)이 at 이상일 때 주는 피해(%). 나무 표 0~9%=10, 10~29%=30, 30~49%=60, 50~69%=70, 70~99%=80, 100~109%=100, 110~129%=110, 130~149%=130, 150% 이상=150",
@@ -124,6 +126,116 @@
   ]
  },
  "bosses": [
+  {
+   "id": "zakum-chaos",
+   "name": "자쿰",
+   "difficulty": "카오스",
+   "defense": 100.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "magnus-hard",
+   "name": "매그너스",
+   "difficulty": "하드",
+   "defense": 120.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "vonbon-chaos",
+   "name": "반반",
+   "difficulty": "카오스",
+   "defense": 120.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "pierre-chaos",
+   "name": "피에르",
+   "difficulty": "카오스",
+   "defense": 120.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "queen-chaos",
+   "name": "블러디퀸",
+   "difficulty": "카오스",
+   "defense": 120.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "vellum-chaos",
+   "name": "벨룸",
+   "difficulty": "카오스",
+   "defense": 200.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "papulatus-chaos",
+   "name": "파풀라투스",
+   "difficulty": "카오스",
+   "defense": 250.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "damien-normal",
+   "name": "데미안",
+   "difficulty": "노멀",
+   "defense": 300.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "damien-hard",
+   "name": "데미안",
+   "difficulty": "하드",
+   "defense": 300.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "slime-normal",
+   "name": "가디언 엔젤 슬라임",
+   "difficulty": "노멀",
+   "defense": 300.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
+  {
+   "id": "slime-chaos",
+   "name": "가디언 엔젤 슬라임",
+   "difficulty": "카오스",
+   "defense": 300.0,
+   "source": [
+    "https://namu.wiki/w/%EB%A9%94%EC%9D%B4%ED%94%8C%EC%8A%A4%ED%86%A0%EB%A6%AC/%EB%B3%B4%EC%8A%A4%20%EB%AA%AC%EC%8A%A4%ED%84%B0/%EB%B3%B4%EC%8A%A4%20%EC%BB%A8%ED%85%90%EC%B8%A0"
+   ],
+   "note": "나무 '주간 / 월간 보스 별 스펙' 표의 방어율 칸(2026-12-01 열람)"
+  },
   {
    "id": "lucid-easy",
    "name": "루시드",

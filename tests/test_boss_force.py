@@ -164,3 +164,17 @@ def test_listings_body_accepts_boss_id(tmp_path):
             "potentials": ["INT +12%", "LUK +9%", "INT +9%", "마력 +10", "INT +6"], "price": 100_000_000}
     r = _client(tmp_path).post("/api/character/x/listings", json={"boss": "seren-normal-2", "listings": [ring]}).json()
     assert r["boss"]["id"] == "seren-normal-2" and r["boss"]["defense"] == 380.0
+
+
+def test_low_defense_bosses_are_listed_for_weaker_characters():
+    """2026-12-01 직업·구간 점검: 하위 구간 47명 중 16명이 방어율 300% 보스에 피해가 거의 안 들어가는데, 보스 목록이 300%부터라 고를 보스가 없었다.
+    나무위키 '주간 / 월간 보스 별 스펙' 표의 값: 카오스 자쿰 100%, 하드 매그너스·카오스 반반·피에르·블러디퀸 120%, 카오스 벨룸 200%, 카오스 파풀라투스 250%."""
+    from engine.stats.force import boss, boss_list
+    want = {"zakum-chaos": 100.0, "magnus-hard": 120.0, "vonbon-chaos": 120.0, "pierre-chaos": 120.0, "queen-chaos": 120.0,
+            "vellum-chaos": 200.0, "papulatus-chaos": 250.0, "damien-normal": 300.0, "damien-hard": 300.0, "slime-normal": 300.0, "slime-chaos": 300.0}
+    rows = {b["id"]: b for b in boss_list()}
+    for bid, defense in want.items():
+        assert rows[bid]["defense"] == defense and rows[bid]["source"] and boss(bid).defense == defense
+        assert boss(bid).arcane is None and boss(bid).authentic is None          # 요구 포스가 없는 보스들
+    assert len({b["id"] for b in boss_list()}) == len(boss_list())                 # id가 겹치지 않는다
+    assert [b["defense"] for b in boss_list()][:7] == sorted(want.values())[:7]    # 낮은 보스부터 목록 앞에

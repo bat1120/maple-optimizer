@@ -279,7 +279,7 @@ export default function Character({ route }) {
                        bosses={bosses || []} force={settings?.force} power={power} />
           {lowered != null && (
             <p className="baseline-note small" role="note"><Icon name="info" size={14} />
-              방어율 무시가 낮아 방어율 300% 보스에는 피해가 {barely ? "10%도 들어가지 않아요(이 상태로는 오르는 폭이 수천 %로 부풀어요)" : "들어가지 않아요"}. 그래서 방어율 {lowered}% 보스 기준으로 계산했어요 — 잡는 보스에 맞게 위에서 바꿀 수 있어요.</p>
+              방어율 무시가 낮아 방어율 300% 보스에는 피해가 {barely ? "10%도 들어가지 않아요(이 상태로는 오르는 폭이 수천 %로 부풀어요)" : "들어가지 않아요"}. 그래서 방어율 {lowered}% 보스{lowered === 100 ? "(카오스 자쿰이 100%예요)" : ""} 기준으로 계산했어요 — 잡는 보스에 맞게 위에서 바꿀 수 있어요.</p>
           )}
           {summary.baseline?.buffed && (
             <p className="baseline-note small" role="note"><Icon name="info" size={14} />{summary.baseline.note}</p>
