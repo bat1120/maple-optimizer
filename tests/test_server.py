@@ -525,5 +525,6 @@ def test_plan_and_recommendation_also_give_the_gain_as_main_stat(tmp_path, clock
     s = c.get("/api/character/x/settings").json()["best"]["final"]["stats"]
     base = (4 * s["INT"] + s["LUK"]) / 4                      # 레테: 주스탯 INT, 부스탯 LUK
     assert plan["gain_pct"] > 0 and plan["main_stat"] == pytest.approx(plan["gain_pct"] / 100 * base, rel=1e-6)
+    assert all(x["main_stat_after"] == pytest.approx(x["gain_pct_after"] / 100 * base, rel=1e-6) for x in plan["steps"])   # 줄마다 '여기까지'도
     best = c.get("/api/character/x/consult/mix", params={"total": 300e8}).json()
     assert best["mix"]["main_stat"] == pytest.approx(best["mix"]["delta_pct"] / 100 * base, rel=1e-6)

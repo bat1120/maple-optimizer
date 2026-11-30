@@ -216,12 +216,14 @@ describe("PlanPanel — 계획 하나", () => {
   });
 
   it("결론 옆에 같은 상승폭을 '주스탯으로 치면 약 +N'으로도 적는다(유저가 쓰는 단위, 2026-12-01)", async () => {
-    mock(plan, { ...budgeted, main_stat: 2487.6 });
+    mock(plan, { ...budgeted, main_stat: 2487.6, steps: budgeted.steps.map((x, i) => (i === 1 ? { ...x, main_stat_after: 504.4 } : x)) });
     render(<PlanPanel name="레테" defense={300} />);
     await screen.findByText("귀고리 추옵 재설정");
     fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });
     fireEvent.click(screen.getByRole("button", { name: "계산하기" }));
     expect(await screen.findByText("주스탯으로 치면 약 +2,488")).toBeInTheDocument();
+    expect(rows()[1].querySelector(".plan-sum").textContent).toBe("5억 4138만 · +0.80% · 주스탯 +504");   // 줄마다 '여기까지'도
+    expect(rows()[0].querySelector(".plan-sum").textContent).toBe("4395만 · +0.16%");                     // 값이 없으면 적지 않는다
   });
 
   it("단계 이름과 살 수 있는지 판단", () => {

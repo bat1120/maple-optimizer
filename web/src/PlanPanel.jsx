@@ -239,7 +239,9 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                           ? <span className="plan-sum muted small">경매장에서 찾는다면 이것부터</span>
                           : s.isNext
                           ? <span className="plan-sum muted small">큐브로는 <strong className="plan-short">{s.short_text}</strong> 더 필요</span>
-                          : <span className="plan-sum muted small">{s.total_cost_text} · <strong className="num">{pct(s.gain_pct_after)}</strong></span>}
+                          : <span className="plan-sum muted small">{s.total_cost_text} · <strong className="num">{pct(s.gain_pct_after)}</strong>
+                              {/* 유저의 단위(2026-12-01 화면 평가 1회차): 여기까지 하면 주스탯으로 얼마인지 */}
+                              {s.main_stat_after > 0 && <span className="plan-stat" title="여기까지 했을 때의 상승폭을 최종 주스탯으로 친 값(이 사이트 계산)"> · 주스탯 +{Math.round(s.main_stat_after).toLocaleString()}</span>}</span>}
                       </span>
                       <span className="plan-act">
                         {buyable(s) ? (

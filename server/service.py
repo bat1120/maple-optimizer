@@ -515,13 +515,14 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
         return out
 
     done, spent, skipped = r["steps"], r["total_cost"], r["skipped_first"]
+    per_pct = main_stat_of(snap, r["evaluation_setting"], 1.0) if done else 0.0     # 실딜 1%가 주스탯으로 얼마인지(상승률에 비례한다)
     # 경매장에서 찾는다면: 살 수 있는 큐브 후보 중 억당이 가장 좋은 것(계획에 이미 있어도 준다 — 화면이 겹치면 안 그린다)
     auction = next((b for b in (brief(c | {"cost_text": meso_text(c["cost"])}) for c in r["cube_candidates"]) if b.get("route") == "경매장"), None)
     return {"evaluation_setting": r["evaluation_setting"], "boss": r["boss"], "basis_warning": r.get("basis_warning"),
             "budget": budget, "budget_text": meso_text(budget) if budget is not None else None,
-            "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100} for s in done],
-            # 주스탯으로 치면(2026-12-01): 계획 전체의 상승폭을 유저가 쓰는 단위로도 준다
-            "main_stat": main_stat_of(snap, r["evaluation_setting"], (done[-1]["multiplier"] - 1) * 100) if done else 0.0,
+            # 주스탯으로 치면(2026-12-01): 상승폭을 유저가 쓰는 단위로도 준다 — 줄마다 '여기까지'(main_stat_after)와 계획 전체(main_stat)
+            "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100, "main_stat_after": (s["multiplier"] - 1) * 100 * per_pct} for s in done],
+            "main_stat": (done[-1]["multiplier"] - 1) * 100 * per_pct if done else 0.0,
             "spent_text": (meso_text(spent) if spent else "0"),
             "left_text": meso_text(budget - spent) if budget is not None else None,
             "gain_pct": (done[-1]["multiplier"] - 1) * 100 if done else 0.0,
