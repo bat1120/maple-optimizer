@@ -175,6 +175,16 @@ def settings(snap: CharacterSnapshot, defense: float) -> dict:
                         for s, v in ranked]}
 
 
+def main_stat_of(snap: CharacterSnapshot, setting, gain_pct: float) -> float:
+    """보스 실딜이 gain_pct% 오르는 것을 주스탯으로 치면 얼마인지(engine.stats.metrics.equivalent_main_stat — 그 세팅의 예측 스탯 기준).
+    2026-12-01 유저층 조사: 유저는 '환산'(주스탯으로 친 값)으로 말한다 — '+x%'만으로는 자기가 아는 숫자와 견줄 수 없다.
+    환산주스탯 사이트의 값과 정의가 달라 같은 숫자는 아니다(화면에 적는다)."""
+    from engine.stats.evaluate import predict_setting
+    from engine.stats.metrics import equivalent_main_stat
+    setting = setting if isinstance(setting, Setting) else Setting(**setting)
+    return equivalent_main_stat(predict_setting(snap, setting, CATALOG), job_profile(snap.character_class), 1 + gain_pct / 100)
+
+
 def meso_text(v: float | None) -> str | None:
     """메소 → "327억 9999만". 만 미만은 버린다(답변에 그대로 인용하도록 도구 결과에 싣는다)."""
     if v is None:
@@ -506,6 +516,8 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     return {"evaluation_setting": r["evaluation_setting"], "boss": r["boss"], "basis_warning": r.get("basis_warning"),
             "budget": budget, "budget_text": meso_text(budget) if budget is not None else None,
             "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100} for s in done],
+            # 주스탯으로 치면(2026-12-01): 계획 전체의 상승폭을 유저가 쓰는 단위로도 준다
+            "main_stat": main_stat_of(snap, r["evaluation_setting"], (done[-1]["multiplier"] - 1) * 100) if done else 0.0,
             "spent_text": (meso_text(spent) if spent else "0"),
             "left_text": meso_text(budget - spent) if budget is not None else None,
             "gain_pct": (done[-1]["multiplier"] - 1) * 100 if done else 0.0,
@@ -795,6 +807,8 @@ def consult_best(snap: CharacterSnapshot, defense: float, total: float, prices: 
     from engine.market.hexa_core_paths import job_shares
     hexa = ("off" if not fragment_price else "no_cores" if not snap.hexa_cores else
             "no_shares" if not snap.own_shares and not (job_shares(snap.character_class) or {}).get("shares") else "ok")
+    if r["mix"]:
+        r["mix"]["main_stat"] = main_stat_of(snap, setting, r["mix"]["delta_pct"])   # 주스탯으로 치면(2026-12-01)
     return {**r, "evaluation_setting": asdict(setting), "boss": asdict(b), "events_label": events.label(),
             "fragment_price": fragment_price, "hexa": hexa, "erda_have": erda,
             "note": ("가진 메소에서 성마다 강화 평균(고른 스타포스 이벤트 반영)과 넣은 살 템 시세를 먼저 빼고, 남는 메소로 칸마다 잠재·에디 목표를 고른 "

@@ -182,6 +182,8 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
               <span><strong>{data.budget_text}</strong>이면 보스 실딜</span>
               <strong className="budget-gain num">{pct(data.gain_pct)}</strong>
               <span>까지 올릴 수 있어요</span>
+              {/* 유저는 '환산'(주스탯으로 친 값)으로 말한다(2026-12-01 유저층 조사) — 같은 상승폭을 주스탯으로도 적는다 */}
+              {data.main_stat > 0 && <span className="muted small main-stat-eq" title="보스 실딜이 그만큼 오르는 것과 같은 효과를 내는 최종 주스탯 증가량이에요. 환산주스탯 사이트의 값과는 계산 방법이 달라 같은 숫자가 아니에요.">주스탯으로 치면 약 +{Math.round(data.main_stat).toLocaleString()}</span>}
               <span className="muted small budget-spend">{data.spent_text} 사용 · {data.left_text} 남음</span>
             </p>
           ) : (

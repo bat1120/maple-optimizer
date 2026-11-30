@@ -320,6 +320,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 <span className="muted small">추천 조합 · </span>
                 {formatMeso(budget)}이면 <strong>{stay ? "지금 템을 그대로 쓰는 쪽" : starName}</strong>이 가장 많이 올라요 — {bestRow.raise_cost ? `강화 ${bestRow.raise_cost_text}` : stay ? "템을 사거나 강화하지 않고" : "강화 없이"}{buyTotal && !stay ? ` + 살 템 ${formatMeso(buyTotal)}` : ""} + 큐브{symCost ? "·심볼" : ""}{hexCost ? "·헥사" : ""} <strong>{mixed.cost_text || "0"}</strong>,
                 보스 실딜 <strong className="num consult-mix-gain">{pct1(mixed.delta_pct)}</strong>
+                {mixed.main_stat > 0 && <span className="muted small main-stat-eq" title="보스 실딜이 그만큼 오르는 것과 같은 효과를 내는 최종 주스탯 증가량이에요. 환산주스탯 사이트의 값과는 계산 방법이 달라 같은 숫자가 아니에요."> (주스탯으로 치면 약 +{Math.round(mixed.main_stat).toLocaleString()})</span>}
                 {!stay && best.best !== build.starforce && <> <button type="button" className="ghost small" onClick={() => setStar(best.best)}>{best.best}성 세팅 보기</button></>}
               </p>
               {/* 살 템 값을 안 넣었으면 이 숫자는 그 값을 뺀 것이다 — 전부 값이 매겨진 답(템을 사지 않는 쪽)을 바로 옆에 둔다(2026-11-29 직업·구간 점검:

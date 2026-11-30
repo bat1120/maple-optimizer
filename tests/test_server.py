@@ -515,3 +515,15 @@ def test_budget_plan_applies_starforce_events_and_swaps_can_keep_the_current_sta
     assert all(r["starforce"] <= max(r["current"]["starforce"], 0) for r in same["swaps"])      # 지금 템의 성(그 템 최대 성 이하)
     assert any(r["set_change"] for r in same["swaps"])                                          # 세트 효과 변화가 들어 있다
     assert c.get("/api/character/x/swaps", params={"starforce": 19}).status_code == 422
+
+
+def test_plan_and_recommendation_also_give_the_gain_as_main_stat(tmp_path, clock):
+    """2026-12-01 유저층 조사(인벤·유튜브): 유저는 스펙을 '환산'(주스탯으로 친 값)으로 말한다 — 상승폭을 주스탯으로도 준다.
+    정의: 보스 실딜이 그만큼 오르는 것과 같은 효과의 최종 주스탯 증가량 = 상승률 × (4×주스탯 + 부스탯) ÷ 4(그 세팅의 예측 스탯)."""
+    c = make(tmp_path, clock)
+    plan = c.get("/api/character/x/budget-roadmap", params={"budget": 100e8}).json()
+    s = c.get("/api/character/x/settings").json()["best"]["final"]["stats"]
+    base = (4 * s["INT"] + s["LUK"]) / 4                      # 레테: 주스탯 INT, 부스탯 LUK
+    assert plan["gain_pct"] > 0 and plan["main_stat"] == pytest.approx(plan["gain_pct"] / 100 * base, rel=1e-6)
+    best = c.get("/api/character/x/consult/mix", params={"total": 300e8}).json()
+    assert best["mix"]["main_stat"] == pytest.approx(best["mix"]["delta_pct"] / 100 * base, rel=1e-6)

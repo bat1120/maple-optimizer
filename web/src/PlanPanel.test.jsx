@@ -53,6 +53,7 @@ describe("PlanPanel — 계획 하나", () => {
     expect(await screen.findByText("+3.93%")).toBeInTheDocument();
     expect(planCalls(f)[1][0]).toContain("budget=5000000000");
     expect(screen.getByText(/47억 7020만 사용 · 2억 2979만 남음/)).toBeInTheDocument();
+    expect(screen.queryByText(/주스탯으로 치면/)).toBeNull();                    // 서버가 값을 주지 않으면 적지 않는다
     // 예산이 모자란 다음 목표는 같은 목록의 마지막 줄 — 경매장에서 살 수 있으면 예산 안의 매물을 찾아볼 수 있다
     const next = rows().at(-1);
     expect(next.querySelector(".plan-no")).toHaveTextContent("다음");
@@ -211,6 +212,15 @@ describe("PlanPanel — 계획 하나", () => {
     expect(last).toContain("budget=5000000000");
     expect(decodeURIComponent(last)).toContain("sf=discount30,destroy_down30");
     expect(screen.getByRole("button", { name: "샤이닝 스타포스 ✓" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("결론 옆에 같은 상승폭을 '주스탯으로 치면 약 +N'으로도 적는다(유저가 쓰는 단위, 2026-12-01)", async () => {
+    mock(plan, { ...budgeted, main_stat: 2487.6 });
+    render(<PlanPanel name="레테" defense={300} />);
+    await screen.findByText("귀고리 추옵 재설정");
+    fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });
+    fireEvent.click(screen.getByRole("button", { name: "계산하기" }));
+    expect(await screen.findByText("주스탯으로 치면 약 +2,488")).toBeInTheDocument();
   });
 
   it("단계 이름과 살 수 있는지 판단", () => {
