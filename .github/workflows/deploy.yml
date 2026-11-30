@@ -5,6 +5,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# 한 번에 하나씩, 온 순서대로(2026-12-01): 7초 간격으로 올린 커밋 둘의 배포가 겹쳐, 먼저 올린(옛) 커밋의 배포가 나중에 끝나며
+# 새 커밋의 화면을 덮어썼다(둘 다 '성공'으로 표시). 기다리는 실행이 여럿이면 가장 새것만 남는다 — 새것이 옛것 뒤에 돈다
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest
