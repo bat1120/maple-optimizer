@@ -304,6 +304,20 @@ describe("목표 세팅 컨설팅", () => {
     await waitFor(() => expect(within(screen.getByLabelText("추천 조합")).queryByRole("note")).toBeNull());   // 다 넣으면 사라진다
   });
 
+  it("메소를 넣기 전에는 '내 메소로는?' 금액 버튼이 있고, 누르면 그 메소의 추천 조합을 묻는다(2026-12-01 화면 평가)", async () => {
+    try { localStorage.clear(); } catch { /* 없으면 넘어간다 */ }
+    const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
+    render(<ConsultPanel name="버튼시험" defense={300} />);
+    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    const quick = screen.getByLabelText("자주 쓰는 금액");
+    expect(within(quick).getAllByRole("button").map((b) => b.textContent)).toEqual(["100억", "500억", "3000억", "1조"]);
+    fireEvent.click(within(quick).getByRole("button", { name: "3000억" }));
+    expect(screen.getByLabelText("컨설팅에 쓸 메소")).toHaveValue("3000억");
+    await screen.findByLabelText("추천 조합");
+    expect(String(f.mock.calls.at(-1)[0])).toContain("total=300000000000");
+    expect(screen.queryByLabelText("자주 쓰는 금액")).toBeNull();                 // 넣은 뒤에는 버튼 자리에 설명
+  });
+
   it("가진 메소를 넣으면 성까지 같이 고른 '추천 조합'을 서버에 물어 정확한 실딜과 성별 비교를 보여 준다", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);

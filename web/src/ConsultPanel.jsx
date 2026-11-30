@@ -14,6 +14,9 @@ const SHORT = (s) => (s || "").replace("의 보스 세트", "").replace(" 세트
 
 // onEvaluate: 할 일의 살 템 [찾기] → 화면 공유 평가 칸을 열고 '찾는 템'을 보여 준다(계획 → 경매장 검색 → 화면 공유로 매물 평가)
 // onBest: 추천 조합 결과(가진 메소·고른 성·보스 실딜)를 페이지에 알린다 — 아래 '내 업그레이드 계획'이 같은 메소의 다른 답과 견줄 수 있게
+// 가진 메소 빠른 선택(2026-12-01): 유저가 묻는 모양이 "300억으로 어디까지?"다(인벤 제목 조사) — 구간이 다른 금액 넷
+export const CONSULT_QUICK = ["100억", "500억", "3000억", "1조"];
+
 export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -304,7 +307,12 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
               {/* 읽지 못한 값은 그렇다고 말한다(2026-11-27: "3000억원"처럼 넣으면 아무 반응이 없었다) */}
               {have.trim() && !budget
                 ? <span className="small consult-have-bad" role="alert">읽지 못했어요 — "3000억", "1조 2000억", "450억 5000만"처럼 적어 주세요</span>
-                : <span className="muted small">넣으면 어디까지 되는지 알려 드려요</span>}
+                : budget ? <span className="muted small">이 메소로 가장 많이 오르는 조합을 골랐어요</span>
+                  /* 메소를 넣기 전에는 가장 비싼 답(22성 갈아타기)만 크게 보였다(2026-12-01 화면 평가 1회차) — 한 번 눌러 '내 메소로는?'을 바로 보게 */
+                  : <span className="budget-quick consult-quick" aria-label="자주 쓰는 금액">
+                      <span className="muted small">내 메소로는?</span>
+                      {CONSULT_QUICK.map((q) => <button key={q} type="button" className="pill" onClick={() => setHave(q)}>{q}</button>)}
+                    </span>}
             </div>
             <button type="button" className="ghost more-ranks" aria-expanded={open} onClick={() => setOpen(!open)}>
               {open ? "접기" : `살 템 ${build.buy.length}개 · 강화할 템 ${build.raise.length}개${cubes.length ? ` · 잠재 올릴 템 ${cubes.length}개` : ""}${addis.length ? ` · 에디 올릴 템 ${addis.length}개` : ""} 보기`}
