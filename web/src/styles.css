@@ -827,6 +827,8 @@ form.agent-ask button { flex: none; min-height: 44px; }
   .rank-top .rank-eff { grid-column: 1 / -1; display: flex; align-items: baseline; gap: var(--sp-2); }
   .budget-form input { flex: 1; width: auto; min-width: 0; }
   .budget-quick { flex-basis: 100%; }
+  /* '내 메소로는?'을 위 줄로 — 375px에서 '1조'만 혼자 아랫줄로 떨어졌다(2026-12-02 화면 평가 10회차) */
+  .consult-quick > .muted { flex-basis: 100%; }
   .budget-spend { margin-left: 0; flex-basis: 100%; }
   .budget-steps li { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .budget-sum { grid-column: 2 / -1; text-align: left; }

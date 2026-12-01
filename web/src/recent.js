@@ -1,4 +1,5 @@
 // 최근 검색한 캐릭터(이 브라우저에만). 서버로 보내지 않는다.
+import { formatBig } from "./format.js";
 const KEY = "maple-optimizer:recent";
 const MAX = 8;
 
@@ -61,7 +62,8 @@ export function visitChanges(prev, now) {
   if (now.level > prev.level) out.push(`레벨 ${prev.level} → ${now.level}`);
   if (prev.power && now.power && now.power !== prev.power) {
     const d = now.power - prev.power;
-    out.push(`보스 세팅 전투력 ${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString()}`);
+    // 프로필 카드와 같은 억·만 단위(2026-12-02 화면 평가 10회차: 운영에서 "+2,189,414"로 보였다)
+    out.push(`보스 세팅 전투력 ${d > 0 ? "+" : "−"}${formatBig(Math.abs(d))}`);
   }
   for (const [slot, [nm, star, grade]] of Object.entries(now.items || {})) {
     const p = (prev.items || {})[slot];

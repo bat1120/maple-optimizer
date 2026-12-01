@@ -28,7 +28,7 @@ describe("지난 조회와 달라진 것(2026-12-01)", () => {
     const prev = rememberVisit("내신부레테", b, "2026-12-01");
     expect(prev.day).toBe("2026-11-30");
     expect(prev.level).toBe(290);                                                  // 그날의 마지막 기록이 '지난번'이다
-    expect(visitChanges(prev, b)).toEqual(["보스 세팅 전투력 +8,798,941", "모자 18 → 19성"]);
+    expect(visitChanges(prev, b)).toEqual(["보스 세팅 전투력 +879만", "모자 18 → 19성"]);
     expect(visitChanges({ ...prev, level: 289 }, b)[0]).toBe("레벨 289 → 290");
     expect(rememberVisit("내신부레테", b, "2026-12-01").day).toBe("2026-11-30");   // 같은 날 다시 열어도 비교 대상은 그대로
     expect(visitChanges(prev, { ...b, items: { 모자: ["에테르넬 메이지햇", 18, "레전드리"] } })).toContain("모자 잠재 유니크 → 레전드리");
