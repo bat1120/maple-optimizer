@@ -514,7 +514,8 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit)
     # 효율 순으로 채우면 큰 한 단계가 예산 밖으로 밀려 합계가 낮아질 수 있다(2026-12-01 점검: 샤이닝을 켜 강화가 싸지자 300억 합계가
     # +67.2% → +61.0%로 내려간 캐릭터가 있었다). 처음 건너뛴 단계를 먼저 하는 계획도 재서 누적 실딜이 큰 쪽을 쓴다
-    if budget is not None and r.get("skipped_key") and r["skipped_first"]["cost"] <= budget:
+    # 비교는 건너뛴 단계가 큰 한 단계(가진 메소의 10% 이상)일 때만 — 작은 단계는 먼저 해도 합계가 거의 같고, 계획을 한 번 더 재면 첫 응답이 두 배(운영 7.6초)였다
+    if budget is not None and r.get("skipped_key") and budget * 0.1 <= r["skipped_first"]["cost"] <= budget:
         alt = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, prefer=r["skipped_key"])
         if alt["steps"] and (not r["steps"] or alt["steps"][-1]["multiplier"] > r["steps"][-1]["multiplier"] + 1e-9):
             r = alt
