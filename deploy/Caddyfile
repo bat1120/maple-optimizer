@@ -1,6 +1,8 @@
 # 자동 HTTPS(Let's Encrypt) + API·웹 리버스 프록시. 웹 정적 파일은 FastAPI가 서빙한다.
 # 2026-10-17 점검: 본문 크기 상한(거대한 화면 이미지로 메모리를 터뜨리지 못하게), 보안 헤더, 서버 정보 숨김
-{$DOMAIN} {
+# 2026-12-02 도메인(가비아 maple-optimizer.com): DNS가 이 서버를 가리키면 인증서를 스스로 받아 www에서도 바로 열린다.
+# DOMAIN(배포 변수)은 아직 sslip 주소 — www로 바꿀 때는 아래 줄에서 www를 빼고 sslip 주소를 www로 넘기는 블록을 더한다(같은 주소가 두 번이면 Caddy가 안 뜬다)
+{$DOMAIN}, www.maple-optimizer.com {
 	encode gzip
 	request_body {
 		max_size 8MB
@@ -13,4 +15,9 @@
 		-Server
 	}
 	reverse_proxy api:8000
+}
+
+# 맨 도메인은 www로 넘긴다(대표 주소 하나 — 검색 엔진이 둘로 나눠 보지 않게)
+maple-optimizer.com {
+	redir https://www.maple-optimizer.com{uri} permanent
 }

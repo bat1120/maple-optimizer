@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import ScreenWatch, { frameSize } from "./ScreenWatch.jsx";
+import ScreenWatch, { frameSize, withTipImages } from "./ScreenWatch.jsx";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
@@ -51,6 +51,39 @@ describe("screen watch panel", () => {
     // 2026-11-25: 게임 툴팁의 '전투력 증가량'과 기준이 다르다는 안내
     expect(screen.getByText(/게임 툴팁의 ‘전투력 증가량’은 지금 게임에서 끼고 있는 템 기준/)).toBeInTheDocument();
     expect(cards().getAllByText(/센 반지/)).toHaveLength(1);   // 같은 매물은 한 번만 표시
+  });
+});
+
+describe("매물 카드의 툴팁 캡처(2026-12-02 사용자: 이름만 말고 캡처도)", () => {
+  it("판독의 툴팁 번호에 맞는 상자를 보낸 화면에서 잘라 카드에 붙이고, 접힌 '툴팁 보기'로 보여 준다", async () => {
+    vi.useFakeTimers();
+    const hashes = [100, 100, 100, 180, 180];
+    let k = 0;
+    const crop = vi.fn(async (_image, box) => `data:image/jpeg;base64,TIP${box[0]}`);
+    const capture = { start: async () => ({
+      hash: () => tipFrame(hashes[Math.min(k++, hashes.length - 1)]),
+      image: () => "data:image/jpeg;base64,FRAME",
+      crop,
+      stop: vi.fn(),
+    }) };
+    const item = { signature: "sig1", evaluated: true, slot: "반지4", delta_pct: 1, per_100m: 0.04, main_stat_gain: 700, excluded: [],
+                   set_change: [], read: { name: "센 반지", price: 3e9, potentials: [], starforce: 17, tooltip: 1 } };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ tooltip_visible: true, items: [item], tip_boxes: [[10, 10, 50, 90], [400, 120, 720, 800]] }));
+    render(<ScreenWatch name="내신부레테" defense={300} capture={capture} refreshMs={null} intervalMs={1500} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "경매장 화면 연결" })); });
+    for (let i = 0; i < 6; i++) await act(async () => { vi.advanceTimersByTime(1500); });
+    expect(crop).toHaveBeenCalledWith("data:image/jpeg;base64,FRAME", [400, 120, 720, 800]);   // tooltip 1번 상자
+    const img = screen.getByRole("img", { name: "센 반지 툴팁 캡처" });
+    expect(img).toHaveAttribute("src", "data:image/jpeg;base64,TIP400");
+    expect(screen.getByText("화면에서 가져온 툴팁 보기")).toBeInTheDocument();
+  });
+
+  it("툴팁 번호나 상자가 없거나 자를 수 없으면 그림 없이 둔다", async () => {
+    const a = { signature: "a", read: { tooltip: 0 } }, b = { signature: "b", read: {} }, c = { signature: "c", read: { tooltip: 5 } };
+    const out = await withTipImages([a, b, c], "F", [[0, 0, 10, 10]], async () => null);
+    expect(out.map((x) => x.tipImage)).toEqual([undefined, undefined, undefined]);
+    expect(await withTipImages([a], "F", [], async () => "X")).toEqual([a]);
+    expect((await withTipImages([a], "F", [[0, 0, 10, 10]], async () => "X"))[0].tipImage).toBe("X");
   });
 });
 

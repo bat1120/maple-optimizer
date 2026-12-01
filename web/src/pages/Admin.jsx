@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { bossBody, getCharacter, getSettings, postListings } from "../api.js";
+import { useCallback, useEffect, useState } from "react";
+import { bossBody, getAdminFeedback, getCharacter, getSettings, postListings } from "../api.js";
 import { formatMeso, formatPct, formatRelative, formatStat, parsePotentials, parsePrice, settingLabel } from "../format.js";
 import { loadListings, saveListings } from "../storage.js";
 import { CraftPanel, CubePanel, OptimizePanel, StarforcePanel } from "../Panels.jsx";
@@ -124,6 +124,34 @@ function ListingResults({ result }) {
   );
 }
 
+// 받은 의견(2026-12-02): 최근 7일, 새 것부터. 글은 누구나 쓸 수 있는 내용이라 자료로만 본다
+const PAGE_LABEL = { home: "첫 화면", calc: "계산기", "character:summary": "요약", "character:upgrade": "업그레이드", "character:calc": "캐릭터 계산기" };
+
+export function FeedbackList() {
+  const [items, setItems] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    getAdminFeedback(7).then((r) => setItems(r.items)).catch(setError);
+  }, []);
+  return (
+    <section aria-label="받은 의견">
+      <h2>받은 의견 (최근 7일)</h2>
+      {error && <p className="muted">{error.status === 401 ? "관리자 로그인이 필요해요." : error.message}</p>}
+      {items?.length === 0 && <p className="muted">아직 받은 의견이 없어요.</p>}
+      {items?.length > 0 && (
+        <ol className="union-list">
+          {items.map((x) => (
+            <li key={x.id} className="union-item">
+              <span className="muted small">{new Date(x.at * 1000).toLocaleString("ko-KR")} · {PAGE_LABEL[x.page] || x.page || "—"}</span>
+              <span style={{ whiteSpace: "pre-wrap" }}>{x.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
 export default function Admin() {
   const [name, setName] = useState("");
   const [defense, setDefense] = useState(300);
@@ -178,6 +206,7 @@ export default function Admin() {
     <div className="admin">
       <h1>관리자 도구</h1>
       <p className="muted">매물 직접 입력·효율 계산, 경매장 화면 평가·장비창 채점, AI 상담. 화면 평가·AI는 관리자 로그인이 필요해요.</p>
+      <FeedbackList />
       <form onSubmit={lookup} className="search">
         <label>닉네임<input value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label>보스 방어율(%)

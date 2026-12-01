@@ -615,7 +615,9 @@ def analyze_frame(client, image_data_url: str, model: str | None = None, on_usag
         open_error = f"{type(e).__name__}: {str(e)[:120]} ({pathlib.Path(where.filename).name}:{where.lineno} {where.name})"
         img, boxes, tips, stars = None, [], [], []
     rows = _list_rows(img)  # 목록 줄 가격·전투력(AI 없이) — 툴팁이 가격 칸을 가리기 전에 읽어 둔다(2026-11-13)
-    extra = {"list_rows": rows, "frame_size": img.size if img is not None else None}
+    extra = {"list_rows": rows, "frame_size": img.size if img is not None else None,
+             # 툴팁 상자(x0, y0, x1, y1) — 판독의 tooltip 번호와 같은 순서. 브라우저가 보낸 화면에서 그 부분을 잘라 카드에 붙인다(2026-12-02 사용자)
+             "tip_boxes": [[int(v) for v in b] for b in boxes]}
     # 진단 기본값: 툴팁 수, 툴팁만 읽기 여부, 화면 크기. open_error = 화면을 못 열었거나 툴팁 찾기가 실패해 화면 전체를 AI로 보내게 된 까닭
     extra["diag"] = {"tips": len(tips), "tooltips_only": tooltips_only, "listing_only": listing_only, "size": extra["frame_size"],
                      **({"open_error": open_error} if open_error else {})}

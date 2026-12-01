@@ -502,6 +502,33 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     class ChatIn(BaseModel):
         messages: list[ChatMsg] = Field(min_length=1, max_length=20)
 
+    from server.feedback import FEEDBACK_DAILY, MAX_TEXT, FeedbackStore
+    feedback = FeedbackStore(db_path, clock)
+
+    class FeedbackIn(BaseModel):
+        text: str
+        page: str = ""
+
+    @app.post("/api/feedback")
+    def send_feedback(body: FeedbackIn, request: Request):
+        """의견 보내기(2026-12-02): 글·보낸 화면만. IP는 날짜별 해시로만 — 하루 FEEDBACK_DAILY개까지."""
+        text = body.text.strip()
+        if not text:
+            raise ApiError(422, "INVALID_INPUT", "의견을 적어 주세요.")
+        if len(text) > MAX_TEXT:
+            raise ApiError(422, "INVALID_INPUT", f"의견은 {MAX_TEXT}자까지 보낼 수 있어요.")
+        who = _quota_who(request.client.host if request.client else "unknown", "feedback")
+        if feedback.count_today(who) >= FEEDBACK_DAILY:
+            raise ApiError(429, "FEEDBACK_LIMIT", f"오늘은 의견을 {FEEDBACK_DAILY}개까지 보낼 수 있어요. 내일 다시 보내 주세요.")
+        feedback.add(text, body.page.strip(), who)
+        return {"ok": True}
+
+    @app.get("/api/admin/feedback")
+    def admin_feedback(request: Request, days: float = 1.0):
+        """관리자: 최근 days일의 의견(새 것부터). 하루 한 번 종합할 때 읽는다."""
+        _require_admin(request)
+        return {"items": feedback.since(clock() - max(0.0, min(days, 90.0)) * 86400)}
+
     @app.get("/api/admin/session")
     def admin_session(request: Request):
         """관리자 로그인 상태(쿠키) — 캐릭터 화면이 관리자에게만 AI 상담을 보인다(2026-10-12)."""
@@ -870,6 +897,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             it["frame_id"] = frame_id
         return {"tooltip_visible": data["tooltip_visible"], "fee_rate": normalize_fee(data.get("fee_rate")),
                 "frame_id": frame_id, "items": items,
+                "tip_boxes": data.get("tip_boxes") or [],   # 매물 카드에 붙일 툴팁 그림의 자리(화면 픽셀) — 그림은 브라우저에서만 자른다
                 "equipped_items": data.get("equipped_items", []),  # 착용 템 판독(장비창 채점용, 매물 아님)
                 "ai_remaining": None if is_admin else max(0, vision_public_daily - _quota_used(who)),
                 # 진단(2026-11-25 실사용: 매물 4개에 '인식 13개', AI 판독 17회) — 왜 새 툴팁으로 봤는지·왜 AI로 넘어갔는지. 개인 정보 없음

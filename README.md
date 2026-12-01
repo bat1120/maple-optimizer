@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-local.ps1   # 웹 빌드 �
 
 | 값 | 위치 | 비고 |
 |---|---|---|
-| `NEXON_API_KEY` | 저장소 루트 `.env` (git 제외) 또는 환경변수 | 넥슨 Open API 개발 단계 키(5건/초, 1,000건/일). 공개 전에는 서비스 단계 키로 교체 |
+| `NEXON_API_KEY` | 저장소 루트 `.env` (git 제외) 또는 환경변수 | 넥슨 Open API 키. 운영은 서비스 단계 키(2026-12-02 사용자 확인). 개발 단계 키는 5건/초, 1,000건/일 |
 | (배포 후) 같은 키 | VM의 `~/maple-optimizer/.env` | `docker compose`가 `env_file`로 읽는다 (H1) |
 | `OPENAI_API_KEY` | `.env` (로컬·서버) | AI 상담·화면 분석용 OpenAI API 키. 없으면 그 기능만 꺼진다. **OpenAI 대시보드에서 월 사용 한도(hard limit)를 꼭 걸어 둔다** |
 | `OPENAI_MODEL` | `.env` | 기본 `gpt-6-luna`(저가). `gpt-6.1-sol`(중간)·`gpt-6-astra`(상위)로 바꿀 수 있다 |

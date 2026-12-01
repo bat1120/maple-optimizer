@@ -198,3 +198,12 @@ export function getTargetRoadmap(name, bossDefense = 300, { current, target, fra
   if (frag > 0) q.set("fragment_price", String(Math.round(frag * 1e4)));
   return request(`${base(name)}/target-roadmap?${q}`);
 }
+
+// 의견 보내기(2026-12-02): 글과 보낸 화면만. 관리자는 최근 의견을 읽는다
+export function postFeedback(text, page) {
+  return post("/api/feedback", { text, page });
+}
+
+export function getAdminFeedback(days = 7) {
+  return request(`/api/admin/feedback?days=${days}`);
+}

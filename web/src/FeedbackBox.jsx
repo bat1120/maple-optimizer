@@ -1,0 +1,57 @@
+import { useState } from "react";
+import { postFeedback } from "./api.js";
+
+// 의견 보내기(2026-12-02 사용자: 의견 창을 만들어 하루에 한 번 종합해 반영). 글과 보낸 화면(요약·업그레이드 등)만 보낸다 —
+// 닉네임·이메일은 묻지 않는다. 서버는 IP 대신 날짜별 해시로만 하루 10개까지 받는다
+export const MAX_FEEDBACK = 1000;
+
+export default function FeedbackBox({ page }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState(null);
+
+  const send = async (e) => {
+    e.preventDefault();
+    if (!text.trim()) return setError("의견을 적어 주세요.");
+    setBusy(true);
+    setError(null);
+    try {
+      await postFeedback(text.trim(), page);
+      setDone(true);
+      setText("");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" className="ghost small feedback-open" onClick={() => { setOpen(true); setDone(false); }}>
+        의견 보내기
+      </button>
+    );
+  }
+  return (
+    <form className="feedback-box" onSubmit={send} aria-label="의견 보내기">
+      {done ? (
+        <p className="small" role="status">고마워요! 받은 의견은 하루에 한 번 모아 보고 고쳐요.</p>
+      ) : (
+        <>
+          <label htmlFor="feedback-text" className="small">불편한 점, 이상한 숫자, 있었으면 하는 기능을 적어 주세요</label>
+          <textarea id="feedback-text" rows={4} maxLength={MAX_FEEDBACK} value={text} onChange={(e) => setText(e.target.value)}
+                    placeholder="예: 업그레이드 탭에서 22성 비용이 너무 크게 나와요" />
+          <p className="muted small">닉네임·연락처는 받지 않아요. 캐릭터 이야기라면 글에 닉네임을 적어 주시면 확인이 빨라요. ({text.length}/{MAX_FEEDBACK})</p>
+          {error && <p className="error small" role="alert">{error}</p>}
+        </>
+      )}
+      <div className="feedback-actions">
+        {!done && <button type="submit" disabled={busy}>{busy ? "보내는 중…" : "보내기"}</button>}
+        <button type="button" className="ghost" onClick={() => setOpen(false)}>닫기</button>
+      </div>
+    </form>
+  );
+}

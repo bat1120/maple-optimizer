@@ -1163,3 +1163,14 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .union-item-head strong { min-width: 0; overflow-wrap: anywhere; }
 .union-item-head .num { flex: none; font-weight: 700; }
 .union-note summary { cursor: pointer; color: var(--text-2); }
+
+/* 매물 카드의 툴팁 캡처(2026-12-02) — 접어 두고, 펼치면 원래 크기까지(카드 폭을 넘지 않게) */
+.watch-tip { margin: 6px 0; }
+.watch-tip summary { cursor: pointer; color: var(--text-2); }
+.watch-tip img { display: block; max-width: 100%; height: auto; margin-top: 6px; border-radius: var(--radius-sm); border: 1px solid var(--line); }
+
+/* 의견 보내기(2026-12-02) — 아래 줄(푸터) 맨 위 */
+.feedback-open { margin-bottom: 8px; }
+.feedback-box { display: grid; gap: 6px; max-width: 560px; margin: 0 auto 12px; text-align: left; color: var(--text); }
+.feedback-box textarea { width: 100%; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
+.feedback-actions { display: flex; gap: 8px; }

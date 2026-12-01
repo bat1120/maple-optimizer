@@ -453,3 +453,13 @@ def test_tooltip_less_screens_go_to_ai_at_most_once_per_gap():
     now[0] += FrameCache.PLAIN_GAP_S
     analyze_frame(fake, _url(screen(9)), cache=cache, tooltips_only=False)
     assert len(fake.calls) == 2
+
+
+def test_tip_boxes_give_the_tooltip_position_in_reading_order():
+    """매물 카드에 툴팁 그림을 붙이려고(2026-12-02 사용자: 이름만 말고 캡처도) 툴팁 상자 자리를 판독의 tooltip 번호 순서로 돌려준다."""
+    fake = FakeClient([_listing("에테르넬 나이트글러브", 18, 0)])
+    data = analyze_frame(fake, _url(_frame([((520, 120), _tooltip(lit=18))])))
+    assert len(data["tip_boxes"]) == 1
+    x0, y0, x1, y1 = data["tip_boxes"][0]
+    assert 500 <= x0 <= 540 and 100 <= y0 <= 140 and x1 > x0 + 100 and y1 > y0 + 100   # 툴팁을 (520, 120)에 그렸다
+    assert analyze_frame(FakeClient([]), _url(_frame([])))["tip_boxes"] == []

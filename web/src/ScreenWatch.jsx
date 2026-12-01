@@ -18,6 +18,38 @@ export function frameSize(w, h) {
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 
+// 보낸 화면(data URL)에서 툴팁 상자([x0, y0, x1, y1], 화면 픽셀)만 잘라 카드에 붙일 그림으로(2026-12-02 사용자: 이름만 말고 캡처도).
+// 그림은 이 브라우저 화면에만 있다 — 서버에 따로 저장하지 않는다. 자를 수 없으면 null
+export async function cropTip(dataUrl, box) {
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const [x0, y0, x1, y1] = box;
+    const w = Math.max(1, x1 - x0), h = Math.max(1, y1 - y0);
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, x0, y0, w, h, 0, 0, w, h);
+    return c.toDataURL("image/jpeg", 0.85);
+  } catch {
+    return null;
+  }
+}
+
+// 판독(read.tooltip 번호)마다 그 툴팁 그림을 붙인다. 번호·상자가 없거나 자를 수 없으면 그대로
+export async function withTipImages(items, image, boxes, crop) {
+  if (!crop || !boxes?.length) return items;
+  return Promise.all(items.map(async (it) => {
+    const i = it.read?.tooltip;
+    if (!Number.isInteger(i) || !boxes[i]) return it;
+    const tipImage = await crop(image, boxes[i]);
+    return tipImage ? { ...it, tipImage } : it;
+  }));
+}
+
 export const browserCapture =
   typeof navigator !== "undefined" && navigator.mediaDevices?.getDisplayMedia
     ? {
@@ -44,6 +76,7 @@ export const browserCapture =
               big.getContext("2d").drawImage(video, 0, 0, big.width, big.height);
               return big.toDataURL("image/jpeg", 0.85);
             },
+            crop: cropTip,
             stop() { stream.getTracks().forEach((t) => t.stop()); },
           };
         },
@@ -159,6 +192,13 @@ function Row({ item, name, defense, onUpdate, onReplace, target = null }) {
           {wanted.plan && r.price ? ` · 이 값이면 계획 합계 ${formatMeso(wanted.plan.cost + r.price)}${wanted.plan.missing ? `(시세 모르는 살 템 ${wanted.plan.missing}개 빼고)` : ""}, 보스 실딜 ${formatPct(wanted.plan.gain).replace(/(\.\d)\d+%$/, "$1%")}` : ""}
           {r.potentials?.length ? " · 붙은 잠재는 계획에 없던 덤이에요(계획은 잠재 없는 매물 기준)" : ""}
         </p>
+      )}
+      {item.tipImage && (
+        // 화면에서 잘라 온 툴팁 그대로(2026-12-02 사용자) — 읽은 값이 맞는지 그림과 바로 견준다. 누르면 크게
+        <details className="watch-tip">
+          <summary className="small">화면에서 가져온 툴팁 보기</summary>
+          <img src={item.tipImage} alt={`${r.name || "매물"} 툴팁 캡처`} />
+        </details>
       )}
       <ul className="rank-cond" aria-label="읽은 옵션">
         <li>{formatTotals(r.total)}</li>
@@ -310,13 +350,15 @@ export default function ScreenWatch({ name, job, level, defense, capture, interv
               return next;
             });
           }
-          const fresh = r.items.filter((it) => !seen.current.has(it.signature));
+          const fresh = await withTipImages(r.items.filter((it) => !seen.current.has(it.signature)), image, r.tip_boxes, session.crop);
           fresh.filter((it) => it.evaluated).forEach((it) => seen.current.add(it.signature));
           if (fresh.length) {
             setItems((prev) => {
               const known = new Set(prev.map((p) => p.signature));
+              const before = new Map(prev.map((p) => [p.signature, p.tipImage]));
               return [...prev.filter((p) => !fresh.some((f) => f.signature === p.signature && f.evaluated)),
-                      ...fresh.filter((f) => !known.has(f.signature) || f.evaluated)];
+                      ...fresh.filter((f) => !known.has(f.signature) || f.evaluated)
+                        .map((f) => (f.tipImage || !before.get(f.signature) ? f : { ...f, tipImage: before.get(f.signature) }))];
             });
           }
           setError(null);
