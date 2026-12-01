@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-local.ps1   # 웹 빌드 �
 | `VISION_DATASET_DIR` | `.env` | 화면 분석 학습·진단 데이터 폴더(선택). 로컬 `.data/vision`, VM은 캐시 볼륨 안 `/app/.cache/vision` 권장. 비우면 저장 안 함 |
 | `VM_HOST`, `VM_USER`, `VM_SSH_KEY` | GitHub Actions Secrets | 배포용 SSH. 쓰기 전용 — 한 번 넣으면 다시 읽을 수 없다 (H3) |
 | `DEPLOY_ENABLED` | GitHub Actions Variables (`true`) | 서버 준비 전에는 배포 단계를 건너뛴다 |
-| `DEPLOY_DOMAIN` | GitHub Actions Variables | 서버 주소(예: `52-79-34-11.sslip.io`). Caddy 자동 HTTPS·배포 뒤 확인·바깥 감시(uptime)에 쓴다 |
+| `DEPLOY_DOMAIN` | GitHub Actions Variables | 서버 대표 주소(지금 `www.maple-optimizer.com`, 2026-12-02). Caddy 자동 HTTPS·배포 뒤 확인·바깥 감시(uptime)에 쓴다 |
 | `DATABASE_URL` | 서버 `.env` | 경매장 관측 기록 영구 저장 — Neon 무료 Postgres 연결 문자열(`postgresql://...?sslmode=require`). 비우면 SQLite. 서버 cron이 매일 백업(`deploy/backup.sh`) |
 | `VISION_PUBLIC_DAILY`, `VISION_FRAMES_PER_MIN` | `.env` | 일반 사용자 화면 분석: IP당 하루 AI 판독 횟수(기본 20, 운영은 `docker-compose.yml`에서 60), 분당 화면 수(기본 240) |
 | `VISION_OCR` | `.env` | 경매장 매물 툴팁을 로컬 OCR로 먼저 읽는다(기본 켬, `0`이면 AI 판독만). OCR로 읽은 툴팁은 AI 한도를 쓰지 않는다 |
@@ -80,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-local.ps1   # 웹 빌드 �
 
 ## 운영 배포 (AWS Lightsail 서울, 2026-10-17~)
 
-- 주소: https://52-79-34-11.sslip.io (고정 IP 52.79.34.11, Ubuntu 24.04, 월 12달러·메모리 2GB)
+- 주소: https://www.maple-optimizer.com (가비아 DNS A 레코드 @·www → 52.79.34.11. 예전 sslip 주소는 www로 넘김 · 고정 IP 52.79.34.11, Ubuntu 24.04, 월 12달러·메모리 2GB)
 - 처음 설치: 서버에 SSH로 들어가 `deploy/setup-vm.sh`를 받아 실행한다(Docker·compose, 80·443, 저장소, `.env` 틀).
   Lightsail Networking 탭의 방화벽에서 HTTPS(443)를 연다. 도메인이 없으면 `<IP를 -로 이은 것>.sslip.io`를 DOMAIN으로 쓴다.
 - 배포: `.github/workflows/deploy.yml` — 테스트 → 이미지(`:latest`·`:<커밋>`) → `DEPLOY_ENABLED=true`일 때 SSH로 갱신.

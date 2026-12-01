@@ -1,7 +1,7 @@
 # 인수인계 (2026-11-11 갱신) — 클라우드 세션에서 이어서 작업할 때 먼저 읽기
 
 ## 지금 상태
-- 운영: https://52-79-34-11.sslip.io (AWS Lightsail 서울, docker compose api+caddy). 자동 배포는 `DEPLOY_ENABLED=true`(2026-11-11 사용자 결정) — main에 push하면 테스트·스모크·이미지 뒤 바로 운영 갱신
+- 운영: https://www.maple-optimizer.com (2026-12-02 가비아 도메인, 예전 https://52-79-34-11.sslip.io 는 www로 넘김 · AWS Lightsail 서울, docker compose api+caddy). 자동 배포는 `DEPLOY_ENABLED=true`(2026-11-11 사용자 결정) — main에 push하면 테스트·스모크·이미지 뒤 바로 운영 갱신
 - 2026-11-11 배포(77b951c): 관측 기록 리뷰 반영(시작 시 칸·색인이 있으면 ALTER 안 함, 잠금 대기 초과면 SQLite로 갈라지지 않고 시작 실패,
   seen_at 색인, 시세 10초 캐시, 다른 월드 매물 분리), 서버가 끊은 연결이면 오류 종류와 상관없이 재연결(운영 '놀다 첫 요청 500' 해결 —
   배포 뒤 재현 200 확인), 이미지 빌드 멈춤 수정(웹 단계는 $BUILDPLATFORM, 이미지 잡 30분 제한)
