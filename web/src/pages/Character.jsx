@@ -276,7 +276,9 @@ export default function Character({ route }) {
     if (!same && (power == null || power.status === "pending")) return;            // 보스 세팅 전투력을 아직 찾는 중
     visitDone.current = name;
     const items = Object.fromEntries((summary.equipment_presets?.[String(bs.equipment)] || []).map((x) => [x.slot, [x.name, x.starforce || 0, x.potential_grade || null]]));
-    const now = { level: summary.level, power: same ? summary.combat_power_reference : power?.status === "found" ? power.value : null, items };
+    const found = power?.status === "found";
+    const now = { level: summary.level, power: same ? summary.combat_power_reference : found ? power.value : null,
+                  powerDate: same ? summary.date : found ? power.date : null, items };   // 그 전투력이 찍힌 게임 날짜
     const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // 한국 날짜
     const prev = rememberVisit(name, now, today);
     setVisit(prev ? { day: prev.day, changes: visitChanges(prev, now) } : null);

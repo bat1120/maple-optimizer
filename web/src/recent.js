@@ -60,7 +60,9 @@ export function visitChanges(prev, now) {
   if (!prev || !now) return [];
   const out = [];
   if (now.level > prev.level) out.push(`레벨 ${prev.level} → ${now.level}`);
-  if (prev.power && now.power && now.power !== prev.power) {
+  // 전투력은 게임 기록이 찍힌 날(powerDate)이 다를 때만 견준다(2026-12-02 운영: 어제는 지금 낀 세팅의 기록, 오늘은 11월 30일의
+  // 보스 세팅 기록이라 게임에선 아무것도 안 바뀌었는데 "+218만"이 떴다). 날짜가 없는 예전 기록과는 견주지 않는다
+  if (prev.power && now.power && prev.powerDate && now.powerDate && now.powerDate > prev.powerDate && now.power !== prev.power) {
     const d = now.power - prev.power;
     // 프로필 카드와 같은 억·만 단위(2026-12-02 화면 평가 10회차: 운영에서 "+2,189,414"로 보였다)
     out.push(`보스 세팅 전투력 ${d > 0 ? "+" : "−"}${formatBig(Math.abs(d))}`);
