@@ -435,6 +435,14 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         return memo("armor-sets", name, date, (boss_defense, boss, arcane_force, authentic_force, cooldown_main_pct, starforce),
                     lambda: service.armor_sets(snap, b, cooldown_main_pct, starforce))
 
+    @app.get("/api/character/{name}/union-raiders")
+    def union_raiders(name: str, boss_defense: float = 300.0, cooldown_main_pct: float | None = None, date: str | None = None,
+                      boss: str | None = None, arcane_force: int | None = None, authentic_force: int | None = None):
+        """다음에 키울 유니온 공격대원: 배치된 공격대원 등급 올리기·새 직업 배치의 실딜."""
+        snap, b = pick(load(name, date), boss_defense, boss, arcane_force, authentic_force)
+        return memo("union-raiders", name, date, (boss_defense, boss, arcane_force, authentic_force, cooldown_main_pct),
+                    lambda: service.union_raiders(snap, b, cooldown_main_pct))
+
     @app.post("/api/character/{name}/listings")
     def listings(name: str, body: ListingsIn, date: str | None = None):
         snap, b = pick(load(name, date), body.boss_defense, body.boss, body.arcane_force, body.authentic_force)

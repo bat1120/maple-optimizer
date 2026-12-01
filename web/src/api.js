@@ -157,6 +157,10 @@ export function getArmorSets(name, bossDefense = 300, starforce = 18) {
   return request(`${base(name)}/armor-sets?${bq(bossDefense)}&starforce=${starforce}`);
 }
 
+export function getUnionRaiders(name, bossDefense = 300) {
+  return request(`${base(name)}/union-raiders?${bq(bossDefense)}`);
+}
+
 export function getSwaps(name, bossDefense = 300, starforce = 18) {
   return request(`${base(name)}/swaps?${bq(bossDefense)}&starforce=${starforce}`);
 }

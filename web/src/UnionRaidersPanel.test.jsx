@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import UnionRaidersPanel from "./UnionRaidersPanel.jsx";
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+const DATA = {
+  raiders: 49, known: 34, note: "나무위키 표",
+  links: [{ name: "퍼미에이트", level: 2, to_level: 3, max: 3, now: "방어율 무시 6% 증가", after: "방어율 무시 9% 증가", delta_pct: 3.11 }],
+  rows: [
+    { kind: "raise", id: "IED", label: "방어율 무시", jobs: ["블래스터"], from_rank: "SS", to_rank: "SSS", level: 250, count: 1,
+      now: "방어율 무시 5% 증가", after: "방어율 무시 6% 증가", delta_pct: 0.36, delta_all_pct: 0.36 },
+    { kind: "raise", id: "INT", label: "INT", jobs: ["아크메이지(썬,콜)", "비숍", "플레임위자드", "루미너스"], from_rank: "SS",
+      to_rank: "SSS", level: 250, count: 4, now: "INT 80 증가", after: "INT 100 증가", delta_pct: 0.06, delta_all_pct: 0.24 },
+    { kind: "new", id: "ALL", label: "올스탯", jobs: ["레테"], from_rank: null, to_rank: "SS", level: 200, count: 1,
+      now: null, after: "ALLSTAT 40, 최대 HP 2000 증가", delta_pct: 0.12, delta_all_pct: 0.12 },
+  ],
+};
+
+describe("다음에 키울 유니온 공격대원", () => {
+  it("공격대원·할 일·효과·실딜을 보여 주고, 같은 등급이 여럿이면 다 올렸을 때도 적는다", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
+    render(<UnionRaidersPanel name="행복누림공익" defense={300} autoLoad />);
+    const table = await screen.findByRole("table", { name: "다음에 키울 유니온 공격대원" });
+    expect(f.mock.calls[0][0]).toBe(`/api/character/${encodeURIComponent("행복누림공익")}/union-raiders?boss_defense=300`);
+    expect(table.textContent).toContain("블래스터 (방어율 무시)");
+    expect(table.textContent).toContain("SS → SSS (250레벨)");
+    expect(table.textContent).toContain("INT 직업 하나 (아크메이지(썬,콜)·비숍·플레임위자드 등)");
+    expect(table.textContent).toContain("지금 SS 4명");
+    expect(table.textContent).toContain("4명 다");
+    expect(table.textContent).toContain("새로 200레벨(SS)까지 키워 배치");
+    expect(screen.getByText(/효과 49줄 중 실딜 효과 34줄/)).toBeTruthy();
+    const links = screen.getByRole("table", { name: "링크 스킬 다음 레벨" });
+    expect(links.textContent).toContain("퍼미에이트");
+    expect(links.textContent).toContain("2 → 3 (최고 3)");
+    expect(links.textContent).toContain("방어율 무시 6% 증가 → 방어율 무시 9% 증가");
+  });
+
+  it("올릴 효과가 없으면 그렇다고 말한다", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...DATA, rows: [], links: [] }));
+    render(<UnionRaidersPanel name="x" defense={300} autoLoad />);
+    expect(await screen.findByText(/더 올릴 실딜 효과가 없어요/)).toBeTruthy();
+    expect(screen.getByText(/다음 레벨에서 실딜이 오르는 링크가 없어요/)).toBeTruthy();
+  });
+});

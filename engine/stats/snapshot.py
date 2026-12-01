@@ -60,9 +60,12 @@ class CharacterSnapshot:
     symbols: StatBlock = field(default_factory=StatBlock)        # 아케인·어센틱 심볼 (%미적용)
     union: StatBlock = field(default_factory=StatBlock)          # 유니온 공격대원 효과 (스탯은 %미적용)
     union_states: dict[int, StatBlock] = field(default_factory=dict)  # 유니온 프리셋별 효과 (union_state_stat_preset)
+    union_raiders: list = field(default_factory=list)  # 공격대원 효과 문구 그대로(union_raider_stat) — 다음에 키울 공격대원 추천용
     active_union_preset: int = 0
     link_presets: dict[int, StatBlock] = field(default_factory=dict)  # 링크 스킬 프리셋 (조건 없는 효과만)
     active_link_preset: int = 0
+    # 링크 스킬 프리셋별 원문(2026-12-01, 다음 레벨 추천용): {프리셋: [{"name", "level", "max", "effect", "next"}]} — 0 = 프리셋과 안 맞는 현재 목록
+    link_skills: dict = field(default_factory=dict)
     profile: dict = field(default_factory=dict)  # 화면 표시용: 이름·월드·길드·캐릭터 이미지(넥슨 basic 그대로)
     # HEXA 스탯 코어(2026-10-07): [{"core": 1|2|3, "grade": n, "lines": [(이름, 레벨, 메인인가), …]}] — 적용 중인 것
     hexa_stat: list = field(default_factory=list)

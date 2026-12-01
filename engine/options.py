@@ -104,3 +104,39 @@ def _parse_one(part: str, level: int) -> list[StatLine] | None:
     if m.groupdict().get("sign") == "-":
         value = -value
     return [StatLine(k, value, m["unit"] == "%") for k in keys]
+
+
+# 유니온 공격대원·링크 스킬 문구(2026-12-01 nexon/convert.py에서 옮김 — engine의 추천 경로도 같은 읽기를 쓴다)
+_UNION_MULTI = re.compile(r"^((?:STR|DEX|INT|LUK)(?:, (?:STR|DEX|INT|LUK))+) (\d+) 증가$")
+
+
+def union_texts(text: str) -> list[str]:
+    """유니온 공격대 문자열 정규화: "ALLSTAT 50, 최대 HP 2500 증가", "STR, DEX, LUK 40 증가"."""
+    t = text.replace("ALLSTAT", "올스탯")
+    m = _UNION_MULTI.match(t)
+    if m:
+        return [f"{s} {m[2]} 증가" for s in m[1].split(", ")]
+    if "," in t and t.endswith("증가") and not t.startswith("이동속도"):
+        return [p if p.endswith("증가") else f"{p} 증가" for p in (x.strip() for x in t.split(","))]
+    return [t]
+
+
+# 조건부 효과를 나타내는 표현. 이런 줄은 스탯창 상시 수치가 아니다 (예: "중첩 당 데미지 3%, 방어율 무시 3% 증가").
+_LINK_CONDITIONAL = ("중첩", "동안", "발동", "처치", "돌입", "적용시키면")
+
+
+def link_block(skills: list[dict] | None, level: int) -> "StatBlock":  # noqa: F821
+    """링크 스킬 효과 중 조건 없는 것만. "10초 동안", "전투 상태 돌입 시" 같은 조건부 문장은 해석되지 않아 빠진다."""
+    from engine.stats.model import StatBlock  # model이 이 모듈을 import한다 — 순환을 피해 안에서
+    b = StatBlock()
+    for sk in skills or []:
+        for line in (sk.get("skill_effect") or "").splitlines():
+            if any(m in line for m in _LINK_CONDITIONAL):
+                continue
+            for part in line.split(","):
+                part = part.strip().strip("[]")
+                if not part:
+                    continue
+                for stat in parse_option(part, level) or []:
+                    b.add(stat)
+    return b

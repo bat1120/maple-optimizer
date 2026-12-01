@@ -682,6 +682,27 @@ def swaps(snap: CharacterSnapshot, defense: float, cooldown_main_pct: float | No
 
 
 @with_basis
+def union_raiders(snap: CharacterSnapshot, defense: float, cooldown_main_pct: float | None = None) -> dict:
+    """다음에 키울 유니온 공격대원(2026-12-01 사용자: 유니온 추천도 넣어 봐) — engine/market/union_paths.py."""
+    from engine.market.recommend import _Planner
+    from engine.market.link_paths import link_paths
+    from engine.market.union_paths import RANKS, placed, union_paths
+    b = boss(defense)
+    chosen = rank_settings(snap, b, CATALOG)[0][0]
+    pl = _Planner(snap, chosen, b, CATALOG, cooldown_main_pct)
+    return {"evaluation_setting": asdict(chosen), "boss": asdict(b), "rows": union_paths(pl), "links": link_paths(pl),
+            "raiders": len(snap.union_raiders), "known": len(placed(snap.union_raiders)), "ranks": RANKS,
+            "note": ("배치된 공격대원은 넥슨 API의 공격대원 효과 문구(한 명당 한 줄)로만 알아요 — 어느 캐릭터인지는 API가 주지 않아, "
+                     "효과가 같은 직업이 여럿이면(STR 직업 등) '그 효과 직업 하나'로 적어요. 등급 레벨: B 60 · A 100 · S 140 · SS 200 · SSS 250, "
+                     "효과 수치는 나무위키 '메이플 유니온/공격대원'(2026-12-01 확인). 새로 배치하려면 공격대 칸이 남아 있어야 해요"
+                     "(칸 수는 유니온 등급에 따라 다르고 API로 알 수 없어요). 같은 직업 효과는 겹치지 않아요. "
+                     "실딜은 늘어나는 효과만 보스 지수에 더해 다시 잰 값이에요. 와일드헌터(20% 확률 데미지)·메르세데스(쿨감) 같은 효과는 "
+                     "넣지 않았어요. 레벨업에 드는 시간·메소는 계산하지 않아요. "
+                     "링크 스킬 = 지금 낀 링크의 다음 레벨 효과(넥슨 API가 주는 공식 문구)로 올렸을 때 — 스탯창에 늘 붙는 효과만 넣고, "
+                     "'전투 상태 돌입 시'·'중첩 당' 같은 조건부 효과는 지금 계산과 같이 빼요. 아직 끼지 않은 링크로 바꾸기는 아직 없어요.")}
+
+
+@with_basis
 def armor_sets(snap: CharacterSnapshot, defense: float, cooldown_main_pct: float | None = None, starforce: int = 18,
                top: int = 30) -> dict:
     """방어구 세트 조합(2026-11-16 사용자: 카루타·앱솔·아케인·에테르넬을 어떤 조합으로 맞출지 — 3카5앱처럼)."""

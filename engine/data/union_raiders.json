@@ -1,0 +1,29 @@
+{
+  "_source": "https://namu.wiki/w/메이플 유니온/공격대원 (2026-12-01 크롬으로 직접 읽음). 값은 등급 B/A/S/SS/SSS 순서. 넥슨 API user/union-raider의 union_raider_stat 문구(2026-12-01 저장 캐릭터 실측)와 같은 꼴",
+  "_note": "실딜에 들어가는 효과만 levels를 쓴다. 와일드헌터(20% 확률 데미지)·메르세데스(쿨감)·메카닉(버프 지속)·제로(경험치)·팬텀(메소) 등은 실딜 계산에 넣지 않는다. 메이플스토리M(공격력/마력)은 PC 레벨이 아니라 따로 본다. 같은 직업 효과는 2개 이상 겹치지 않는다(나무위키).",
+  "ranks": [
+    {"rank": "B", "level": 60},
+    {"rank": "A", "level": 100},
+    {"rank": "S", "level": 140},
+    {"rank": "SS", "level": 200},
+    {"rank": "SSS", "level": 250}
+  ],
+  "effects": [
+    {"id": "STR", "label": "STR", "template": "STR {v} 증가", "values": [10, 20, 40, 80, 100],
+     "jobs": ["히어로", "팔라딘", "바이퍼", "캐논슈터", "스트라이커", "카이저", "아델", "아크"], "many": true},
+    {"id": "DEX", "label": "DEX", "template": "DEX {v} 증가", "values": [10, 20, 40, 80, 100],
+     "jobs": ["보우마스터", "패스파인더", "윈드브레이커", "엔젤릭버스터", "카인"], "many": true},
+    {"id": "INT", "label": "INT", "template": "INT {v} 증가", "values": [10, 20, 40, 80, 100],
+     "jobs": ["아크메이지(썬,콜)", "비숍", "플레임위자드", "루미너스", "배틀메이지", "일리움", "라라", "키네시스"], "many": true},
+    {"id": "LUK", "label": "LUK", "template": "LUK {v} 증가", "values": [10, 20, 40, 80, 100],
+     "jobs": ["섀도어", "듀얼블레이더", "나이트워커", "카데나", "칼리", "호영"], "many": true},
+    {"id": "CR", "label": "크리티컬 확률", "template": "크리티컬 확률 {v}% 증가", "values": [1, 2, 3, 4, 5],
+     "jobs": ["신궁", "나이트로드"], "slots": 2},
+    {"id": "CD", "label": "크리티컬 데미지", "template": "크리티컬 데미지 {v}% 증가", "values": [1, 2, 3, 5, 6], "jobs": ["은월"]},
+    {"id": "IED", "label": "방어율 무시", "template": "방어율 무시 {v}% 증가", "values": [1, 2, 3, 5, 6], "jobs": ["블래스터"]},
+    {"id": "BOSS", "label": "보스 데미지", "template": "보스 몬스터 공격 시 데미지 {v}% 증가", "values": [1, 2, 3, 5, 6], "jobs": ["데몬어벤져"]},
+    {"id": "XENON", "label": "STR·DEX·LUK", "template": "STR, DEX, LUK {v} 증가", "values": [5, 10, 20, 40, 50], "jobs": ["제논"]},
+    {"id": "ALL", "label": "올스탯", "template": "ALLSTAT {v}, 최대 HP {hp} 증가", "values": [10, 20, 30, 40, 50],
+     "hp": [500, 1000, 1500, 2000, 2500], "jobs": ["레테"]}
+  ]
+}

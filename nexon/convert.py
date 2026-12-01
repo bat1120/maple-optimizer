@@ -2,7 +2,7 @@
 import copy
 import re
 
-from engine.options import StatLine, parse_option
+from engine.options import StatLine, link_block, parse_option, union_texts
 from engine.stats.model import FinalStats, StatBlock
 from engine.stats.snapshot import CharacterSnapshot, Item
 
@@ -195,20 +195,6 @@ def _title_block(title: dict | None, level: int, excluded: list[str]) -> StatBlo
     return b
 
 
-_UNION_MULTI = re.compile(r"^((?:STR|DEX|INT|LUK)(?:, (?:STR|DEX|INT|LUK))+) (\d+) 증가$")
-
-
-def _union_texts(text: str) -> list[str]:
-    """유니온 공격대 문자열 정규화: "ALLSTAT 50, 최대 HP 2500 증가", "STR, DEX, LUK 40 증가"."""
-    t = text.replace("ALLSTAT", "올스탯")
-    m = _UNION_MULTI.match(t)
-    if m:
-        return [f"{s} {m[2]} 증가" for s in m[1].split(", ")]
-    if "," in t and t.endswith("증가") and not t.startswith("이동속도"):
-        return [p if p.endswith("증가") else f"{p} 증가" for p in (x.strip() for x in t.split(","))]
-    return [t]
-
-
 _SYMBOL_KEYS = (("symbol_str", "STR"), ("symbol_dex", "DEX"), ("symbol_int", "INT"),
                 ("symbol_luk", "LUK"), ("symbol_hp", "HP"))
 
@@ -252,24 +238,33 @@ def _symbol_items(symbol_json: dict | None) -> list:
     return out
 
 
-# 조건부 효과를 나타내는 표현. 이런 줄은 스탯창 상시 수치가 아니다 (예: "중첩 당 데미지 3%, 방어율 무시 3% 증가").
-_LINK_CONDITIONAL = ("중첩", "동안", "발동", "처치", "돌입", "적용시키면")
+_LINK_MAX = re.compile(r"마스터 레벨 : (\d+)")
 
 
-def _link_block(skills: list[dict] | None, level: int) -> StatBlock:
-    """링크 스킬 효과 중 조건 없는 것만. "10초 동안", "전투 상태 돌입 시" 같은 조건부 문장은 해석되지 않아 빠진다."""
-    b = StatBlock()
-    for sk in skills or []:
-        for line in (sk.get("skill_effect") or "").splitlines():
-            if any(m in line for m in _LINK_CONDITIONAL):
-                continue
-            for part in line.split(","):
-                part = part.strip().strip("[]")
-                if not part:
-                    continue
-                for stat in parse_option(part, level) or []:
-                    b.add(stat)
-    return b
+def _link_rows(skills: list[dict] | None) -> list[dict]:
+    out = []
+    for s in skills or []:
+        m = _LINK_MAX.search(s.get("skill_description") or "")
+        out.append({"name": s.get("skill_name"), "level": int(num(s.get("skill_level"))), "max": int(m[1]) if m else None,
+                    "effect": s.get("skill_effect") or "", "next": s.get("skill_effect_next") or ""})
+    return out
+
+
+def link_skill_rows(link_json: dict | None, active: int) -> dict[int, list[dict]]:
+    """링크 스킬 프리셋별 원문(이름·레벨·마스터 레벨·지금/다음 효과). active가 0이면 현재 목록을 0번으로."""
+    if not link_json:
+        return {}
+    out = {n: _link_rows(link_json.get(f"character_link_skill_preset_{n}")) for n in (1, 2, 3)
+           if link_json.get(f"character_link_skill_preset_{n}")}
+    current = _link_rows(link_json.get("character_link_skill"))
+    if not active and current:
+        out[0] = current
+    # 프리셋 쪽에는 skill_effect_next가 없다(2026-12-01 저장 캐릭터 실측) — 현재 목록의 같은 이름·같은 레벨 것을 쓴다
+    nxt = {(r["name"], r["level"]): r["next"] for r in current if r["next"]}
+    for rows in out.values():
+        for r in rows:
+            r["next"] = r["next"] or nxt.get((r["name"], r["level"]), "")
+    return out
 
 
 def _link_presets(link_json: dict | None, level: int) -> tuple[dict[int, StatBlock], int]:
@@ -279,12 +274,12 @@ def _link_presets(link_json: dict | None, level: int) -> tuple[dict[int, StatBlo
     for n in (1, 2, 3):
         skills = link_json.get(f"character_link_skill_preset_{n}") or []
         if skills:
-            presets[n] = _link_block(skills, level)
+            presets[n] = link_block(skills, level)
             names[n] = sorted(s["skill_name"] for s in skills)
     current = sorted(s["skill_name"] for s in link_json.get("character_link_skill") or [])
     active = next((n for n, v in names.items() if v == current), 0)
     if not active and current:  # 프리셋과 맞는 게 없으면 현재 목록을 0번으로
-        presets[0] = _link_block(link_json.get("character_link_skill"), level)
+        presets[0] = link_block(link_json.get("character_link_skill"), level)
     return presets, active
 
 
@@ -329,20 +324,20 @@ def snapshot(bundle: dict[str, dict]) -> CharacterSnapshot:
     ur = bundle.get("user/union-raider") or {}
     union = StatBlock()
     for text in ur.get("union_raider_stat") or []:
-        _add_texts(union, _union_texts(text), level, excluded)
+        _add_texts(union, union_texts(text), level, excluded)
     # 유니온 프리셋별 효과. 프리셋 목록이 없으면 현재 효과(union_state_stat)를 적용 중인 프리셋으로 본다.
     active_union = int(num(ur.get("use_preset_no"))) or 1
     union_states: dict[int, StatBlock] = {}
     for p in ur.get("union_state_stat_preset") or []:
         b = StatBlock()
         for text in p.get("union_state_stat") or []:
-            _add_texts(b, _union_texts(text), level, excluded)
+            _add_texts(b, union_texts(text), level, excluded)
         if p.get("union_state_stat"):
             union_states[int(num(p.get("preset_no")))] = b
     if active_union not in union_states and ur.get("union_state_stat"):
         b = StatBlock()
         for text in ur["union_state_stat"]:
-            _add_texts(b, _union_texts(text), level, excluded)
+            _add_texts(b, union_texts(text), level, excluded)
         union_states[active_union] = b
 
     link_presets, active_link = _link_presets(bundle.get("character/link-skill"), level)
@@ -370,9 +365,11 @@ def snapshot(bundle: dict[str, dict]) -> CharacterSnapshot:
         hyper_force=_hyper_force(hy),
         union=union,
         union_states=union_states,
+        union_raiders=list(ur.get("union_raider_stat") or []),
         active_union_preset=active_union if union_states else 0,
         link_presets=link_presets,
         active_link_preset=active_link,
+        link_skills=link_skill_rows(bundle.get("character/link-skill"), active_link),
         profile=profile,
         hexa_stat=_hexa_stat(bundle.get("character/hexamatrix-stat")),
         hexa_cores=_hexa_cores(bundle.get("character/hexamatrix")),

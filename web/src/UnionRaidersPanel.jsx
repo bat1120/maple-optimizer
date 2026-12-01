@@ -1,0 +1,117 @@
+import { useEffect, useState } from "react";
+import { getUnionRaiders } from "./api.js";
+import { formatPct } from "./format.js";
+import { ErrorState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
+
+// 다음에 키울 유니온 공격대원(2026-12-01 사용자: 유니온·링크 추천도 넣어 봐). 계산은 서버 engine/market/union_paths.py.
+const FIRST = 8;
+
+function who(r) {
+  // 효과가 같은 직업이 여럿이면 어느 캐릭터인지 모른다 — 'STR 직업 하나(히어로·팔라딘 …)'
+  const jobs = r.jobs.length > 3 ? `${r.jobs.slice(0, 3).join("·")} 등` : r.jobs.join("·");
+  return r.jobs.length > 1 ? `${r.label} 직업 하나 (${jobs})` : `${jobs} (${r.label})`;
+}
+
+function what(r) {
+  if (r.kind === "new") return `새로 ${r.level}레벨(${r.to_rank})까지 키워 배치`;
+  const many = r.count > 1 ? ` · 지금 ${r.from_rank} ${r.count}명` : "";
+  return `${r.from_rank} → ${r.to_rank} (${r.level}레벨)${many}`;
+}
+
+export default function UnionRaidersPanel({ name, defense, autoLoad = false }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false);
+
+  const load = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setData(await getUnionRaiders(name, defense));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => { if (autoLoad && name) load(); }, [autoLoad, name, defense]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const all = data?.rows || [];
+  const rows = more ? all : all.slice(0, FIRST);
+  const links = data?.links || [];
+
+  return (
+    <section className="panel">
+      <PanelHead title="다음에 키울 유니온 공격대원·링크 스킬" icon="user"
+                 subtitle="공격대원 등급을 올리거나 없는 효과의 직업을 새로 키울 때, 낀 링크 스킬을 다음 레벨로 올릴 때 보스 실딜이 얼마나 오르는지예요.">
+        <button type="button" className={autoLoad ? "ghost small" : undefined} onClick={() => load()} disabled={!name || busy}>
+          {autoLoad ? (busy ? "계산 중…" : "다시 계산") : "공격대원 계산"}
+        </button>
+      </PanelHead>
+      <HowTo steps={[
+        <>등급 레벨: <strong>B 60 · A 100 · S 140 · SS 200 · SSS 250</strong>. 레벨업에 드는 시간은 계산하지 않아요.</>,
+        <>새로 배치하려면 공격대 칸이 남아 있어야 해요(칸 수는 유니온 등급마다 달라요).</>,
+      ]} />
+      {busy && !data && <RowsSkeleton rows={4} />}
+      {error && <ErrorState message={error.message} onRetry={() => load()} />}
+      {data && (
+        <p className="small">
+          배치된 공격대원 효과 {data.raiders}줄 중 실딜 효과 {data.known}줄을 읽었어요.
+          {all.length === 0 && " 더 올릴 실딜 효과가 없어요 — 실딜 효과가 다 최고 등급이에요."}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <table aria-label="다음에 키울 유니온 공격대원" className="paths-table">
+          <thead>
+            <tr><th>#</th><th>공격대원</th><th>할 일</th><th>효과</th><th className="num">실딜</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={`${r.kind}-${r.id}-${r.to_rank}-${r.from_rank}`}>
+                <td>{i + 1}</td>
+                <td><strong>{who(r)}</strong></td>
+                <td className="small">{what(r)}</td>
+                <td className="small">{r.now ? `${r.now} → ${r.after}` : r.after}</td>
+                <td className="num pos">
+                  {formatPct(r.delta_pct)}
+                  {r.count > 1 && <div className="muted small">{r.count}명 다 {formatPct(r.delta_all_pct)}</div>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {all.length > FIRST && (
+        <button type="button" className="ghost small" onClick={() => setMore((v) => !v)}>
+          {more ? `위 ${FIRST}개만 보기` : `${all.length - FIRST}개 더 보기`}
+        </button>
+      )}
+      {data && (
+        <>
+          <h4 className="small">링크 스킬 다음 레벨</h4>
+          {links.length === 0
+            ? <p className="small muted">낀 링크 중 다음 레벨에서 실딜이 오르는 링크가 없어요(다 최고 레벨이거나 조건부 효과만 남았어요).</p>
+            : (
+              <table aria-label="링크 스킬 다음 레벨" className="paths-table">
+                <thead>
+                  <tr><th>링크</th><th>레벨</th><th>효과</th><th className="num">실딜</th></tr>
+                </thead>
+                <tbody>
+                  {links.map((r) => (
+                    <tr key={r.name}>
+                      <td><strong>{r.name}</strong></td>
+                      <td className="small">{r.level} → {r.to_level}{r.max ? ` (최고 ${r.max})` : ""}</td>
+                      <td className="small">{r.now} → {r.after}</td>
+                      <td className="num pos">{formatPct(r.delta_pct)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+        </>
+      )}
+      {data?.note && <p className="muted small">{data.note}</p>}
+    </section>
+  );
+}

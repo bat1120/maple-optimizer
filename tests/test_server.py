@@ -594,3 +594,13 @@ def test_item_abbreviations_only_use_exact_item_names(tmp_path, clock):
     d = make(tmp_path, clock).get("/api/item-abbr").json()
     assert "namu.wiki" in d["_source"] and d["abbr"]["고통의 근원"] == "고근" and d["abbr"]["루즈 컨트롤 머신 마크"] == "루컨마"
     assert all(name in BASES for name in d["abbr"])
+
+
+def test_union_raiders_recommend_next_raider(tmp_path, clock):
+    """다음에 키울 유니온 공격대원(2026-12-01 사용자: 유니온 추천도 넣어 봐): 실딜 큰 순, 출처·한계를 note에."""
+    d = make(tmp_path, clock).get("/api/character/x/union-raiders").json()
+    assert d["raiders"] >= d["known"] > 0
+    rows = d["rows"]
+    assert rows and [r["delta_pct"] for r in rows] == sorted((r["delta_pct"] for r in rows), reverse=True)
+    assert all(r["kind"] in ("raise", "new") and r["level"] in (140, 200, 250) for r in rows)
+    assert "나무위키" in d["note"] and "칸" in d["note"]

@@ -17,6 +17,7 @@ import { FLOW, WATCH_TITLE } from "../flow.js";
 import PathsPanel from "../PathsPanel.jsx";
 import SwapsPanel from "../SwapsPanel.jsx";
 import ArmorSetsPanel from "../ArmorSetsPanel.jsx";
+import UnionRaidersPanel from "../UnionRaidersPanel.jsx";
 import TargetRoadmapPanel from "../TargetRoadmapPanel.jsx";
 import RecommendPanel from "../RecommendPanel.jsx";
 import CalcPanels, { CALC_STEPS } from "../calc/CalcPanels.jsx";
@@ -388,6 +389,7 @@ export default function Character({ route }) {
               <Fold title="방법별 비교 — 구매·직작·큐브·강화"><PathsPanel name={name} defense={calcDefense} autoLoad showRefresh={false} /></Fold>
               <Fold title="방어구 세트 조합 — 카루타·앱솔·아케인·에테르넬"><ArmorSetsPanel key={`as-${settings?.stars?.join()}`} name={name} defense={calcDefense} autoLoad stars={settings?.stars} /></Fold>
               <Fold title="다른 템으로 갈아타기 — 세트 효과까지"><SwapsPanel key={`sw-${settings?.stars?.join()}`} name={name} defense={calcDefense} autoLoad stars={settings?.stars} /></Fold>
+              <Fold title="다음에 키울 유니온 공격대원·링크 스킬"><UnionRaidersPanel name={name} defense={calcDefense} autoLoad /></Fold>
               <Fold title="목표 보스 배율까지의 순서"><TargetRoadmapPanel name={name} defense={calcDefense} /></Fold>
             </div>
           )}
