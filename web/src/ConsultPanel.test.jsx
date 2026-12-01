@@ -290,18 +290,30 @@ describe("목표 세팅 컨설팅", () => {
     expect(steps.at(-1)).not.toContain("시세를 안 넣은");
   });
 
-  it("살 템 시세를 안 넣은 추천에는 '템을 사지 않으면 얼마'를 바로 옆에 적는다(2026-11-29)", async () => {
-    const withStay = { ...BEST, stars: [{ starforce: 0, raise_cost: 0, raise_cost_text: "0", cube_budget: 73000000000, cube_budget_text: "730억", short: 0, short_text: null, delta_pct: 31.4, cost: 70000000000, cost_text: "700억" }, ...BEST.stars] };
+  // 2026-12-01 사용자 결정: 살 템 시세를 안 넣었으면 "값이 다 매겨진 값(안 사는 쪽)"을 큰 숫자로. 갈아타는 답(템 값이 빠진 숫자)은 아래에 따로
+  it("살 템 시세를 안 넣었으면 값이 다 매겨진 답(지금 템 그대로)이 결론이고, 갈아타는 답은 '시세를 넣으면'으로 따로 적는다", async () => {
+    try { localStorage.clear(); } catch { /* 없으면 넘어간다 */ }
+    const stayMix = { ...MIX, starforce: 0, delta_pct: 31.4, cost: 70000000000, cost_text: "700억", main_stat: 20500.4 };
+    const withStay = { ...BEST, stay: stayMix,
+                       stars: [{ starforce: 0, raise_cost: 0, raise_cost_text: "0", cube_budget: 73000000000, cube_budget_text: "730억", short: 0, short_text: null, delta_pct: 31.4, cost: 70000000000, cost_text: "700억" }, ...BEST.stars] };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? withStay : DATA));
-    render(<ConsultPanel name="내신부레테" defense={300} />);
+    render(<ConsultPanel name="시세시험" defense={300} />);
     await screen.findByRole("tablist", { name: "목표 스타포스" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     const box = await screen.findByLabelText("추천 조합");
-    expect(within(box).getByRole("note").textContent).toBe("살 템 2개 값은 이 730억에 들어 있지 않아요. 템을 사지 않고 지금 템에만 쓰면 보스 실딜 +31.4%예요 — 살 템 시세를 넣으면 그 값을 빼고 다시 골라요.");
+    // 큰 숫자 = 지금 템 그대로(+31.4%), 21성 갈아타기(+95.3%)가 아니다
+    expect(document.querySelector(".consult-headline").textContent).toContain("730억이면 지금 템을 그대로 쓰는 추천 조합으로 보스 실딜+31.4%");
+    expect(document.querySelector(".consult-headline").textContent).toContain("값이 다 매겨진 답이에요 — 템을 사지 않고 지금 템에만 쓴 값");
+    expect(box.textContent).toContain("730억이면 지금 템을 그대로 쓰는 쪽이 가장 많이 올라요");
+    expect(box.querySelector(".consult-mix-gain").textContent).toBe("+31.4%");
+    expect(within(box).getByRole("note").textContent).toBe("템을 사서 21성으로 갈아타면 보스 실딜 +95.3%까지 올라요 — 다만 살 템 2개 값이 이 730억에 들어 있지 않아요. 아래 목록에 시세를 넣으면 그 값을 빼고 다시 골라요. 21성 세팅 보기");
+    // 시세를 다 넣으면 서버가 고른 답(21성)이 결론으로 돌아온다
     fireEvent.change(screen.getByLabelText("커맨더 포스 이어링 시세"), { target: { value: "30억" } });
     fireEvent.change(screen.getByLabelText("근원의 속삭임 시세"), { target: { value: "50억" } });
-    await waitFor(() => expect(within(screen.getByLabelText("추천 조합")).queryByRole("note")).toBeNull());   // 다 넣으면 사라진다
+    await waitFor(() => expect(within(screen.getByLabelText("추천 조합")).queryByRole("note")).toBeNull());
+    expect(screen.getByLabelText("추천 조합").textContent).toContain("730억이면 21성이 가장 많이 올라요");
+    expect(screen.getByLabelText("추천 조합").querySelector(".consult-mix-gain").textContent).toBe("+95.3%");
   });
 
   it("메소를 넣기 전에는 '내 메소로는?' 금액 버튼이 있고, 누르면 그 메소의 추천 조합을 묻는다(2026-12-01 화면 평가)", async () => {

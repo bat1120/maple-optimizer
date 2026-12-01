@@ -388,7 +388,7 @@ def best_star(snap, setting, boss, catalog, total: float, prices: float = 0.0, s
     그 예산의 추천 조합을 정확히 잰 실딜이 가장 큰 성. 강화도 못 하는 성은 short(모자란 메소)만 적는다.
     살 템 시세는 성마다 따로 받지 않는다(같은 템의 성만 다르다) — 넣은 값을 모든 성에서 똑같이 뺀다."""
     from engine.market.consult import STARS, STAY
-    rows, best = [], None
+    rows, best, stay = [], None, None
     for star in (STAY,) + tuple(s for s in (stars or STARS) if s != STAY):   # 맨 앞 = 지금 템 그대로(템을 바꾸지도 강화하지도 않는다)
         r = None
         # builds_for: 성마다 컨설팅 계산을 저장해 둔 것(서버가 넘긴다 — 가진 메소만 바꿔 다시 물을 때 다시 계산하지 않게)
@@ -398,8 +398,11 @@ def best_star(snap, setting, boss, catalog, total: float, prices: float = 0.0, s
         left = total - raise_cost - (0.0 if star == STAY else prices)   # 지금 템 그대로는 사는 템이 없다
         if left >= 0:
             r = mix(snap, setting, boss, catalog, star, float(int(left // UNIT) * UNIT), cooldown_main_pct, builds=builds, fragment_price=fragment_price, erda=erda)
+            if star == STAY:
+                stay = r
             if best is None or r["delta_pct"] > best["delta_pct"]:
                 best = r
         rows.append({"starforce": star, "raise_cost": raise_cost, "cube_budget": max(0.0, left), "short": max(0.0, -left),
                      "delta_pct": r["delta_pct"] if r else None, "cost": r["cost"] if r else None})
-    return {"total": total, "prices": prices, "best": best["starforce"] if best else None, "stars": rows, "mix": best}
+    # stay = '지금 템 그대로'의 조합(2026-12-01 사용자 결정: 살 템 시세를 안 넣었으면 값이 다 매겨진 이 답을 큰 숫자로 보여 준다)
+    return {"total": total, "prices": prices, "best": best["starforce"] if best else None, "stars": rows, "mix": best, "stay": stay}

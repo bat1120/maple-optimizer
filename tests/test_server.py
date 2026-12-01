@@ -529,6 +529,11 @@ def test_plan_and_recommendation_also_give_the_gain_as_main_stat(tmp_path, clock
     best = c.get("/api/character/x/consult/mix", params={"total": 300e8}).json()
     assert best["mix"]["main_stat"] == pytest.approx(best["mix"]["delta_pct"] / 100 * base, rel=1e-6)
     assert best["hexa_unopened"] == []                       # 저장해 둔 레테는 코어를 다 열었다(0레벨 코어 이름을 주는 칸 — 2026-12-01)
+    # '지금 템 그대로' 조합도 같이 준다(2026-12-01 사용자 결정: 살 템 시세를 안 넣었으면 값이 다 매겨진 이 답을 큰 숫자로 보여 준다)
+    stay = best["stay"]
+    assert stay["starforce"] == 0 and stay["bare_buys"] == 0 and stay["delta_pct"] == next(x["delta_pct"] for x in best["stars"] if x["starforce"] == 0)
+    assert stay["delta_pct"] <= best["mix"]["delta_pct"] and stay["main_stat"] == pytest.approx(stay["delta_pct"] / 100 * base, rel=1e-6)
+    assert all(x["kept"] and x["cost_text"] for x in stay["picks"]) and stay["cost"] <= 300e8
 
 
 def test_consult_opens_on_a_star_that_fits_the_characters_tier(tmp_path, clock):

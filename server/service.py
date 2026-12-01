@@ -812,15 +812,14 @@ def consult_best(snap: CharacterSnapshot, defense: float, total: float, prices: 
         x["cube_budget_text"] = meso_text(x["cube_budget"]) if x["cube_budget"] else "0"
         x["short_text"] = meso_text(x["short"]) if x["short"] else None
         x["cost_text"] = meso_text(x["cost"]) if x["cost"] else ("0" if x["cost"] == 0 else None)
-    if r["mix"]:
-        for x in r["mix"]["picks"]:
+    for m in {id(x): x for x in (r["mix"], r.get("stay")) if x}.values():      # 고른 조합과 '지금 템 그대로' 조합(같은 것이면 한 번만)
+        for x in m["picks"]:
             x["cost_text"] = meso_text(x["cost"])
-        r["mix"]["cost_text"] = meso_text(r["mix"]["cost"]) if r["mix"]["cost"] else None
+        m["cost_text"] = meso_text(m["cost"]) if m["cost"] else None
+        m["main_stat"] = main_stat_of(snap, setting, m["delta_pct"])            # 주스탯으로 치면(2026-12-01)
     from engine.market.hexa_core_paths import job_shares
     hexa = ("off" if not fragment_price else "no_cores" if not snap.hexa_cores else
             "no_shares" if not snap.own_shares and not (job_shares(snap.character_class) or {}).get("shares") else "ok")
-    if r["mix"]:
-        r["mix"]["main_stat"] = main_stat_of(snap, setting, r["mix"]["delta_pct"])   # 주스탯으로 치면(2026-12-01)
     return {**r, "evaluation_setting": asdict(setting), "boss": asdict(b), "events_label": events.label(),
             "fragment_price": fragment_price, "hexa": hexa, "erda_have": erda,
             # 아직 열지 않은(0레벨) HEXA 코어(2026-12-01 직업별 대조: 블래스터·제논 등에서 주력 코어가 추천에 통째로 없었다 — 0레벨 코어는

@@ -171,7 +171,14 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
   });
   // 추천 조합(섞은 목표 + 성까지 같이): 가진 메소 전체를 서버에 보내면, 성마다 강화 평균과 넣은 시세를 빼고 남는 메소로
   // 칸마다 잠재·에디 목표를 따로 고른 조합을 정확히 재서 가장 많이 오르는 성을 돌려준다
-  const [best, setBest] = useState(null);
+  const [bestRaw, setBest] = useState(null);
+  // 살 템 시세를 안 넣었으면 값이 다 매겨진 답('지금 템 그대로')을 추천으로 삼는다(2026-12-01 사용자 결정: "값이 다 매겨진 값(안 사는 쪽)으로").
+  // 서버가 고른 갈아타기 답은 살 템 값이 빠진 숫자라 큰 숫자로 두지 않고, 아래에 '시세를 넣으면'으로 따로 적는다(swap_alt)
+  const swapBuild = bestRaw?.best ? all.find((b) => (b.potential || "same") === "same" && b.starforce === bestRaw.best) : null;
+  const swapUnpriced = swapBuild ? swapBuild.buy.filter((x) => !parsePrice(prices[x.name] || "")).length : 0;
+  const best = bestRaw && bestRaw.best && bestRaw.stay && swapUnpriced > 0
+    ? { ...bestRaw, best: 0, mix: bestRaw.stay, swap_alt: { star: bestRaw.best, delta_pct: bestRaw.mix.delta_pct, unpriced: swapUnpriced } }
+    : bestRaw;
   const bestSeq = useRef(0);
   useEffect(() => {
     if (!build || !budget) { setBest(null); return undefined; }
@@ -224,8 +231,6 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
   const starName = stay ? "지금 템 그대로" : `${best?.best}성`;
   const planBuild = stay ? { buy: [], raise: [] }
     : best?.best != null ? all.find((b) => (b.potential || "same") === "same" && b.starforce === best.best) : null;
-  const unpriced = planBuild?.buy?.filter((x) => !parsePrice(prices[x.name] || "")).length || 0;   // 추천 성의 살 템 중 시세를 안 넣은 것
-  const stayRow = best?.stars?.find((x) => x.starforce === 0);
   const verdict = (o) => {
     if (!budget) return o.missing ? `${goal ? "강화·큐브" : "강화"} ${formatMeso(o.raise) || "0"} + 살 템 ${o.missing}개 시세` : formatMeso(o.cost);
     if (o.cost > budget) return `${formatMeso(o.cost - budget)} 모자라요${o.missing ? `(시세를 안 넣은 템 ${o.missing}개 빼고도)` : ""}`;
@@ -253,7 +258,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
               {!(stay && !mixed.picks.length) && <strong className="consult-gain num">{pct1(mixed.delta_pct)}</strong>}
               <span className="muted small">
                 {/* 같은 성끼리 비교한다(2026-11-27 운영: 추천은 21성인데 비교가 22성 탭이라 엇갈렸다) */}
-                {stay ? "템을 사서 갈아타면 이 메소로는 이보다 덜 올라요(살 템은 잠재·에디 없는 매물 기준)"
+                {stay ? (best.swap_alt ? "값이 다 매겨진 답이에요 — 템을 사지 않고 지금 템에만 쓴 값" : "템을 사서 갈아타면 이 메소로는 이보다 덜 올라요(살 템은 잠재·에디 없는 매물 기준)")
                   : `비교: ${best.best}성 탭 결론 ${pct1(mixed.with_current_delta_pct ?? whole)}(살 템에 지금 수준 잠재가 붙은 매물, 큐브 전)`}
               </span>
             </p>
@@ -338,12 +343,14 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {mixed.main_stat > 0 && <span className="muted small main-stat-eq" title="보스 실딜이 그만큼 오르는 것과 같은 효과를 내는 최종 주스탯 증가량이에요. 환산주스탯 사이트의 값과는 계산 방법이 달라 같은 숫자가 아니에요."> (주스탯으로 치면 약 +{Math.round(mixed.main_stat).toLocaleString()})</span>}
                 {!stay && best.best !== build.starforce && <> <button type="button" className="ghost small" onClick={() => setStar(best.best)}>{best.best}성 세팅 보기</button></>}
               </p>
-              {/* 살 템 값을 안 넣었으면 이 숫자는 그 값을 뺀 것이다 — 전부 값이 매겨진 답(템을 사지 않는 쪽)을 바로 옆에 둔다(2026-11-29 직업·구간 점검:
-                  240레벨대 캐릭터에게 '30억이면 22성 +990%'가 나왔다. 22성 템 12개 값이 빠진 숫자다) */}
-              {!stay && unpriced > 0 && stayRow?.delta_pct != null && (
+              {/* 갈아타는 답은 살 템 값이 빠져 있어 큰 숫자로 두지 않는다(2026-12-01 사용자 결정) — 얼마까지 오르는지와 무엇이 빠졌는지만 적는다 */}
+              {best.swap_alt && (
                 <p className="small consult-unpriced" role="note">
-                  <strong>살 템 {unpriced}개 값은 이 {formatMeso(budget)}에 들어 있지 않아요.</strong> 템을 사지 않고 지금 템에만 쓰면 보스 실딜 <strong className="num">{pct1(stayRow.delta_pct)}</strong>예요
-                  <span className="muted"> — 살 템 시세를 넣으면 그 값을 빼고 다시 골라요.</span></p>
+                  템을 사서 <strong>{best.swap_alt.star}성</strong>으로 갈아타면 보스 실딜 <strong className="num">{pct1(best.swap_alt.delta_pct)}</strong>까지 올라요 —
+                  다만 <strong>살 템 {best.swap_alt.unpriced}개 값이 이 {formatMeso(budget)}에 들어 있지 않아요.</strong>
+                  <span className="muted"> 아래 목록에 시세를 넣으면 그 값을 빼고 다시 골라요.</span>
+                  {best.swap_alt.star !== build.starforce && <> <button type="button" className="ghost small" onClick={() => setStar(best.swap_alt.star)}>{best.swap_alt.star}성 세팅 보기</button></>}
+                </p>
               )}
               {spend.length > 0 && (
                 <div className="consult-spend" aria-label="메소 배분">
