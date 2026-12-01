@@ -76,8 +76,9 @@ export default function ArmorSetsPanel({ name, defense, autoLoad = false, stars 
                 <tr key={r.classic}>
                   <td><strong>{r.classic}</strong></td>
                   <td className="small">{r.label}</td>
-                  <td className={`num ${r.delta_pct > 0 ? "pos" : r.delta_pct < 0 ? "neg" : ""}`}>{formatPct(r.delta_pct)}</td>
-                  <td className="small">{piecesText(r.pieces) || "—"}</td>
+                  {/* 바꾸는 칸이 없으면 지금 세팅 그대로다 — '+0.000%' 대신 글로(2026-12-01 화면 평가 6회차) */}
+                  <td className={`num ${r.delta_pct > 0 ? "pos" : r.delta_pct < 0 ? "neg" : ""}`}>{piecesText(r.pieces) ? formatPct(r.delta_pct) : <span className="muted">지금 그대로</span>}</td>
+                  <td className="small">{piecesText(r.pieces) || "바꿀 칸 없음 — 지금 세팅이에요"}</td>
                 </tr>
               ))}
             </tbody>

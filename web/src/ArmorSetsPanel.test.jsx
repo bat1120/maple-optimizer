@@ -58,3 +58,15 @@ describe("방어구 세트 조합", () => {
     expect(f.mock.calls.at(-1)[0]).toBe(`/api/character/${encodeURIComponent("행복누림공익")}/armor-sets?boss_defense=300&starforce=22`);
   });
 });
+
+
+describe("ArmorSetsPanel — 지금 세팅 그대로인 줄(2026-12-01)", () => {
+  it("바꾸는 칸이 없는 대표 조합은 '+0.000%' 대신 '지금 그대로'라고 적는다", async () => {
+    const body = { evaluation_setting: { equipment: 2 }, boss: { defense: 300 }, starforce: 18, rows: [], note: "",
+                   classics: [{ classic: "7에테", label: "에테르넬 7", delta_pct: 0, pieces: {}, set_change: [] }] };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => body });
+    render(<ArmorSetsPanel name="x" defense={300} autoLoad />);
+    const row = (await screen.findByRole("table", { name: "대표 조합" })).querySelectorAll("tbody tr")[0];
+    expect(row.textContent).toBe("7에테에테르넬 7지금 그대로바꿀 칸 없음 — 지금 세팅이에요");
+  });
+});
