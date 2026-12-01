@@ -52,7 +52,10 @@ export default function ProfileCard({ name, summary, best = null, pending = fals
                 <span className="kpi-sub">게임 기록에서 찾고 있어요</span></dd></div>
             )
           ) : (
-            <div className="kpi kpi-primary"><dt>전투력(인게임 기록)</dt><dd>{pending && !best ? "계산 중…" : formatBig(summary.combat_power_reference)}</dd></div>
+            <div className="kpi kpi-primary"><dt>전투력(인게임 기록)</dt><dd>{pending && !best ? "계산 중…" : formatBig(summary.combat_power_reference)}
+              {/* 장비·하이퍼·어빌은 같고 유니온·링크만 다를 때(2026-12-01 화면 평가 7회차) — 기록이 보스 세팅 값과 조금 다를 수 있다고 적는다 */}
+              {best && (best.setting.union !== summary.active_setting.union || best.setting.link !== summary.active_setting.link) && (
+                <span className="kpi-sub">지금 낀 유니온·링크 프리셋이 보스 세팅과 달라 보스 세팅 전투력과 조금 다를 수 있어요</span>)}</dd></div>
           )}
           <div className="kpi"><dt>{best || pending ? "보스 세팅" : "지금 착용 중인 세팅"}</dt>
             <dd className="kpi-text">{pending && !best ? "계산 중…" : settingLabel(best ? best.setting : summary.active_setting)}</dd></div>
