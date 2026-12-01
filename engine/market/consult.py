@@ -173,11 +173,13 @@ def accessory_builds(sw: _Swapper, catalog: SetCatalog, top: int = 5) -> list[di
 
 def consult(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, catalog: SetCatalog,
             stars: tuple[int, ...] = STARS, cooldown_main_pct: float | None = None,
-            potentials: tuple[str, ...] = ("same", "legend2", "legend3"), sf: StarforceConditions | None = None) -> list[dict]:
+            potentials: tuple[str, ...] | None = None, sf: StarforceConditions | None = None) -> list[dict]:
     """성(17·18·21·22) × 잠재 목표(지금 그대로·레전드리 2줄·3줄)마다 목표 세팅 하나: 방어구 1위 조합 + 장신구 1위 조합을 같이 낀
     세팅의 보스 실딜(지금 = 0%). 템 구성은 성마다 하나(잠재 목표는 그 템들에 얹는다)."""
     out = []
     from engine.market.armor_sets import _build
+    if potentials is None:                                  # 캐릭터의 구간에 맞춘 잠재 목표(2026-12-01)
+        potentials = potentials_for(snap, setting)
     for star in stars:
         # star 0 = '지금 템 그대로'(2026-11-29): 템을 바꾸지도 강화하지도 않는 세팅. 메소가 적을 때 살 템(잠재·에디 없는 매물)으로 갈아타면
         # 지금보다 약해진다(실측: 289레벨 레테 30억 → −7.2%를 추천했다) — 그럴 때 고를 수 있는 기준이 있어야 한다
@@ -233,7 +235,7 @@ def consult(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, catalo
         # 실딜은 잠재 목표마다 그 줄을 실제로 얹어 정확히 잰다
         addi = {k: _goals(sw, trial, raws, every, wpieces, n, ladder, kind="에디", grade=g) for k, (g, n) in ADDITIONALS.items()}
         for key in potentials:
-            goal = _goals(sw, trial, raws, every, wpieces, POTENTIALS[key], ladder) if POTENTIALS[key] else {}
+            goal = _goals(sw, trial, raws, every, wpieces, POTENTIALS[key][1], ladder, grade=POTENTIALS[key][0]) if POTENTIALS[key] else {}
             worn = dict(trial)
             worn.update({s: g["item"] for s, g in goal.items()})
             # share_pct: 칸별 몫(gain_pct, 그 칸만 바꾼 차이)을 합이 목표 전체 상승과 같아지게 나눈 값 — 화면이 칸을 뺄 때 빼는 몫.
@@ -307,8 +309,18 @@ def _with_additional(sw: _Swapper, key: str, addi: dict, worn: dict, goal: dict,
 
 
 # 잠재 목표(2026-11-26 사용자: "저 17 18 21 22성 템들은 잠재랑 추옵은 어떻게 되는거야?" — 오래 쓸 세팅인데 잠재가 지금 수준에 머물렀다).
-# None = 지금 그대로, 숫자 = 레전드리에서 맞출 좋은 줄 수
-POTENTIALS = {"same": None, "legend2": 2, "legend3": 3}
+# None = 지금 그대로, (등급, 좋은 줄 수) = 그 등급에서 맞출 좋은 줄 수
+POTENTIALS = {"same": None, "epic2": ("에픽", 2), "unique2": ("유니크", 2), "legend2": ("레전드리", 2), "legend3": ("레전드리", 3)}
+POTENTIAL_NAMES = {"same": "지금 그대로", "epic2": "에픽 2줄", "unique2": "유니크 2줄", "legend2": "레전드리 2줄", "legend3": "레전드리 3줄"}
+# 구간마다 보여 줄 잠재 목표(2026-12-01 화면 평가 3회차: 목표 성 10~17성 구간 캐릭터에게 '레전드리 2줄·3줄'만 있었다 —
+# 그 구간 가이드(mpgg.kr '메이플 템셋팅 완벽정리')의 저자본 세팅은 에픽 잠재다). 낮은 구간은 에픽·유니크·레전드리 2줄, 그 밖은 전과 같다
+LOW_POTENTIALS = ("same", "epic2", "unique2", "legend2")
+HIGH_POTENTIALS = ("same", "legend2", "legend3")
+
+
+def potentials_for(snap: CharacterSnapshot, setting: Setting) -> tuple[str, ...]:
+    """이 캐릭터에게 보여 줄 잠재 목표: 목표 성이 낮은 구간(LOW_STARS·MID_STARS)이면 에픽·유니크부터."""
+    return LOW_POTENTIALS if stars_for(snap, setting)[0] < 17 else HIGH_POTENTIALS
 
 
 def _goals(sw: _Swapper, trial: dict, raws: dict, order: list[str], pieces: dict, lines: int,
@@ -333,11 +345,12 @@ def _goals(sw: _Swapper, trial: dict, raws: dict, order: list[str], pieces: dict
         it = raws.get(s)
         if it is None or not (it.potentials if kind == "잠재" else it.additional) or fixed_reason(it):
             continue
-        if (kind, s) not in ladder:
-            # 에디는 2줄 단계만 잰다(3줄은 목표로 두지 않는다 — 운영 첫 응답이 6초였다)
-            ladder[kind, s] = (sub.tiers(s, kind, grades=("레전드리",)) if kind == "잠재"
-                               else sub.tiers(s, kind, grades=("에픽", "유니크", "레전드리"), counts=(2,)))
-        fit = [t for t in ladder[kind, s] if t["grade"] == grade and t["lines_good"] <= lines]
+        # 잠재는 그 목표 등급만 잰다(칸마다 한 번 — 레전드리 2줄·3줄 목표가 같이 쓴다). 에디는 2줄 단계만 잰다(3줄은 목표로 두지 않는다 — 운영 첫 응답이 6초였다)
+        key = (kind, s, grade) if kind == "잠재" else (kind, s)
+        if key not in ladder:
+            ladder[key] = (sub.tiers(s, kind, grades=(grade,)) if kind == "잠재"
+                           else sub.tiers(s, kind, grades=("에픽", "유니크", "레전드리"), counts=(2,)))
+        fit = [t for t in ladder[key] if t["grade"] == grade and t["lines_good"] <= lines]
         if not fit:
             continue
         t = max(fit, key=lambda t: t["lines_good"])
@@ -354,5 +367,5 @@ def _goals(sw: _Swapper, trial: dict, raws: dict, order: list[str], pieces: dict
     return out
 
 
-__all__ = ["ACCESSORY_PARTS", "ACCESSORY_SETS", "ADDITIONALS", "ARMOR_SLOTS", "LOW_STARS", "MID_STARS", "POTENTIALS", "STARS", "STAR_LADDER", "STAY", "accessory_builds",
-           "accessory_candidates", "consult", "stars_for"]
+__all__ = ["ACCESSORY_PARTS", "ACCESSORY_SETS", "ADDITIONALS", "ARMOR_SLOTS", "HIGH_POTENTIALS", "LOW_POTENTIALS", "LOW_STARS", "MID_STARS", "POTENTIALS", "POTENTIAL_NAMES", "STARS", "STAR_LADDER", "STAY", "accessory_builds",
+           "accessory_candidates", "consult", "potentials_for", "stars_for"]

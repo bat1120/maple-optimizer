@@ -698,7 +698,7 @@ def _observed_for(name: str, star: int, rows: list[dict]) -> dict | None:
             "latest_day": _dt.datetime.fromtimestamp(latest, kst).date().isoformat()}
 
 
-POTENTIAL_LABELS = {"same": "지금 그대로", "legend2": "레전드리 2줄", "legend3": "레전드리 3줄"}
+from engine.market.consult import POTENTIAL_NAMES  # noqa: E402 — 잠재 목표 이름(구간마다 다른 목표 — 2026-12-01)
 
 
 @with_basis
@@ -739,7 +739,7 @@ def consult(snap: CharacterSnapshot, defense: float, cooldown_main_pct: float | 
         o["cube_cost"] = sum(c["cost"] or 0 for c in o["cube"])
         o["cube_cost_text"] = meso_text(o["cube_cost"]) if o["cube_cost"] else None
         o["cube_unknown"] = sum(1 for c in o["cube"] if c["cost"] is None)
-        o["potential_label"] = POTENTIAL_LABELS[o["potential"]]
+        o["potential_label"] = POTENTIAL_NAMES[o["potential"]]
         # 에디 목표(에픽·유니크·레전드리 2줄): 이 세팅에 에디 줄까지 얹은 실딜과 칸별 목표·큐브 평균
         for a in o["additional_options"]:
             a["label"] = ADDITIONAL_LABELS[a["key"]]

@@ -28,10 +28,11 @@ def _options(builds: list[dict]) -> dict[tuple[str, str], list[dict]]:
     """(칸, 잠재|에디) → 선택지 [{label, target, cost, gain_pct, name, group}] — '그대로'(비용 0, 몫 0)는 따로 넣는다."""
     by = {b["potential"]: b for b in builds}
     out: dict[tuple[str, str], list[dict]] = {}
-    for key, label in (("legend2", "레전드리 2줄"), ("legend3", "레전드리 3줄")):
-        b = by.get(key)
-        if not b:
+    from engine.market.consult import POTENTIAL_NAMES
+    for key, b in by.items():                                # 그 캐릭터에게 잰 잠재 목표 전부(구간마다 다르다 — 2026-12-01)
+        if key == "same":
             continue
+        label = POTENTIAL_NAMES[key]
         for x in b["buy"]:
             if x.get("goal") and x["goal"]["cost"]:
                 out.setdefault((x["slot"], "잠재"), []).append(

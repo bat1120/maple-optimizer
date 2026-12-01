@@ -556,3 +556,11 @@ def test_consult_opens_on_a_star_that_fits_the_characters_tier(tmp_path, clock):
     assert d["default_star"] == 12 and sorted({b["starforce"] for b in d["builds"]}) == [10, 12, 15, 17]
     # (실딜 값은 여기서 보지 않는다 — 이 시험용 캐릭터는 성 숫자만 10으로 바꾼 것이라 템의 스탯은 22성 그대로다)
     assert all(p["starforce"] <= 17 for b in d["builds"] for p in b["pieces"] if not p["kept"])
+    # 잠재 목표도 그 구간에 맞춘다(2026-12-01 화면 평가 3회차): 낮은 구간은 에픽·유니크·레전드리 2줄, 18성대 레테는 전과 같이 레전드리 2줄·3줄
+    assert {(b["potential"], b["potential_label"]) for b in d["builds"]} == {("same", "지금 그대로"), ("epic2", "에픽 2줄"), ("unique2", "유니크 2줄"), ("legend2", "레전드리 2줄")}
+    assert {b["potential"] for b in c.get("/api/character/x/consult").json()["builds"]} == {"same", "legend2", "legend3"}
+    for star in (10, 12, 15, 17):                            # 같은 성에서 목표 등급이 오를수록 실딜도 오른다(지금 잠재보다 낮은 칸은 그대로 둔다)
+        row = {b["potential"]: b["delta_pct"] for b in d["builds"] if b["starforce"] == star}
+        assert row["same"] <= row["epic2"] <= row["unique2"] <= row["legend2"]
+        epic = next(b for b in d["builds"] if b["starforce"] == star and b["potential"] == "epic2")
+        assert all(x["goal"] is None or x["goal"]["cost"] > 0 for x in epic["buy"])
