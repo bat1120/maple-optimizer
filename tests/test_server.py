@@ -529,3 +529,25 @@ def test_plan_and_recommendation_also_give_the_gain_as_main_stat(tmp_path, clock
     best = c.get("/api/character/x/consult/mix", params={"total": 300e8}).json()
     assert best["mix"]["main_stat"] == pytest.approx(best["mix"]["delta_pct"] / 100 * base, rel=1e-6)
     assert best["hexa_unopened"] == []                       # 저장해 둔 레테는 코어를 다 열었다(0레벨 코어 이름을 주는 칸 — 2026-12-01)
+
+
+def test_consult_opens_on_a_star_that_fits_the_characters_tier(tmp_path, clock):
+    """2026-12-01 화면 평가 2회차: 전투력 24만의 216레벨 캐릭터에게 '22성 세팅 +831%'가 맨 위에 나왔다. 낮은 구간(스타포스 가운데 값 15성 미만)은
+    10·12·15·17성을 보여 주고 12성 탭을 먼저 연다. 저장해 둔 레테(18성대)는 전과 같이 17·18·21·22성에 22성 탭."""
+    import copy
+    c = make(tmp_path, clock)
+    d = c.get("/api/character/x/consult").json()
+    assert d["default_star"] == 22 and sorted({b["starforce"] for b in d["builds"]}) == [17, 18, 21, 22]
+
+    def low(_name):
+        bd = copy.deepcopy(bundle("레테"))
+        for key, val in bd["character/item-equipment"].items():
+            if key.startswith("item_equipment") and isinstance(val, list):
+                for it in val:
+                    if int(it.get("starforce") or 0) > 0:
+                        it["starforce"] = "10"
+        return bd
+    d = make(tmp_path, clock, source=low).get("/api/character/y/consult").json()
+    assert d["default_star"] == 12 and sorted({b["starforce"] for b in d["builds"]}) == [10, 12, 15, 17]
+    # (실딜 값은 여기서 보지 않는다 — 이 시험용 캐릭터는 성 숫자만 10으로 바꾼 것이라 템의 스탯은 22성 그대로다)
+    assert all(p["starforce"] <= 17 for b in d["builds"] for p in b["pieces"] if not p["kept"])

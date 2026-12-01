@@ -27,6 +27,11 @@ STAY = 0  # "지금 템 그대로" — 템을 바꾸지도 강화하지도 않�
 # 2026-11-29 사용자: "26~27성 둘둘일 텐데 22성이면 2.4% 세진다고? … 모든 유저에 대해 스펙업이 어떤 게 효율인지 나타내는 거잖아" —
 # 목표 성을 17·18·21·22로만 두면 이미 그보다 높은 유저에게는 할 말이 없다. 대표 성 위로 23~30성을 잇고, 캐릭터의 지금 성 근처 네 개를 쓴다
 STAR_LADDER = (17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+# 낮은 구간(2026-12-01 화면 평가 2회차): 전투력 24만의 216레벨 캐릭터에게 '22성 세팅으로 갈아타면 +831%'(살 템 12개)가 맨 위에 나왔다 —
+# 그 구간 유저가 실제로 맞추는 성이 아니다. 커뮤니티 가이드(mpgg.kr '메이플 템셋팅 완벽정리', 2023-08)의 저자본 세팅이 10~12성이라,
+# 지금 성이 15성에 못 미치는 캐릭터에게는 10·12·15·17성을 보여 준다
+LOW_STARS = (10, 12, 15, 17)
+MID_STARS = (15, 17, 18, 21)
 
 
 def stars_for(snap: CharacterSnapshot, setting: Setting) -> tuple[int, ...]:
@@ -38,8 +43,12 @@ def stars_for(snap: CharacterSnapshot, setting: Setting) -> tuple[int, ...]:
     from engine.stats.residual import preset_items
     worn = [it.starforce for it in preset_items(snap, setting.equipment).values() if eligible(it) and it.starforce > 0]
     if not worn:
-        return STARS
+        return LOW_STARS                                    # 스타포스가 붙은 템이 하나도 없다 — 처음 맞추는 구간이다
     mid = statistics.median_low(worn)
+    if mid < 15:
+        return LOW_STARS
+    if mid < 17:
+        return MID_STARS
     at = max([i for i, s in enumerate(STAR_LADDER) if s <= mid] or [0])
     start = min(max(0, at - 1), len(STAR_LADDER) - len(STARS))
     picked = STAR_LADDER[start:start + len(STARS)]
@@ -345,5 +354,5 @@ def _goals(sw: _Swapper, trial: dict, raws: dict, order: list[str], pieces: dict
     return out
 
 
-__all__ = ["ACCESSORY_PARTS", "ACCESSORY_SETS", "ADDITIONALS", "ARMOR_SLOTS", "POTENTIALS", "STARS", "STAR_LADDER", "STAY", "accessory_builds",
+__all__ = ["ACCESSORY_PARTS", "ACCESSORY_SETS", "ADDITIONALS", "ARMOR_SLOTS", "LOW_STARS", "MID_STARS", "POTENTIALS", "STARS", "STAR_LADDER", "STAY", "accessory_builds",
            "accessory_candidates", "consult", "stars_for"]

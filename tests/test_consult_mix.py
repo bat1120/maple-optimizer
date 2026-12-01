@@ -243,7 +243,10 @@ def test_star_targets_follow_the_characters_own_stars():
     assert stars(22) == (21, 22, 23, 24)
     assert stars(26) == (22, 25, 26, 27, 28)
     assert stars(30) == (22, 27, 28, 29, 30)                 # 30성을 넘지 않는다
-    assert stars(12) == (17, 18, 21, 22)
+    # 2026-12-01 화면 평가 2회차: 낮은 구간에는 그 구간이 실제로 맞추는 성을 보여 준다(전에는 12성 캐릭터에게도 17·18·21·22성이었다)
+    assert stars(12) == (10, 12, 15, 17) and stars(14) == (10, 12, 15, 17)
+    assert stars(15) == (15, 17, 18, 21) and stars(16) == (15, 17, 18, 21)
+    assert stars(17) == (17, 18, 21, 22)
     assert max(SF_TARGETS) == 30                             # 한 템씩 올리는 계획도 30성까지 본다(전에는 25성)
 
 

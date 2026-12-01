@@ -517,7 +517,10 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     done, spent, skipped = r["steps"], r["total_cost"], r["skipped_first"]
     per_pct = main_stat_of(snap, r["evaluation_setting"], 1.0) if done else 0.0     # 실딜 1%가 주스탯으로 얼마인지(상승률에 비례한다)
     # 경매장에서 찾는다면: 살 수 있는 큐브 후보 중 억당이 가장 좋은 것(계획에 이미 있어도 준다 — 화면이 겹치면 안 그린다)
-    auction = next((b for b in (brief(c | {"cost_text": meso_text(c["cost"])}) for c in r["cube_candidates"]) if b.get("route") == "경매장"), None)
+    # 1억당 +0.0005%가 안 되는 후보는 권하지 않는다(2026-12-01 화면 평가 2회차: 300레벨 랭커에게 '장갑 에디 레전드리 3줄 +0.000% · 1조 3428억'이
+    # '경매장에서 찾는다면 이것부터'로 나왔다 — 화면에 +0.000%로 찍히는 것은 추천이 아니다)
+    auction = next((b for b in (brief(c | {"cost_text": meso_text(c["cost"])}) for c in r["cube_candidates"])
+                    if b.get("route") == "경매장" and (b.get("per_100m") or 0) >= 0.0005), None)
     return {"evaluation_setting": r["evaluation_setting"], "boss": r["boss"], "basis_warning": r.get("basis_warning"),
             "budget": budget, "budget_text": meso_text(budget) if budget is not None else None,
             # 주스탯으로 치면(2026-12-01): 상승폭을 유저가 쓰는 단위로도 준다 — 줄마다 '여기까지'(main_stat_after)와 계획 전체(main_stat)
@@ -749,7 +752,11 @@ def consult(snap: CharacterSnapshot, defense: float, cooldown_main_pct: float | 
             tiers = {int(n): text for n, text in (CATALOG.tiers.get(c["set"]) or {}).items()}
             c["lost"] = [" ".join(str(tiers[n]).split()) for n in sorted(tiers) if c["after"] < n <= c["before"]]
             c["gained"] = [" ".join(str(tiers[n]).split()) for n in sorted(tiers) if c["before"] < n <= c["after"]]
-    return {"evaluation_setting": asdict(setting), "boss": asdict(b), "builds": builds, "events_label": events.label(),
+    # 처음 열어 줄 탭(2026-12-01): 22성이 목록에 있으면 22성(2026-11-26 사용자: 기본은 22성), 낮은 구간(10·12·15·17)은 12성,
+    # 22성이 없는 그 밖의 목록은 둘째 칸
+    shown = sorted({o["starforce"] for o in builds})
+    default_star = 22 if 22 in shown else 12 if 12 in shown else shown[min(1, len(shown) - 1)]
+    return {"evaluation_setting": asdict(setting), "boss": asdict(b), "builds": builds, "events_label": events.label(), "default_star": default_star,
             "note": ("세팅 전체를 한 번에 낀 보스 실딜이에요(지금 보스 세팅 = 0%) — 세트 효과가 같이 바뀌는 것까지 들어 있어요. "
                      "바꿀 템의 기본 옵션은 그 템을 낀 캐릭터들의 넥슨 API 실측이고, 스타포스는 고른 성(그 템 최대 성 이하), "
                      "잠재·에디·추옵·주문서는 지금 그 자리 템과 같은 수준으로 맞춘다고 봤어요. "

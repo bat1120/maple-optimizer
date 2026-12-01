@@ -20,7 +20,9 @@ export const CONSULT_QUICK = ["100억", "500억", "3000억", "1조"];
 export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const [star, setStar] = useState(22);
+  const [star, setStarRaw] = useState(22);
+  const starPicked = useRef(false);            // 사용자가 탭을 직접 골랐는지 — 안 골랐으면 서버가 준 처음 탭(default_star)을 연다
+  const setStar = (v) => { starPicked.current = true; setStarRaw(v); };
   // 잠재 목표(2026-11-26 사용자: 오래 쓸 세팅인데 잠재는 어떻게 되는가): same = 지금 그대로, legend2·legend3 = 레전드리 좋은 줄 2·3개
   const [pot, setPot] = useState("same");
   // 스타포스 이벤트(2026-11-26): 강화 비용에만 들어간다(실딜은 그대로). 진행 중인 이벤트는 넥슨 공지에서 확인해 사용자가 켠다
@@ -58,7 +60,12 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
     setError(null);
     setReloading(true);
     getConsult(name, defense, sf)
-      .then((d) => { if (mine === seq.current) setData(d); })
+      .then((d) => {
+        if (mine !== seq.current) return;
+        setData(d);
+        // 처음 여는 탭은 서버가 준 것(낮은 구간은 12성 — 2026-12-01). 사용자가 고른 뒤에는 건드리지 않는다
+        if (!starPicked.current && d?.default_star != null) setStarRaw(d.default_star);
+      })
       .catch((e) => { if (mine === seq.current) setError(e); })
       .finally(() => { if (mine === seq.current) setReloading(false); });
   }, [name, defense, sf]); // eslint-disable-line react-hooks/exhaustive-deps

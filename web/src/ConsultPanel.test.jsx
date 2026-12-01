@@ -330,6 +330,18 @@ describe("목표 세팅 컨설팅", () => {
     expect(box.textContent).toContain("아직 열지 않은 HEXA 코어 4개(릴리즈 파일 벙커 VI, 매그넘 펀치 VI/더블 팡 VI, 벙커 버스터 등)는 추천에 넣지 못했어요 — 여는 값은 계산할 자료가 없어요. 주력 스킬 코어라면 여는 것이 먼저일 수 있어요.");
   });
 
+  it("낮은 구간 캐릭터는 서버가 준 처음 탭(12성)이 열리고, 직접 고른 뒤에는 그대로 둔다(2026-12-01 화면 평가 2회차)", async () => {
+    const low = { ...DATA, default_star: 12, builds: DATA.builds.map((b) => ({ ...b, starforce: { 17: 10, 18: 12, 21: 15, 22: 17 }[b.starforce] ?? b.starforce })) };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(low));
+    render(<ConsultPanel name="저레벨" defense={100} />);
+    const tabs = await screen.findByRole("tablist", { name: "목표 스타포스" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent.slice(0, 3))).toEqual(["10성", "12성", "15성", "17성"]);
+    expect(within(tabs).getByRole("tab", { name: /^12성/ })).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelector(".consult-headline").textContent).toContain("12성 세팅으로 갈아타면");
+    fireEvent.click(within(tabs).getByRole("tab", { name: /^17성/ }));
+    expect(within(tabs).getByRole("tab", { name: /^17성/ })).toHaveAttribute("aria-selected", "true");
+  });
+
   it("가진 메소를 넣으면 성까지 같이 고른 '추천 조합'을 서버에 물어 정확한 실딜과 성별 비교를 보여 준다", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
