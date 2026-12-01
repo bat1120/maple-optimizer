@@ -1,0 +1,7 @@
+# 2026-12-02 검색 등록. 관리자 화면과 API는 검색에 넣지 않는다
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: https://www.maple-optimizer.com/sitemap.xml
