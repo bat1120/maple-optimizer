@@ -154,6 +154,8 @@ jobs:
             echo "$NEW" > .deployed-image
             # Caddyfile이 바뀌어도 caddy 컨테이너는 다시 읽지 않는다(2026-12-02 도메인 추가) — 검사 뒤 다시 읽고, 틀리면 예전 설정을 그대로 둔다. --force: 설정이 같아도 다시 읽어 받지 못한 인증서를 바로 다시 시도한다
             docker compose exec -T caddy caddy reload --force --config /etc/caddy/Caddyfile               || { echo "Caddyfile을 다시 읽지 못했어요 — 예전 설정으로 계속 돌아요"; exit 1; }
+            # 인증서 받기 진단(2026-12-02 새 도메인): 다시 읽은 뒤 30초 동안의 caddy 기록 중 인증서 관련 줄만 보여 준다(실패해도 배포는 계속)
+            sleep 30; docker compose logs --since 2m caddy 2>&1 | grep -iE "obtain|certificate|challenge|acme|error" | tail -20 || true
             # 최근 3개 이미지만 남긴다(되돌릴 여지는 남기고 디스크는 채우지 않게)
             docker images "$REPO" --format '{{.CreatedAt}}|{{.Repository}}:{{.Tag}}' | sort -r | tail -n +4 \
               | cut -d'|' -f2 | grep -v ':latest$' | xargs -r docker rmi || true
