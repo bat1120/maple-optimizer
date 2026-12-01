@@ -92,13 +92,16 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
   const budgetRef = useRef(null);             // 지금 화면의 계획이 쓴 메소(이벤트를 바꿔 다시 계산할 때 같은 메소로)
   // 템을 바꾸는 선택(2026-11-30 사용자: "가지고 있는 템 기준뿐이다 — 템을 바꿨을 때, 칠흑 같은 다른 세트 효과를 받는 것도")
   const [swaps, setSwaps] = useState(null);
+  // 계획이 먼저 뜬 뒤에 부른다(2026-12-01 화면 평가 2회차: 운영 첫 조회가 10초를 넘겼다 — 컨설팅 4.4초·계획 2.1초·이 목록 1.9초가
+  // 한꺼번에 돌아 서로 느려졌다). 계획 아래에 있는 목록이라 늦게 떠도 된다
+  const planReady = !!data;
+  useEffect(() => { setSwaps(null); }, [name, defense]);
   useEffect(() => {
-    setSwaps(null);
-    if (!name) return undefined;
+    if (!name || !planReady) return undefined;
     let stop = false;
     getSwaps(name, defense, 0).then((d) => { if (!stop) setSwaps(d?.swaps || []); }).catch(() => { if (!stop) setSwaps([]); });
     return () => { stop = true; };
-  }, [name, defense]);
+  }, [name, defense, planReady]);
 
   // 늦게 도착한 옛 요청의 답은 버린다. 2026-11-25 운영: 약한 캐릭터에서 방어율이 300 → 100%로 자동으로 바뀔 때, 먼저 보낸 300%
   // 요청의 '피해가 들어가지 않아요' 오류가 나중에 도착해 100% 계획 위에 빨간 오류가 그대로 남았다
