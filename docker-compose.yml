@@ -40,7 +40,8 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?DOMAIN을 지정해 주세요}
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # 파일 하나가 아니라 폴더를 붙인다(2026-12-02): git pull이 파일을 새로 쓰면 파일 하나만 붙인 컨테이너는 옛 내용을 계속 봤다
+      - ./deploy/caddy:/etc/caddy:ro
       - caddy_data:/data      # 자동 HTTPS 인증서
     restart: unless-stopped
     logging: *logging

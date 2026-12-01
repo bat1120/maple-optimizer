@@ -133,7 +133,7 @@ def test_public_screen_reads_do_not_feed_shared_prices(tmp_path):
 
 
 def test_caddy_limits_body_and_sends_security_headers():
-    caddy = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    caddy = (ROOT / "deploy" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
     assert "max_size" in caddy and "Strict-Transport-Security" in caddy and "X-Frame-Options" in caddy
 
 
