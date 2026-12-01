@@ -19,6 +19,14 @@ describe("보스 세팅 기준 띠", () => {
     expect(r.textContent).not.toMatch(/[+]\d|%/);            // 사냥용 세팅 대비 상승폭은 없다
   });
 
+  it("세 곳 이상 다르면 번호는 빼고 어느 곳인지만(번호는 바로 위 줄에 있다 — 2026-12-02 화면 평가 9회차)", () => {
+    const breakdown = ["equipment", "hyper", "union", "link", "ability"].map((axis) => ({ axis, from: 1, to: 2, relative_to_active: 1.01 }));
+    render(<FreeSwitch ranking={[{ setting: { equipment: 2, hyper: 2, ability: 2 }, relative_to_active: 1.2 }]} breakdown={breakdown} />);
+    const r = screen.getByRole("region", { name: "보스 세팅 기준" });
+    expect(r).toHaveTextContent("지금 게임에서는 다른 프리셋을 끼고 있어요(장비·하이퍼·유니온·링크·어빌) — 보스 갈 때 프리셋만 바꾸면 돼요");
+    expect(r.textContent).not.toContain("1→2");
+  });
+
   it("지금 착용이 이미 1위면(또는 순위가 없으면) 그리지 않는다", () => {
     const { container } = render(<FreeSwitch ranking={[{ setting: { equipment: 1, hyper: 1, ability: 1 }, relative_to_active: 1 }]} />);
     expect(container).toBeEmptyDOMElement();

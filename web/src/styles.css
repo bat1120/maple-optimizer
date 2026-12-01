@@ -748,7 +748,7 @@ fieldset.events .chip .muted { display: inline; }
 
 /* ── 2026-11-23 디자인 심사(직관성): 흐름 4단계 · 내 메소로 어디까지 · AI 한 줄 입력 ── */
 /* 누를 수 있는 칩(예시 질문·자주 쓰는 금액): 알약 + 옅은 바탕. 누를 수 없는 조건 칩과 구분된다 */
-button.pill { min-height: 32px; padding: 4px 14px; border-radius: 999px; background: var(--surface-2); color: var(--text-2);
+button.pill { white-space: nowrap; min-height: 32px; padding: 4px 14px; border-radius: 999px; background: var(--surface-2); color: var(--text-2);
   border: 1px solid var(--line-strong); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; }
 @media (hover: hover) and (pointer: fine) { button.pill:hover:not(:disabled) { border-color: var(--accent-fill); color: var(--accent); background: var(--surface); } }
 
@@ -1153,3 +1153,11 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 }
 
 .tip-abbr { font-weight: 400; opacity: 0.75; font-size: 0.85em; }
+
+/* 유니온 공격대원·링크 카드(2026-12-02) — 좁은 화면에서도 이름 옆에 실딜 */
+.union-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.union-item { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; display: grid; gap: 2px; min-width: 0; }
+.union-item-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.union-item-head strong { min-width: 0; overflow-wrap: anywhere; }
+.union-item-head .num { flex: none; font-weight: 700; }
+.union-note summary { cursor: pointer; color: var(--text-2); }

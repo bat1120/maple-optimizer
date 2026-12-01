@@ -97,3 +97,12 @@ def test_link_next_level_uses_official_next_text_and_unconditional_lines_only():
     assert [r["name"] for r in got] == ["자신감"]          # 무아(전투 상태 돌입 시)는 조건부라 빠진다
     ied = StatBlock(ied=[(1 - 0.85 / 0.90) * 100])
     assert got[0]["delta_pct"] == pytest.approx((pl.ev.index(pl.items, {"pct": ied}) / pl.base - 1) * 100, rel=1e-9)
+
+
+def test_no_raider_data_gives_no_raider_rows():
+    """API가 공격대 정보를 비워 주면(date 없음) 모든 공격대원을 '새로 키우라'고 하지 않는다(2026-12-02 화면 평가 9회차)."""
+    raw = copy.deepcopy(bundle("나이트로드"))
+    raw["user/union-raider"]["union_raider_stat"] = []
+    snap = snapshot(raw)
+    pl = _Planner(snap, rank_settings(snap, BOSS, CAT)[0][0], BOSS, CAT, None)
+    assert union_paths(pl) == []

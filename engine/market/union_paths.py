@@ -87,6 +87,9 @@ def candidates(texts: list[str]) -> list[dict]:
 def union_paths(pl, min_gain: float = 0.005) -> list[dict]:
     """pl = engine.market.paths._Planner. 실딜(%)이 큰 순서."""
     rows = []
+    # 공격대원 문구가 하나도 없으면 넥슨 API가 정보를 안 준 것(date도 비어 온다 — 저장 캐릭터 143명 중 44명, 207~277레벨) — 없는 공격대원을 다 새로 키우라고 하지 않는다
+    if not pl.snap.union_raiders:
+        return rows
     gain = lambda b: (pl.ev.index(pl.items, {"nopct": b}) / pl.base - 1) * 100  # noqa: E731
     for c in candidates(pl.snap.union_raiders):
         block = c.pop("block")

@@ -18,7 +18,10 @@ export default function FreeSwitch({ ranking, breakdown }) {
         이 화면은 보스 세팅 <strong>{settingLabel(best.setting)}</strong> 기준이에요
       </span>
       <span className="muted small">
-        지금 게임에서는 다른 프리셋을 끼고 있어요{rows.length ? `(${rows.map((x) => `${AXIS[x.axis]} ${x.from}→${x.to}`).join(" · ")})` : ""} — 보스 갈 때 프리셋만 바꾸면 돼요
+        {/* 3곳 이상 다르면 번호는 빼고 어느 곳인지만(2026-12-02 화면 평가 9회차: 375px에서 네 줄이 됐다 — 번호는 바로 위 줄에 있다) */}
+        지금 게임에서는 다른 프리셋을 끼고 있어요{rows.length
+          ? (rows.length > 2 ? `(${rows.map((x) => AXIS[x.axis]).join("·")})` : `(${rows.map((x) => `${AXIS[x.axis]} ${x.from}→${x.to}`).join(" · ")})`)
+          : ""} — 보스 갈 때 프리셋만 바꾸면 돼요
       </span>
     </section>
   );

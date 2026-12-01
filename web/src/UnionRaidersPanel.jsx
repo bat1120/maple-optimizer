@@ -55,32 +55,30 @@ export default function UnionRaidersPanel({ name, defense, autoLoad = false }) {
       ]} />
       {busy && !data && <RowsSkeleton rows={4} />}
       {error && <ErrorState message={error.message} onRetry={() => load()} />}
-      {data && (
+      {data && data.raiders === 0 && (
+        <p className="small">넥슨 API가 이 캐릭터의 유니온 공격대 정보를 주지 않아 공격대원 추천은 할 수 없어요. 링크 스킬만 봐요.</p>
+      )}
+      {data && data.raiders > 0 && (
         <p className="small">
           배치된 공격대원 효과 {data.raiders}줄 중 실딜 효과 {data.known}줄을 읽었어요.
           {all.length === 0 && " 더 올릴 실딜 효과가 없어요 — 실딜 효과가 다 최고 등급이에요."}
         </p>
       )}
+      {/* 표 대신 카드(2026-12-02 화면 평가 9회차: 375px에서 표가 잘려 실딜 칸이 안 보였다) */}
       {rows.length > 0 && (
-        <table aria-label="다음에 키울 유니온 공격대원" className="paths-table">
-          <thead>
-            <tr><th>#</th><th>공격대원</th><th>할 일</th><th>효과</th><th className="num">실딜</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={`${r.kind}-${r.id}-${r.to_rank}-${r.from_rank}`}>
-                <td>{i + 1}</td>
-                <td><strong>{who(r)}</strong></td>
-                <td className="small">{what(r)}</td>
-                <td className="small">{r.now ? `${r.now} → ${r.after}` : r.after}</td>
-                <td className="num pos">
-                  {formatPct(r.delta_pct)}
-                  {r.count > 1 && <div className="muted small">{r.count}명 다 {formatPct(r.delta_all_pct)}</div>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ol aria-label="다음에 키울 유니온 공격대원" className="union-list">
+          {rows.map((r) => (
+            <li key={`${r.kind}-${r.id}-${r.to_rank}-${r.from_rank}`} className="union-item">
+              <div className="union-item-head">
+                <strong>{who(r)}</strong>
+                <span className="num pos">{formatPct(r.delta_pct)}</span>
+              </div>
+              <div className="small">{what(r)}</div>
+              <div className="small muted">{r.now ? `${r.now} → ${r.after}` : r.after}</div>
+              {r.count > 1 && <div className="small">{r.count}명 다 올리면 <strong className="pos">{formatPct(r.delta_all_pct)}</strong></div>}
+            </li>
+          ))}
+        </ol>
       )}
       {all.length > FIRST && (
         <button type="button" className="ghost small" onClick={() => setMore((v) => !v)}>
@@ -93,25 +91,27 @@ export default function UnionRaidersPanel({ name, defense, autoLoad = false }) {
           {links.length === 0
             ? <p className="small muted">낀 링크 중 다음 레벨에서 실딜이 오르는 링크가 없어요(다 최고 레벨이거나 조건부 효과만 남았어요).</p>
             : (
-              <table aria-label="링크 스킬 다음 레벨" className="paths-table">
-                <thead>
-                  <tr><th>링크</th><th>레벨</th><th>효과</th><th className="num">실딜</th></tr>
-                </thead>
-                <tbody>
-                  {links.map((r) => (
-                    <tr key={r.name}>
-                      <td><strong>{r.name}</strong></td>
-                      <td className="small">{r.level} → {r.to_level}{r.max ? ` (최고 ${r.max})` : ""}</td>
-                      <td className="small">{r.now} → {r.after}</td>
-                      <td className="num pos">{formatPct(r.delta_pct)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ol aria-label="링크 스킬 다음 레벨" className="union-list">
+                {links.map((r) => (
+                  <li key={r.name} className="union-item">
+                    <div className="union-item-head">
+                      <strong>{r.name}</strong>
+                      <span className="num pos">{formatPct(r.delta_pct)}</span>
+                    </div>
+                    <div className="small">{r.level} → {r.to_level}레벨{r.max ? ` (최고 ${r.max})` : ""}</div>
+                    <div className="small muted">{r.now} → {r.after}</div>
+                  </li>
+                ))}
+              </ol>
             )}
         </>
       )}
-      {data?.note && <p className="muted small">{data.note}</p>}
+      {data?.note && (
+        <details className="union-note">
+          <summary className="small">계산 기준·넣지 않은 것</summary>
+          <p className="muted small">{data.note}</p>
+        </details>
+      )}
     </section>
   );
 }

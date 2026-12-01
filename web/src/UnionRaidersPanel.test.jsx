@@ -22,18 +22,22 @@ describe("다음에 키울 유니온 공격대원", () => {
   it("공격대원·할 일·효과·실딜을 보여 주고, 같은 등급이 여럿이면 다 올렸을 때도 적는다", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
     render(<UnionRaidersPanel name="행복누림공익" defense={300} autoLoad />);
-    const table = await screen.findByRole("table", { name: "다음에 키울 유니온 공격대원" });
+    const table = await screen.findByRole("list", { name: "다음에 키울 유니온 공격대원" });
     expect(f.mock.calls[0][0]).toBe(`/api/character/${encodeURIComponent("행복누림공익")}/union-raiders?boss_defense=300`);
     expect(table.textContent).toContain("블래스터 (방어율 무시)");
     expect(table.textContent).toContain("SS → SSS (250레벨)");
     expect(table.textContent).toContain("INT 직업 하나 (아크메이지(썬,콜)·비숍·플레임위자드 등)");
     expect(table.textContent).toContain("지금 SS 4명");
-    expect(table.textContent).toContain("4명 다");
+    expect(table.textContent).toContain("4명 다 올리면");
     expect(table.textContent).toContain("새로 200레벨(SS)까지 키워 배치");
     expect(screen.getByText(/효과 49줄 중 실딜 효과 34줄/)).toBeTruthy();
-    const links = screen.getByRole("table", { name: "링크 스킬 다음 레벨" });
+    // 375px에서도 실딜이 이름 바로 옆에 보이게 — 카드 머리에 이름과 실딜이 같이 있다
+    const first = table.querySelector(".union-item-head");
+    expect(first.textContent).toContain("블래스터 (방어율 무시)");
+    expect(first.textContent).toContain("+0.360%");
+    const links = screen.getByRole("list", { name: "링크 스킬 다음 레벨" });
     expect(links.textContent).toContain("퍼미에이트");
-    expect(links.textContent).toContain("2 → 3 (최고 3)");
+    expect(links.textContent).toContain("2 → 3레벨 (최고 3)");
     expect(links.textContent).toContain("방어율 무시 6% 증가 → 방어율 무시 9% 증가");
   });
 
@@ -42,5 +46,12 @@ describe("다음에 키울 유니온 공격대원", () => {
     render(<UnionRaidersPanel name="x" defense={300} autoLoad />);
     expect(await screen.findByText(/더 올릴 실딜 효과가 없어요/)).toBeTruthy();
     expect(screen.getByText(/다음 레벨에서 실딜이 오르는 링크가 없어요/)).toBeTruthy();
+  });
+
+  it("공격대 정보가 비어 오면 공격대원 추천 대신 그렇다고 말한다", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...DATA, raiders: 0, known: 0, rows: [] }));
+    render(<UnionRaidersPanel name="x" defense={300} autoLoad />);
+    expect(await screen.findByText(/유니온 공격대 정보를 주지 않아/)).toBeTruthy();
+    expect(screen.queryByText(/더 올릴 실딜 효과가 없어요/)).toBeNull();
   });
 });
