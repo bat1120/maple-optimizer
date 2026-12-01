@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, HowTo, PanelHead, RowsSkeleton } from "./ui/Gui
 // 가정한 템 수치는 넥슨 API 실측(그 템을 낀 캐릭터들의 장비) — 서버 engine/market/swaps.py
 
 // 바꿀 템에 가정할 스타포스(2026-11-16 사용자: 후보를 전부 22성으로 두면 안 된다 — 17 18 21 22가 대표적, 기본 18)
-const STARS = [17, 18, 21, 22];
+const STARS = [17, 18, 21, 22];   // 캐릭터의 목표 성(stars)을 못 받았을 때만(2026-12-01부터 페이지가 세팅 순위 응답의 stars를 넘긴다)
 
 const best = (r) => (r.flame?.median ?? r.same);
 
@@ -35,12 +35,14 @@ function flameText(f) {
   return `중앙 ${formatPct(f.median)} · ${Math.round(f.better_share * 100)}%가 이득 (${f.samples}명)`;
 }
 
-export default function SwapsPanel({ name, defense, autoLoad = false }) {
+export default function SwapsPanel({ name, defense, autoLoad = false, stars = null }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showLoss, setShowLoss] = useState(false);
-  const [star, setStar] = useState(18);
+  const options = stars?.length ? stars : STARS;
+  // 처음 고른 성: 목록에 18성이 있으면 18성(전과 같다), 없으면 둘째 칸(낮은 구간 12성 · 높은 구간 그 캐릭터의 지금 성 근처)
+  const [star, setStar] = useState(() => (options.includes(18) ? 18 : options[Math.min(1, options.length - 1)]));
 
   const load = async (s = star) => {
     setBusy(true);
@@ -68,7 +70,7 @@ export default function SwapsPanel({ name, defense, autoLoad = false }) {
           바꿀 템
           <select aria-label="바꿀 템 스타포스" value={star} disabled={busy}
                   onChange={(e) => { const s = Number(e.target.value); setStar(s); if (data || autoLoad) load(s); }}>
-            {STARS.map((s) => <option key={s} value={s}>{s}성</option>)}
+            {options.map((s) => <option key={s} value={s}>{s}성</option>)}
           </select>
         </label>
         <button type="button" className={autoLoad ? "ghost small" : undefined} onClick={() => load()} disabled={!name || busy}>

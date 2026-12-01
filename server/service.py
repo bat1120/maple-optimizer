@@ -166,7 +166,11 @@ def settings(snap: CharacterSnapshot, defense: float) -> dict:
     best = {"setting": asdict(top), "stat_attack": stat_attack_max(pred, job, weapon),
             "final": {"stats": pred.stats, "atk": pred.atk, "matk": pred.matk, "dmg": pred.dmg, "boss": pred.boss,
                       "fd": pred.fd, "cd": pred.cd, "ied": pred.ied}}
+    from engine.market.consult import stars_for
     return {"boss": asdict(b), "force": force_of(snap, ranked[0][0], b), "best": best,
+            # 이 캐릭터에게 보여 줄 목표 성(2026-12-01 화면 평가 6회차: 세트 조합·갈아타기 패널은 구간과 상관없이 17·18·21·22성이었다 —
+            # 목표 세팅 컨설팅과 같은 성을 쓰게 화면이 이 값을 받는다)
+            "stars": list(stars_for(snap, top)),
             # 방어율 계수(1 − 방어율 × (1 − 방무)) = 이 보스에 들어가는 피해의 비율(2026-11-29). 0에 가까우면 '몇 % 오른다'가 수십만 %로 부푼다
             # (직업·구간 점검 실측: 방무 66.7%·방어율 300% → 계수 0.001, 30억 추천이 +92,314%) — 화면이 보스를 자동으로 낮추는 데 쓴다
             "armor": max(0.0, 1 - b.defense / 100 * (1 - pred.ied / 100)),

@@ -576,3 +576,13 @@ def test_budget_plan_spends_the_money_and_events_never_lower_the_total(tmp_path,
         shining = c.get("/api/character/x/budget-roadmap", params={"budget": budget, "sf": "shining"}).json()
         assert shining["gain_pct"] >= plain["gain_pct"] - 1e-6, (budget, plain["gain_pct"], shining["gain_pct"])
         assert len(plain["steps"]) < 300                         # 단계 상한이 아니라 메소에서 멈춘다
+
+
+def test_settings_give_the_target_stars_and_swaps_accept_them(tmp_path, clock):
+    """2026-12-01 화면 평가 6회차: 세트 조합·갈아타기 패널은 구간과 상관없이 17·18·21·22성이었다 — 세팅 순위가 목표 성을 주고, 두 패널이 그 성을 받는다."""
+    c = make(tmp_path, clock)
+    assert c.get("/api/character/x/settings").json()["stars"] == [17, 18, 21, 22]          # 저장해 둔 레테(18성대)
+    for star in (10, 12, 15, 25, 30):
+        assert c.get("/api/character/x/swaps", params={"starforce": star}).status_code == 200
+        assert c.get("/api/character/x/armor-sets", params={"starforce": star}).status_code == 200
+    assert c.get("/api/character/x/swaps", params={"starforce": 19}).status_code == 422

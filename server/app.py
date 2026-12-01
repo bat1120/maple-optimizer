@@ -30,7 +30,8 @@ from server import admin
 from server.schemas import CraftIn, CubeIn, ListingsIn, OptimizeIn, StarforceIn
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SWAP_STARS = (17, 18, 21, 22)  # 갈아타기 후보에 가정할 수 있는 스타포스
+# 갈아타기·세트 조합에 가정할 수 있는 스타포스 — 목표 세팅 컨설팅이 구간마다 쓰는 성 전부(2026-12-01: 낮은 구간 10·12·15성, 높은 구간 23~30성)
+SWAP_STARS = (10, 12, 15, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
 
 
 class ApiError(Exception):

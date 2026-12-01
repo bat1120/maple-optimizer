@@ -5,7 +5,7 @@ import { ErrorState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 
 // 방어구 세트 조합(2026-11-16 사용자: 카루타·앱솔·아케인·에테르넬을 어떤 조합으로 맞추는 게 나은지 — 3카5앱처럼).
 // 계산은 서버 engine/market/armor_sets.py — 세트 구성이 같은 조합끼리는 템 자체 스탯이 가장 좋은 배치 하나만.
-const STARS = [17, 18, 21, 22];
+const STARS = [17, 18, 21, 22];   // 캐릭터의 목표 성(stars)을 못 받았을 때만(2026-12-01부터 페이지가 세팅 순위 응답의 stars를 넘긴다)
 const FIRST = 10;
 
 function piecesText(pieces) {
@@ -15,11 +15,13 @@ function piecesText(pieces) {
     .join(" · ");
 }
 
-export default function ArmorSetsPanel({ name, defense, autoLoad = false }) {
+export default function ArmorSetsPanel({ name, defense, autoLoad = false, stars = null }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [star, setStar] = useState(18);
+  const options = stars?.length ? stars : STARS;
+  // 처음 고른 성: 목록에 18성이 있으면 18성(전과 같다), 없으면 둘째 칸(낮은 구간 12성 · 높은 구간 그 캐릭터의 지금 성 근처)
+  const [star, setStar] = useState(() => (options.includes(18) ? 18 : options[Math.min(1, options.length - 1)]));
   const [more, setMore] = useState(false);
 
   const load = async (s = star) => {
@@ -47,7 +49,7 @@ export default function ArmorSetsPanel({ name, defense, autoLoad = false }) {
           바꿀 템
           <select aria-label="바꿀 템 스타포스" value={star} disabled={busy}
                   onChange={(e) => { const s = Number(e.target.value); setStar(s); if (data || autoLoad) load(s); }}>
-            {STARS.map((s) => <option key={s} value={s}>{s}성</option>)}
+            {options.map((s) => <option key={s} value={s}>{s}성</option>)}
           </select>
         </label>
         <button type="button" className={autoLoad ? "ghost small" : undefined} onClick={() => load()} disabled={!name || busy}>

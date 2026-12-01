@@ -386,8 +386,8 @@ export default function Character({ route }) {
               <Fold title="잠재·에디만 가격 대비 순위로 보기"><RoadmapPanel name={name} defense={calcDefense} autoLoad active={summary.active_setting} onEvaluate={evaluate} /></Fold>
               <Fold title="실딜만 보고 고르기 — 가격은 안 봐요"><RecommendPanel name={name} defense={calcDefense} autoLoad /></Fold>
               <Fold title="방법별 비교 — 구매·직작·큐브·강화"><PathsPanel name={name} defense={calcDefense} autoLoad showRefresh={false} /></Fold>
-              <Fold title="방어구 세트 조합 — 카루타·앱솔·아케인·에테르넬"><ArmorSetsPanel name={name} defense={calcDefense} autoLoad /></Fold>
-              <Fold title="다른 템으로 갈아타기 — 세트 효과까지"><SwapsPanel name={name} defense={calcDefense} autoLoad /></Fold>
+              <Fold title="방어구 세트 조합 — 카루타·앱솔·아케인·에테르넬"><ArmorSetsPanel key={`as-${settings?.stars?.join()}`} name={name} defense={calcDefense} autoLoad stars={settings?.stars} /></Fold>
+              <Fold title="다른 템으로 갈아타기 — 세트 효과까지"><SwapsPanel key={`sw-${settings?.stars?.join()}`} name={name} defense={calcDefense} autoLoad stars={settings?.stars} /></Fold>
               <Fold title="목표 보스 배율까지의 순서"><TargetRoadmapPanel name={name} defense={calcDefense} /></Fold>
             </div>
           )}

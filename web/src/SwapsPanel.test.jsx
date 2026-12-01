@@ -72,3 +72,16 @@ describe("swaps panel", () => {
     expect(marketText(row({ market: undefined }))).toBe("—");
   });
 });
+
+
+describe("SwapsPanel — 구간에 맞춘 성(2026-12-01)", () => {
+  it("페이지가 넘긴 목표 성만 고를 수 있고, 18성이 없으면 둘째 칸으로 묻는다", async () => {
+    const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ swaps: [], starforce: 12, note: "" }));
+    render(<SwapsPanel name="저레벨" defense={100} autoLoad stars={[10, 12, 15, 17]} />);
+    await act(async () => {});
+    const sel = screen.getByRole("combobox");
+    expect([...sel.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["10성", "12성", "15성", "17성"]);
+    expect(sel).toHaveValue("12");
+    expect(String(f.mock.calls[0][0])).toContain("starforce=12");
+  });
+});
