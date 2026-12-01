@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen } from "@testing-library/react";
-import App from "./App.jsx";
+import App, { titleFor } from "./App.jsx";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState(null, "", "/"); localStorage.clear(); });
 
@@ -65,5 +65,18 @@ describe("본문으로 건너뛰기(2026-10-17 점검: 누르면 첫 화면으�
     fireEvent.click(screen.getByRole("link", { name: "본문으로 건너뛰기" }));
     expect(window.location.pathname).toBe("/calc");
     expect(document.activeElement).toBe(document.getElementById("main"));
+  });
+});
+
+describe("탭 제목(2026-12-02 검색 등록)", () => {
+  it("화면마다 다른 제목", () => {
+    expect(titleFor({ page: "home" })).toBe("메이플 장비 최적화");
+    expect(titleFor({ page: "character", name: "레테", tab: "upgrade" })).toBe("레테 업그레이드 — 메이플 장비 최적화");
+    expect(titleFor({ page: "calc" })).toBe("스타포스·큐브 계산기 — 메이플 장비 최적화");
+  });
+  it("주소를 열면 문서 제목이 바뀐다", () => {
+    window.history.replaceState(null, "", "/calc");
+    render(<App />);
+    expect(document.title).toBe("스타포스·큐브 계산기 — 메이플 장비 최적화");
   });
 });

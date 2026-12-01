@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useRoute } from "./router.js";
 import TopBar from "./layout/TopBar.jsx";
 import Home from "./pages/Home.jsx";
@@ -7,8 +8,20 @@ import Admin from "./pages/Admin.jsx";
 import FeedbackBox from "./FeedbackBox.jsx";
 
 // 주소(/, /c/<닉네임>?tab=, /calc, /admin) → 화면. 관리자 화면은 메뉴에 두지 않는다.
+const SITE = "메이플 장비 최적화";
+const TAB_LABEL = { summary: "요약", upgrade: "업그레이드", calc: "계산기" };
+
+// 탭 제목(2026-12-02 검색 등록): 화면마다 달라야 검색 결과·브라우저 탭에서 구분된다
+export function titleFor(route) {
+  if (route.page === "character") return `${route.name} ${TAB_LABEL[route.tab] || ""} — ${SITE}`.replace("  ", " ");
+  if (route.page === "calc") return `스타포스·큐브 계산기 — ${SITE}`;
+  if (route.page === "admin") return `관리자 — ${SITE}`;
+  return SITE;
+}
+
 export default function App() {
   const route = useRoute();
+  useEffect(() => { document.title = titleFor(route); }, [route]);
   return (
     <>
       <a className="skip-link" href="#main"
