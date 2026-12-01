@@ -564,3 +564,15 @@ def test_consult_opens_on_a_star_that_fits_the_characters_tier(tmp_path, clock):
         assert row["same"] <= row["epic2"] <= row["unique2"] <= row["legend2"]
         epic = next(b for b in d["builds"] if b["starforce"] == star and b["potential"] == "epic2")
         assert all(x["goal"] is None or x["goal"]["cost"] > 0 for x in epic["buy"])
+
+
+def test_budget_plan_spends_the_money_and_events_never_lower_the_total(tmp_path, clock):
+    """2026-12-01 점검(저장해 둔 실제 캐릭터 128명): 샤이닝을 켜면 가진 메소 합계가 오히려 낮아지는 캐릭터가 12명 있었다(최대 −9%).
+    까닭 둘 — 계획이 120단계에서 멈춰 300억 중 184억이 남았고(강화가 싸지면 작은 단계가 많아진다), 효율 순으로 채우다 큰 한 단계가 밀렸다.
+    이제 메소를 넣으면 300단계까지 보고, 처음 건너뛴 단계를 먼저 하는 계획과 견줘 큰 쪽을 쓴다."""
+    c = make(tmp_path, clock)
+    for budget in (100e8, 300e8, 1000e8):
+        plain = c.get("/api/character/x/budget-roadmap", params={"budget": budget}).json()
+        shining = c.get("/api/character/x/budget-roadmap", params={"budget": budget, "sf": "shining"}).json()
+        assert shining["gain_pct"] >= plain["gain_pct"] - 1e-6, (budget, plain["gain_pct"], shining["gain_pct"])
+        assert len(plain["steps"]) < 300                         # 단계 상한이 아니라 메소에서 멈춘다

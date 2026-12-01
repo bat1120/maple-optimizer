@@ -45,14 +45,14 @@ def apply_star(it, target: int):
 
 def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed, current_ratio: float,
                    target_ratio: float, max_steps: int = 120, keep_crit: bool = True,
-                   budget: float | None = None, flames: bool = False) -> dict:
+                   budget: float | None = None, flames: bool = False, prefer: tuple | None = None) -> dict:
     """keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
     넥슨 스탯창 크확에는 직업 스킬 크확이 빠져 있어 여유분을 알 수 없다(2026-10-09)."""
     events = events or Events()
     need = target_ratio / current_ratio if current_ratio > 0 else float("inf")
     out = {"current_ratio": current_ratio, "target_ratio": target_ratio, "needed_multiplier": need, "steps": [],
            "reached": need <= 1, "final_ratio": current_ratio, "total_cost": 0.0, "changed": {}, "hexa_stat": {},
-           "symbols": {}, "skipped_first": None, "cube_candidates": [], "hexa_type_extra": None}
+           "symbols": {}, "skipped_first": None, "skipped_key": None, "cube_candidates": [], "hexa_type_extra": None}
     if need <= 1:
         return out
     pl = _Planner(snap, setting, boss, catalog, None, events.miracle)
@@ -196,7 +196,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
     guard = 0
     while step_no < max_steps and cands and true_mult() < need and guard < max_steps * 200:
         guard += 1
-        key = max(cands, key=lambda k: cands[k]["per_100m"])
+        # prefer: 이 후보를 효율 순서와 상관없이 먼저 한다(예산 모드에서 '큰 한 단계를 먼저'와 견주려고 — 2026-12-01)
+        key = prefer if prefer in cands else max(cands, key=lambda k: cands[k]["per_100m"])
         if fresh.get(key) != step_no:  # 이번 단계에 아직 안 쟀으면 다시 재고, 순위가 바뀌면 다음 후보를 본다(지연 탐욕)
             p = refresh(cands[key])
             if p is None or p["delta_pct"] <= 0:
@@ -205,9 +206,12 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             cands[key], fresh[key] = p, step_no
             continue
         p = cands.pop(key)
+        if key == prefer:
+            prefer = None
         if budget is not None and out["total_cost"] + p["cost"] > budget:  # 남은 돈으로 못 산다 → 건너뛰고 다음 효율 후보
             if out["skipped_first"] is None:
                 out["skipped_first"] = {k: v for k, v in p.items() if not k.startswith("_")}
+                out["skipped_key"] = key
             continue
         step_no += 1
         if p["path"] in ("스타포스", "큐브"):

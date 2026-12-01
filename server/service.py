@@ -435,7 +435,7 @@ def vision_items(snap: CharacterSnapshot | None, setting: Setting | None, defens
 @with_basis
 def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, current_ratio: float,
                    target_ratio: float, events=None, budget: float | None = None, flames: bool = False,
-                   max_steps: int = 120) -> dict:
+                   max_steps: int = 120, prefer: tuple | None = None) -> dict:
     """목표 배율 로드맵 + 사람이 읽는 장비 변화량(변화량 복사: 큐브·스타포스·HEXA 스탯·심볼. HEXA 코어는 칸이 없어 빠진다)."""
     from engine.market.events import Events
     from engine.market.hexa_paths import _block, _lines
@@ -446,7 +446,8 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     events = events or Events()
     b = boss(defense)
     chosen = rank_settings(snap, b, CATALOG)[0][0]
-    r = build(snap, chosen, b, CATALOG, events, observed or [], current_ratio, target_ratio, max_steps=max_steps, budget=budget, flames=flames)
+    r = build(snap, chosen, b, CATALOG, events, observed or [], current_ratio, target_ratio, max_steps=max_steps, budget=budget, flames=flames,
+              prefer=prefer)
     job = job_profile(snap.character_class)
     extra = None
     for core in snap.hexa_stat:
@@ -479,7 +480,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "current_ratio": current_ratio, "target_ratio": target_ratio, "needed_multiplier": r["needed_multiplier"],
             "reached": r["reached"], "final_ratio": r["final_ratio"], "total_cost": r["total_cost"],
             "total_cost_text": meso_text(r["total_cost"]), "steps": steps, "equipment_steps": eq,
-            "scouter": scouter, "hexa_core_multiplier": mult_core, "skipped_first": r["skipped_first"],
+            "scouter": scouter, "hexa_core_multiplier": mult_core, "skipped_first": r["skipped_first"], "skipped_key": r.get("skipped_key"),
             "cube_candidates": r["cube_candidates"],
             "note": ("스페어 값·썬데이 이벤트·추옵(환생의 불꽃)은 아직 로드맵에 넣지 않아요 — 실제 비용은 이보다 클 수 있어요. "
                      "배율은 실딜 %만큼 비례해서 오른다고 본 추정이에요(레벨 보정은 그대로, 포스 보정은 고른 보스의 요구 포스로 계산 — 심볼로 포스가 오르면 실딜에 들어가요). 스타포스는 한 성씩, 심볼은 한 레벨씩 이어서"
@@ -494,6 +495,9 @@ _BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target",
                 "cost_text", "delta_pct", "per_100m", "total_cost_text")
 
 
+BUDGET_STEPS = 300
+
+
 def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, budget: float | None = None,
                    steps: int | None = None, events=None) -> dict:
     """업그레이드 계획 하나(2026-11-23 사용자: 계획 하나로 합친다). 목표 배율 로드맵 엔진의 예산 모드 —
@@ -503,9 +507,17 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
         raise ValueError(f"budget은 메소 정수다(50억 → 5000000000). {budget}는 억·만 단위로 넣은 것 같다 — 메소로 다시 넣는다")
     from engine.market.recommend import _route
     from engine.stats.residual import preset_items
-    limit = max(1, min(int(steps), 120)) if steps else (120 if budget is not None else PLAN_STEPS)
+    # 가진 메소를 넣었으면 단계 상한을 300으로(2026-12-01 점검: 120단계에서 멈춰 300억 중 184억이 남은 채 끝난 캐릭터가 있었다 — 샤이닝으로
+    # 강화가 싸지면 작은 단계가 많아져 그 상한에 먼저 걸린다). 메소를 안 넣은 기본 화면은 전과 같다
+    limit = max(1, min(int(steps), 120)) if steps else (BUDGET_STEPS if budget is not None else PLAN_STEPS)
     # events(2026-11-30 사용자: 샤타포스가 적용이 안 되어 있다): 스타포스 이벤트(샤이닝 = 30% 할인 + 21성 이하 파괴 30% 감소 등)를 강화 단계 비용에 넣는다
     r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit)
+    # 효율 순으로 채우면 큰 한 단계가 예산 밖으로 밀려 합계가 낮아질 수 있다(2026-12-01 점검: 샤이닝을 켜 강화가 싸지자 300억 합계가
+    # +67.2% → +61.0%로 내려간 캐릭터가 있었다). 처음 건너뛴 단계를 먼저 하는 계획도 재서 누적 실딜이 큰 쪽을 쓴다
+    if budget is not None and r.get("skipped_key") and r["skipped_first"]["cost"] <= budget:
+        alt = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, prefer=r["skipped_key"])
+        if alt["steps"] and (not r["steps"] or alt["steps"][-1]["multiplier"] > r["steps"][-1]["multiplier"] + 1e-9):
+            r = alt
     worn = preset_items(snap, r["evaluation_setting"]["equipment"])
 
     def brief(s):
