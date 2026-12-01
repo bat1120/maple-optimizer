@@ -22,7 +22,7 @@ export default function TopBar({ route }) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <a className="logo" href="#/"><LogoMark /><span className="logo-text">메이플 장비 최적화</span></a>
+        <a className="logo" href="/"><LogoMark /><span className="logo-text">메이플 장비 최적화</span></a>
         {route.page !== "home" && (
           <form role="search" className="topbar-search" onSubmit={submit}>
             <Icon name="search" size={16} className="field-icon" />
@@ -31,10 +31,10 @@ export default function TopBar({ route }) {
           </form>
         )}
         {route.page !== "home" && (
-          <a className="mobile-search" href="#/" aria-label="캐릭터 검색"><Icon name="search" size={20} /></a>
+          <a className="mobile-search" href="/" aria-label="캐릭터 검색"><Icon name="search" size={20} /></a>
         )}
         <nav className="topbar-nav" aria-label="주요 메뉴">
-          <a className="nav-link" href="#/calc" aria-current={route.page === "calc" ? "page" : undefined}>
+          <a className="nav-link" href="/calc" aria-current={route.page === "calc" ? "page" : undefined}>
             <Icon name="calc" size={16} />계산기
           </a>
           <button type="button" className="ghost theme-toggle" onClick={cycle} aria-label={`테마: ${THEME_LABEL[theme]}`}

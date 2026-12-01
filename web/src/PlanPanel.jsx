@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getBudgetRoadmap, getSwaps, SF_EVENTS, SHINING } from "./api.js";
 import { useAbbr } from "./abbr.js";
 import { formatMeso, parsePrice } from "./format.js";
-import { hashFor } from "./router.js";
+import { hrefFor } from "./router.js";
 import { stepName } from "./flow.js";
 import { EmptyState, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 
@@ -253,7 +253,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                           <button type="button" className={open === i || i === firstBuy ? "small" : "ghost small"} aria-expanded={open === i} onClick={() => toggle(i)}>
                             {open === i ? "접기" : "경매장에서 찾기"}</button>
                         ) : s.path === "큐브" ? (
-                          <a className="button-ghost" href={hashFor({ page: "character", name, tab: "calc" })}>큐브 비용 계산</a>
+                          <a className="button-ghost" href={hrefFor({ page: "character", name, tab: "calc" })}>큐브 비용 계산</a>
                         ) : null}
                       </span>
                     </div>

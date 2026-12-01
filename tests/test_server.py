@@ -240,6 +240,24 @@ def test_index_page_is_not_cached_but_hashed_assets_are(tmp_path, clock):
     assert "no-cache" not in (c.get("/assets/index-abc.js").headers.get("cache-control") or "")
 
 
+def test_page_addresses_without_hash_open_the_app(tmp_path, clock):
+    """2026-12-02 사용자: URL에 # 쓰지 말 것 — /c/<닉네임>·/calc·/admin을 바로 열거나 새로고침해도 화면(index.html)을 준다."""
+    web = tmp_path / "dist"
+    web.mkdir()
+    (web / "index.html").write_text("<html>app</html>", encoding="utf-8")
+    c = make(tmp_path, clock, static_dir=str(web))
+    for path in ("/c/%EB%A0%88%ED%85%8C", "/c/%EB%A0%88%ED%85%8C?tab=upgrade", "/calc", "/admin"):
+        r = c.get(path)
+        assert r.status_code == 200 and r.text == "<html>app</html>", path
+        assert r.headers.get("cache-control") == "no-cache"
+    page = c.get("/calc")
+    csp = page.headers["content-security-policy"]                     # 2026-12-02 보안 점검: 화면에는 보안 정책
+    assert "script-src 'self';" in csp and "frame-ancestors 'none'" in csp and "unsafe-eval" not in csp
+    assert "camera=()" in page.headers["permissions-policy"] and "display-capture=(self)" in page.headers["permissions-policy"]
+    assert c.get("/api/character/x").json()["character_class"]      # API는 그대로
+    assert c.get("/nothing-here").status_code == 404                 # 모르는 주소는 그대로 404
+
+
 def test_optional_endpoints_may_be_empty(tmp_path, clock):
     """2026-10-08 회귀: 연무장 기록·HEXA 같은 선택 데이터가 비어 있어도(None) 조회는 된다 — 필수 데이터만 '없음' 판정."""
     def src(_):

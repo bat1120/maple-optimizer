@@ -3,7 +3,7 @@ import { getRoadmap } from "./api.js";
 import { formatMeso, formatPct, settingLabel } from "./format.js";
 import { EmptyState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 import { gradeClass } from "./character/grades.js";
-import { hashFor } from "./router.js";
+import { hrefFor } from "./router.js";
 
 // 전체 부위 로드맵: 부위마다 잠재·에디의 '다음 단계'(실딜이 처음 0.1% 이상 오르는 등급·줄 수)와 모든 단계를 보여 준다.
 const KINDS = ["잠재", "에디"];
@@ -113,7 +113,7 @@ export default function RoadmapPanel({ name, defense, autoLoad = false, active =
                       )) : (
                         // 경매장에서 못 사는 템(5회차: 다음 행동이 없었다) → 같은 자리·같은 모양으로 큐브 비용 계산기
                         <>
-                          <a className={i === 0 ? "button-link" : "button-ghost"} href={hashFor({ page: "character", name, tab: "calc" })}>큐브 비용 계산하기</a>
+                          <a className={i === 0 ? "button-link" : "button-ghost"} href={hrefFor({ page: "character", name, tab: "calc" })}>큐브 비용 계산하기</a>
                           <span className="muted small">경매장 구매 불가 템 — 지금 템에 큐브</span>
                         </>
                       )}

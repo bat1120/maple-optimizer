@@ -6,7 +6,7 @@
     {
       "id": "home",
       "title": "홈 — 닉네임 검색창",
-      "url": "/#/",
+      "url": "/",
       "ready": "!!document.querySelector('.hero-search')",
       "expect": [
         {
@@ -15,14 +15,14 @@
         },
         {
           "what": "계산기로 가는 바로가기가 있다",
-          "js": "!!document.querySelector('a.index-row[href=\"#/calc\"]')"
+          "js": "!!document.querySelector('a.index-row[href=\"/calc\"]')"
         }
       ]
     },
     {
       "id": "search",
       "title": "홈에서 닉네임을 검색하면 캐릭터 화면으로 간다",
-      "url": "/#/",
+      "url": "/",
       "ready": "!!document.querySelector('.hero-search')",
       "steps": [
         {
@@ -33,13 +33,13 @@
         },
         {
           "press": "Enter",
-          "wait": "location.hash.startsWith('#/c/') && document.querySelectorAll('.equip-grid button.slot').length > 5"
+          "wait": "location.pathname.startsWith('/c/') && document.querySelectorAll('.equip-grid button.slot').length > 5"
         }
       ],
       "expect": [
         {
           "what": "주소가 그 캐릭터 화면이다",
-          "js": "decodeURIComponent(location.hash).startsWith('#/c/{character}')"
+          "js": "decodeURIComponent(location.pathname).startsWith('/c/{character}')"
         },
         {
           "what": "장비 칸이 그려졌다",
@@ -50,7 +50,7 @@
     {
       "id": "summary",
       "title": "캐릭터 요약 — 장비창·스탯·1순위 추천",
-      "url": "/#/c/{character}?tab=summary",
+      "url": "/c/{character}?tab=summary",
       "ready": "document.querySelectorAll('.equip-grid button.slot').length > 5 && !document.querySelector('.top-pick[aria-busy=true]')",
       "expect": [
         {
@@ -82,7 +82,7 @@
     {
       "id": "summary-tooltip",
       "title": "장비 칸을 누르면 툴팁이 뜬다",
-      "url": "/#/c/{character}?tab=summary",
+      "url": "/c/{character}?tab=summary",
       "ready": "document.querySelectorAll('.equip-grid button.slot').length > 5 && !document.querySelector('.top-pick[aria-busy=true]')",
       "steps": [
         {
@@ -100,7 +100,7 @@
     {
       "id": "upgrade",
       "title": "업그레이드 — 내 업그레이드 계획(무엇부터, 어디서)",
-      "url": "/#/c/{character}?tab=upgrade",
+      "url": "/c/{character}?tab=upgrade",
       "ready": "document.querySelectorAll('.plan-steps li.plan-row').length > 0 && !!document.querySelector('.consult-headline')",
       "settle": 3000,
       "expect": [
@@ -141,7 +141,7 @@
     {
       "id": "calc-tab",
       "title": "캐릭터 계산 탭",
-      "url": "/#/c/{character}?tab=calc",
+      "url": "/c/{character}?tab=calc",
       "ready": "document.querySelector('nav.tabs [role=tab][aria-selected=true]')?.getAttribute('href')?.includes('tab=calc')",
       "settle": 1500,
       "expect": [
@@ -154,7 +154,7 @@
     {
       "id": "calc",
       "title": "캐릭터 없이 쓰는 계산기(스타포스·큐브)",
-      "url": "/#/calc",
+      "url": "/calc",
       "ready": "!!document.querySelector('.calc-grid')",
       "expect": [
         {
@@ -166,7 +166,7 @@
     {
       "id": "not-found",
       "title": "없는 닉네임 — 안내와 다시 검색",
-      "url": "/#/c/없는캐릭터zq9?tab=summary",
+      "url": "/c/없는캐릭터zq9?tab=summary",
       "ready": "!!document.querySelector('[role=alert]')",
       "allow_status": [
         404
@@ -190,7 +190,7 @@
         "pc",
         "mobile"
       ],
-      "url": "/#/c/{character}?tab=summary",
+      "url": "/c/{character}?tab=summary",
       "ready": "!!document.querySelector('.agent-fold > summary')",
       "steps": [
         {
@@ -233,7 +233,7 @@
     {
       "id": "budget",
       "title": "내 업그레이드 계획 — 가진 메소를 넣으면 그 안에서 끊는다",
-      "url": "/#/c/{character}?tab=upgrade",
+      "url": "/c/{character}?tab=upgrade",
       "ready": "!!document.querySelector('.plan-panel .budget-quick button') && document.querySelectorAll('.plan-steps li.plan-row').length > 0",
       "steps": [
         {
@@ -271,7 +271,7 @@
       "devices": [
         "pc"
       ],
-      "url": "/#/c/{character}?tab=upgrade",
+      "url": "/c/{character}?tab=upgrade",
       "ready": "!!document.querySelector('.plan-act button')",
       "steps": [
         {

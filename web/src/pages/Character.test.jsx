@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import Character from "./Character.jsx";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); window.location.hash = ""; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); window.history.replaceState(null, "", "/"); });
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 const item = (slot, name, extra = {}) => ({ slot, name, starforce: 22, icon: null, potential_grade: "레전드리",
@@ -189,7 +189,7 @@ describe("character page", () => {
     const planCalls = f.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("/budget-roadmap"));
     expect(planCalls.length).toBeGreaterThan(0);
     expect(planCalls.every((u) => !u.includes("steps="))).toBe(true);
-    expect(within(pick).getByRole("link", { name: /갈아타기·업그레이드 계획 보기/ })).toHaveAttribute("href", `#/c/${encodeURIComponent("내신부레테")}?tab=upgrade`);
+    expect(within(pick).getByRole("link", { name: /갈아타기·업그레이드 계획 보기/ })).toHaveAttribute("href", `/c/${encodeURIComponent("내신부레테")}?tab=upgrade`);
   });
 
   it("세팅 순위: 1위 메달", async () => {
@@ -203,7 +203,7 @@ describe("character page", () => {
     const f = mockApi();
     const { rerender } = render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
     await screen.findByRole("heading", { name: "내신부레테" });
-    expect(screen.getByRole("tab", { name: "업그레이드" })).toHaveAttribute("href", `#/c/${encodeURIComponent("내신부레테")}?tab=upgrade`);
+    expect(screen.getByRole("tab", { name: "업그레이드" })).toHaveAttribute("href", `/c/${encodeURIComponent("내신부레테")}?tab=upgrade`);
     await act(async () => { rerender(<Character route={{ page: "character", name: "내신부레테", tab: "upgrade" }} />); });
     // 업그레이드 탭: 계획만 바로 계산, 나머지는 펼칠 때(2026-10-17 점검: 들어가자마자 요청이 몰려 분당 한도)
     const called = (k) => f.mock.calls.some((c) => String(c[0]).includes(k));

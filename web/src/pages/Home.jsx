@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { hashFor, navigate } from "../router.js";
+import { hrefFor, navigate } from "../router.js";
 import { addRecent, clearRecent, closeHint, hintClosed, loadRecent } from "../recent.js";
 import { getMarketStats } from "../api.js";
 import Icon from "../ui/icons.jsx";
@@ -48,7 +48,7 @@ export default function Home() {
         {recent.length > 0 && (
           <div className="recent" aria-label="최근 검색">
             <span className="recent-label">최근 검색</span>
-            {recent.map((n) => <a key={n} className="chip chip-link" href={hashFor({ page: "character", name: n })}>{n}</a>)}
+            {recent.map((n) => <a key={n} className="chip chip-link" href={hrefFor({ page: "character", name: n })}>{n}</a>)}
             <button type="button" className="link-button" onClick={() => setRecent(clearRecent())}>지우기</button>
           </div>
         )}
@@ -74,7 +74,7 @@ export default function Home() {
 
         <section className="home-index" aria-label="바로가기">
           <h2 className="index-title">캐릭터 없이 쓰는 도구</h2>
-          <a className="index-row" href="#/calc">
+          <a className="index-row" href="/calc">
             <strong>스타포스·큐브 계산기</strong>
             <span className="muted small">기대 비용·파괴 횟수, 잠재 재설정 기대비용, 매물 vs 직작 — 캐릭터 없이도 돼요</span>
             <Icon name="chevron" size={16} className="index-go" />

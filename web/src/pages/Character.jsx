@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBosses, getCharacter, getSettingPower, getSettings } from "../api.js";
 import AgentPanel from "../AgentPanel.jsx";
-import { hashFor, navigate } from "../router.js";
+import { hrefFor, navigate } from "../router.js";
 import { addRecent, rememberVisit, visitChanges } from "../recent.js";
 import BottomTabs, { TAB_ICON, TAB_LABEL } from "../layout/BottomTabs.jsx";
 import ProfileCard from "../character/ProfileCard.jsx";
@@ -290,7 +290,7 @@ export default function Character({ route }) {
       {busy && !summary && <Skeleton />}
       {error && (error.status === 404 ? <NotFound name={name} /> : (
         <ErrorState message={error.message} onRetry={load}>
-          잠시 뒤에 다시 시도해 주세요. <a href="#/">첫 화면으로</a>
+          잠시 뒤에 다시 시도해 주세요. <a href="/">첫 화면으로</a>
         </ErrorState>
       ))}
       {summary && (
@@ -325,12 +325,12 @@ export default function Character({ route }) {
           </details>
           <nav className="tabs" role="tablist" aria-label="캐릭터 화면 탭">
             {Object.entries(TAB_LABEL).map(([t, label]) => (
-              <a key={t} role="tab" aria-selected={tab === t} href={hashFor({ page: "character", name, tab: t })}>
+              <a key={t} role="tab" aria-selected={tab === t} href={hrefFor({ page: "character", name, tab: t })}>
                 <Icon name={TAB_ICON[t]} size={16} />{label}
               </a>
             ))}
           </nav>
-          {tab === "summary" && <FlowSteps current={0} go={hashFor({ page: "character", name, tab: "upgrade" })} />}
+          {tab === "summary" && <FlowSteps current={0} go={hrefFor({ page: "character", name, tab: "upgrade" })} />}
           {tab !== "upgrade" && <TabIntro tab={tab} />}
           {tab === "summary" && (
             <div className="summary-grid">

@@ -3,15 +3,15 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import TopBar from "./TopBar.jsx";
 import BottomTabs from "./BottomTabs.jsx";
 
-afterEach(() => { cleanup(); localStorage.clear(); window.location.hash = ""; document.documentElement.removeAttribute("data-theme"); });
+afterEach(() => { cleanup(); localStorage.clear(); window.history.replaceState(null, "", "/"); document.documentElement.removeAttribute("data-theme"); });
 
 describe("top bar", () => {
   it("로고는 첫 화면으로, 검색하면 캐릭터 주소로 간다", () => {
     render(<TopBar route={{ page: "calc" }} />);
-    expect(screen.getByRole("link", { name: /메이플 장비 최적화/ })).toHaveAttribute("href", "#/");
+    expect(screen.getByRole("link", { name: /메이플 장비 최적화/ })).toHaveAttribute("href", "/");
     fireEvent.change(screen.getByRole("searchbox", { name: "캐릭터 검색" }), { target: { value: "내신부레테" } });
     fireEvent.submit(screen.getByRole("search"));
-    expect(window.location.hash).toBe(`#/c/${encodeURIComponent("내신부레테")}`);
+    expect(window.location.pathname).toBe(`/c/${encodeURIComponent("내신부레테")}`);
   });
   it("첫 화면에서는 작은 검색창을 숨긴다(가운데 큰 검색창이 있다)", () => {
     render(<TopBar route={{ page: "home" }} />);
@@ -36,6 +36,6 @@ describe("bottom tabs", () => {
     const links = screen.getAllByRole("link");
     expect(links.map((a) => a.textContent)).toEqual(["요약", "업그레이드", "계산기"]);
     expect(links[1]).toHaveAttribute("aria-current", "page");
-    expect(links[2]).toHaveAttribute("href", `#/c/${encodeURIComponent("레테")}?tab=calc`);
+    expect(links[2]).toHaveAttribute("href", `/c/${encodeURIComponent("레테")}?tab=calc`);
   });
 });

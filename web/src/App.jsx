@@ -6,7 +6,7 @@ import Calc from "./pages/Calc.jsx";
 import Admin from "./pages/Admin.jsx";
 import FeedbackBox from "./FeedbackBox.jsx";
 
-// 주소(#/, #/c/<닉네임>?tab=, #/calc, #/admin) → 화면. 관리자 화면은 메뉴에 두지 않는다.
+// 주소(/, /c/<닉네임>?tab=, /calc, /admin) → 화면. 관리자 화면은 메뉴에 두지 않는다.
 export default function App() {
   const route = useRoute();
   return (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getBudgetRoadmap } from "../api.js";
 import { formatPct } from "../format.js";
-import { hashFor } from "../router.js";
+import { hrefFor } from "../router.js";
 import { HOW, stepLabel } from "../PlanPanel.jsx";
 import Icon from "../ui/icons.jsx";
 
@@ -34,7 +34,7 @@ export default function TopPick({ name, defense, after = false }) {
             <span className="muted"> · 평균 {top.cost_text} · 실딜 {formatPct(top.delta_pct)}</span></span>
         </span>
       )}
-      <a className="top-pick-go" href={hashFor({ page: "character", name, tab: "upgrade" })}>갈아타기·업그레이드 계획 보기<Icon name="chevron" size={14} /></a>
+      <a className="top-pick-go" href={hrefFor({ page: "character", name, tab: "upgrade" })}>갈아타기·업그레이드 계획 보기<Icon name="chevron" size={14} /></a>
     </section>
   );
 }

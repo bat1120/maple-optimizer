@@ -20,21 +20,21 @@ const MAX_H = 3200; // 전체 페이지 캡처 높이 상한(판사가 읽기 �
 const c = encodeURIComponent(NAME);
 // ready: 이 조건이 참이 되면 다 그려진 것(API 응답까지). act: 찍기 전에 할 동작.
 export const SCREENS = [
-  { id: "home", url: "/#/", ready: "!!document.querySelector('.hero-search')" },
-  { id: "summary", url: `/#/c/${c}?tab=summary`, ready: "document.querySelectorAll('.equip-grid button.slot').length > 5 && !document.querySelector('.top-pick[aria-busy=true]')" },
-  { id: "summary-tooltip", url: `/#/c/${c}?tab=summary`, ready: "document.querySelectorAll('.equip-grid button.slot').length > 5 && !document.querySelector('.top-pick[aria-busy=true]')",
+  { id: "home", url: "/", ready: "!!document.querySelector('.hero-search')" },
+  { id: "summary", url: `/c/${c}?tab=summary`, ready: "document.querySelectorAll('.equip-grid button.slot').length > 5 && !document.querySelector('.top-pick[aria-busy=true]')" },
+  { id: "summary-tooltip", url: `/c/${c}?tab=summary`, ready: "document.querySelectorAll('.equip-grid button.slot').length > 5 && !document.querySelector('.top-pick[aria-busy=true]')",
     act: "document.querySelector('.equip-grid button.slot').click()", after: "!!document.querySelector('.tooltip')" },
-  { id: "upgrade", url: `/#/c/${c}?tab=upgrade`, ready: "document.querySelectorAll('.plan-row').length > 0", settle: 1500 },
+  { id: "upgrade", url: `/c/${c}?tab=upgrade`, ready: "document.querySelectorAll('.plan-row').length > 0", settle: 1500 },
   // 내 메소로 어디까지(2026-11-23): 50억을 눌러 결과가 나온 상태를 찍는다
-  { id: "budget", url: `/#/c/${c}?tab=upgrade`, ready: "!!document.querySelector('.budget-quick button') && document.querySelectorAll('.plan-row').length > 0",
+  { id: "budget", url: `/c/${c}?tab=upgrade`, ready: "!!document.querySelector('.budget-quick button') && document.querySelectorAll('.plan-row').length > 0",
     act: "[...document.querySelectorAll('.budget-quick button')].find(b => b.textContent === '50억').click()", after: "!!document.querySelector('.budget-headline')" },
   // 계획의 경매장 줄을 열고 화면 공유 칸까지 연 상태(2·3단계) — 2026-11-23
-  { id: "auction", url: `/#/c/${c}?tab=upgrade`, ready: "!!document.querySelector('.plan-act button')",
+  { id: "auction", url: `/c/${c}?tab=upgrade`, ready: "!!document.querySelector('.plan-act button')",
     act: "document.querySelector('.plan-act button').click(); setTimeout(() => document.querySelector('.plan-detail button.rank-copy')?.click(), 400)",
     after: "!!document.querySelector('.plan-watch details[open]')" },
-  { id: "calc", url: "/#/calc", ready: "!!document.querySelector('.calc-grid')" },
-  { id: "scouter", url: "/#/scouter", ready: "!!document.querySelector('.scouter-page, h1')" },
-  { id: "error", url: `/#/c/${encodeURIComponent("없는캐릭터zq9")}?tab=summary`, ready: "!!document.querySelector('[role=alert]')" },
+  { id: "calc", url: "/calc", ready: "!!document.querySelector('.calc-grid')" },
+  { id: "scouter", url: "/scouter", ready: "!!document.querySelector('.scouter-page, h1')" },
+  { id: "error", url: `/c/${encodeURIComponent("없는캐릭터zq9")}?tab=summary`, ready: "!!document.querySelector('[role=alert]')" },
 ];
 const DEVICES = [
   { id: "pc", width: 1366, height: 900, mobile: false },

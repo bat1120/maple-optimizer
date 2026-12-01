@@ -12,7 +12,7 @@ from collections.abc import Callable
 import json
 
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from engine.market.listing import InvalidPrice, NoDamage
@@ -32,6 +32,11 @@ from server.schemas import CraftIn, CubeIn, ListingsIn, OptimizeIn, StarforceIn
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # 갈아타기·세트 조합에 가정할 수 있는 스타포스 — 목표 세팅 컨설팅이 구간마다 쓰는 성 전부(2026-12-01: 낮은 구간 10·12·15성, 높은 구간 23~30성)
 SWAP_STARS = (10, 12, 15, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30)
+
+
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+       "font-src 'self' data: https://cdn.jsdelivr.net; img-src 'self' data: blob: https://open.api.nexon.com; "
+       "connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 
 
 class ApiError(Exception):
@@ -974,7 +979,21 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             path = request.url.path
             if not path.startswith(("/api/", "/assets/")):
                 response.headers["Cache-Control"] = "no-cache"
+            if (response.headers.get("content-type") or "").startswith("text/html"):
+                # 보안 정책(2026-12-02 점검): 스크립트는 이 사이트 파일만, 그림은 넥슨 이미지·잘라 낸 툴팁(data:)만,
+                # 글꼴은 Pretendard(jsdelivr)만, 다른 사이트에 끼워 넣기 금지. 화면 공유(display-capture)만 쓰고 카메라·마이크·위치는 끈다
+                response.headers["Content-Security-Policy"] = CSP
+                response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), display-capture=(self)"
             return response
+
+        # 화면 주소(2026-12-02 사용자: URL에 # 쓰지 말 것) — /c/<닉네임>·/calc·/admin을 바로 열거나 새로고침해도 화면을 준다
+        index_html = pathlib.Path(static_dir, "index.html")
+
+        @app.get("/c/{name:path}", include_in_schema=False)
+        @app.get("/calc", include_in_schema=False)
+        @app.get("/admin", include_in_schema=False)
+        def _spa(name: str | None = None):
+            return FileResponse(index_html, media_type="text/html")
 
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="web")  # API 라우트 뒤에 둔다
     return app
