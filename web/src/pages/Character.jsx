@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getBosses, getCharacter, getSettingPower, getSettings } from "../api.js";
 import AgentPanel from "../AgentPanel.jsx";
 import { hashFor, navigate } from "../router.js";
-import { addRecent } from "../recent.js";
+import { addRecent, rememberVisit, visitChanges } from "../recent.js";
 import BottomTabs, { TAB_ICON, TAB_LABEL } from "../layout/BottomTabs.jsx";
 import ProfileCard from "../character/ProfileCard.jsx";
 import EquipmentGrid from "../character/EquipmentGrid.jsx";
@@ -184,6 +184,9 @@ export default function Character({ route }) {
   const [bosses, setBosses] = useState(null);
   // 보스 세팅 전투력(2026-11-30): 지금 낀 세팅이 보스 세팅과 다르면, 보스 세팅을 끼고 있던 날의 게임 기록을 서버가 찾는다(뒤에서 — 될 때까지 다시 묻는다)
   const [power, setPower] = useState(null);
+  // 지난 조회와 달라진 것(2026-12-01): 보스 세팅이 정해지고(전투력 기록을 찾았거나 지금 낀 세팅이 보스 세팅이면) 한 번 남기고, 전날까지의 마지막 기록과 견준다
+  const [visit, setVisit] = useState(null);
+  const visitDone = useRef("");
   const bestSetting = settings?.best?.setting;
   const powerKey = bestSetting && summary && !(bestSetting.equipment === summary.active_setting.equipment && bestSetting.hyper === summary.active_setting.hyper
     && bestSetting.ability === summary.active_setting.ability) ? `${name}/${bestSetting.equipment}/${bestSetting.hyper}/${bestSetting.ability}` : null;
@@ -265,6 +268,20 @@ export default function Character({ route }) {
     getBosses().then((r) => setBosses(r?.bosses || [])).catch(() => setBosses([]));
   }, [summary, bosses]);
 
+  useEffect(() => {
+    const bs = settings?.best?.setting;
+    if (!summary || !bs || visitDone.current === name) return;
+    const same = bs.equipment === summary.active_setting.equipment && bs.hyper === summary.active_setting.hyper && bs.ability === summary.active_setting.ability;
+    if (!same && (power == null || power.status === "pending")) return;            // 보스 세팅 전투력을 아직 찾는 중
+    visitDone.current = name;
+    const items = Object.fromEntries((summary.equipment_presets?.[String(bs.equipment)] || []).map((x) => [x.slot, [x.name, x.starforce || 0, x.potential_grade || null]]));
+    const now = { level: summary.level, power: same ? summary.combat_power_reference : power?.status === "found" ? power.value : null, items };
+    const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // 한국 날짜
+    const prev = rememberVisit(name, now, today);
+    setVisit(prev ? { day: prev.day, changes: visitChanges(prev, now) } : null);
+  }, [name, summary, settings, power]);
+  useEffect(() => { visitDone.current = ""; setVisit(null); }, [name]);
+
   return (
     <div className={`character tab-${tab}`}>
       {busy && !summary && <Skeleton />}
@@ -280,6 +297,10 @@ export default function Character({ route }) {
           {lowered != null && (
             <p className="baseline-note small" role="note"><Icon name="info" size={14} />
               방어율 무시가 낮아 방어율 300% 보스에는 피해가 {barely ? "10%도 들어가지 않아요(이 상태로는 오르는 폭이 수천 %로 부풀어요)" : "들어가지 않아요"}. 그래서 방어율 {lowered}% 보스{lowered === 100 ? "(카오스 자쿰이 100%예요)" : ""} 기준으로 계산했어요 — 잡는 보스에 맞게 위에서 바꿀 수 있어요.</p>
+          )}
+          {visit?.changes.length > 0 && (
+            <p className="baseline-note small visit-diff" role="note"><Icon name="trend" size={14} />
+              <span>지난번({visit.day.slice(5).replace("-", "월 ")}일) 조회보다: <strong>{visit.changes.slice(0, 4).join(" · ")}</strong>{visit.changes.length > 4 ? ` 외 ${visit.changes.length - 4}개` : ""}</span></p>
           )}
           {summary.baseline?.buffed && (
             <p className="baseline-note small" role="note"><Icon name="info" size={14} />{summary.baseline.note}</p>

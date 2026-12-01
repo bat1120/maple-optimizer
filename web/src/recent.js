@@ -30,3 +30,45 @@ export function hintClosed() {
 export function closeHint() {
   try { localStorage.setItem(HINT_KEY, "1"); } catch { /* 저장 못 하면 이번 화면에서만 닫힌다 */ }
 }
+
+// 지난 조회와 달라진 것(2026-12-01 화면 평가: 다시 들어올 까닭이 없었다). 이 브라우저에만, 서버로 보내지 않는다.
+// 게임이 준 값만 비교한다(레벨, 보스 세팅의 전투력 기록, 보스 세팅 장비의 성·잠재 등급) — 우리 계산 방식이 바뀌어도 숫자가 흔들리지 않게.
+// 하루에 한 번만 '지난번'으로 넘긴다: 같은 날 여러 번 열어도 비교 대상은 그 전날까지의 마지막 기록이다
+const VISIT_KEY = "maple-optimizer:visits";
+const VISIT_MAX = 30;
+
+export function rememberVisit(name, now, day) {
+  let all = {};
+  try { all = JSON.parse(localStorage.getItem(VISIT_KEY) || "{}") || {}; } catch { all = {}; }
+  const key = String(name).toLowerCase();
+  const had = all[key] || {};
+  const prev = had.last && had.last.day !== day ? had.last : had.prev || null;
+  all[key] = { last: { ...now, day }, prev };
+  const names = Object.keys(all);
+  if (names.length > VISIT_MAX) {
+    names.sort((a, b) => String(all[a].last?.day).localeCompare(String(all[b].last?.day)));
+    for (const n of names.slice(0, names.length - VISIT_MAX)) delete all[n];
+  }
+  try { localStorage.setItem(VISIT_KEY, JSON.stringify(all)); } catch { /* 저장 못 해도 화면은 된다 */ }
+  return prev;
+}
+
+const GRADE = ["레어", "에픽", "유니크", "레전드리"];
+// 지난 기록(prev)과 지금(now)의 차이를 사람이 읽는 줄로. 달라진 것이 없으면 빈 배열
+export function visitChanges(prev, now) {
+  if (!prev || !now) return [];
+  const out = [];
+  if (now.level > prev.level) out.push(`레벨 ${prev.level} → ${now.level}`);
+  if (prev.power && now.power && now.power !== prev.power) {
+    const d = now.power - prev.power;
+    out.push(`보스 세팅 전투력 ${d > 0 ? "+" : "−"}${Math.abs(d).toLocaleString()}`);
+  }
+  for (const [slot, [nm, star, grade]] of Object.entries(now.items || {})) {
+    const p = (prev.items || {})[slot];
+    if (!p) continue;
+    if (p[0] !== nm) out.push(`${slot} ${p[0]} → ${nm}`);
+    else if (star > p[1]) out.push(`${slot} ${p[1]} → ${star}성`);
+    else if (GRADE.indexOf(grade) > GRADE.indexOf(p[2])) out.push(`${slot} 잠재 ${p[2] || "없음"} → ${grade}`);
+  }
+  return out;
+}
