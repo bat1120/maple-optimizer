@@ -1,3 +1,4 @@
+import { useAbbr } from "../abbr.js";
 import { useEffect, useRef, useState } from "react";
 import { gradeClass } from "./grades.js";
 import { EmptyState } from "../ui/Guide.jsx";
@@ -72,10 +73,11 @@ function StatLines({ stats }) {
 
 // 상세 = 게임 툴팁 순서: 별 줄 → 이름 → 스탯 줄 → 잠재 블록 → 에디 블록
 function Detail({ item }) {
+  const abbr = useAbbr();
   return (
     <section className="item-detail tooltip" aria-label={`${item.name} 상세`}>
       <StarRow count={item.starforce} />
-      <h4 className={`tip-name ${gradeClass(item.potential_grade)}`}>{item.name}</h4>
+      <h4 className={`tip-name ${gradeClass(item.potential_grade)}`}>{item.name}{abbr[item.name] && <span className="tip-abbr"> ({abbr[item.name]})</span>}</h4>
       <div className="tip-head">
         {item.icon && <img className={`tip-icon ${gradeClass(item.potential_grade)}`} src={item.icon} alt="" width={48} height={48} />}
         <p className="tip-meta">{item.slot}{item.level ? ` · ${item.level}제` : ""}{item.starforce ? ` · ${item.starforce}성` : ""}</p>

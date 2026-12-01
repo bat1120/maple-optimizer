@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getBudgetRoadmap, getSwaps, SF_EVENTS, SHINING } from "./api.js";
+import { useAbbr } from "./abbr.js";
 import { formatMeso, parsePrice } from "./format.js";
 import { hashFor } from "./router.js";
 import { stepName } from "./flow.js";
@@ -45,6 +46,7 @@ function CopyLink() {
 // 시세는 넥슨이 주지 않아 순서에 끼워 넣지 못한다 — 대신 '얼마 이하면 계획의 몇 번보다 효율이 높은지'(실딜 ÷ 그 단계의 1억당 효율)를 적는다.
 const SET_SHORT = (n) => String(n).replace("의 보스 세트", "").replace(" 세트", "");
 export function SwapChoices({ swaps, steps }) {
+  const abbr = useAbbr();
   if (!swaps) return null;
   const best = new Map();
   for (const r of swaps) if (r.same > 0.05 && (!best.has(r.slot) || r.same > best.get(r.slot).same)) best.set(r.slot, r);
@@ -61,7 +63,7 @@ export function SwapChoices({ swaps, steps }) {
       <ul className="plan-swaps-list">
         {rows.map((r) => (
           <li key={r.slot}>
-            <span className="plan-what"><strong>{r.slot} {r.current.name} → {r.name}</strong>
+            <span className="plan-what"><strong>{r.slot} {r.current.name}{abbr[r.current.name] ? ` (${abbr[r.current.name]})` : ""} → {r.name}{abbr[r.name] ? ` (${abbr[r.name]})` : ""}</strong>
               <span className="muted small plan-sub-full">{r.starforce}성 · {r.set_change?.length ? r.set_change.map((c) => `${SET_SHORT(c.set)} ${c.before}→${c.after}개`).join(" · ") : "세트 변화 없음"}
                 {r.potential?.none != null ? ` · 잠재가 없는 매물이면 ${r.potential.none >= 0 ? "+" : "−"}${Math.abs(r.potential.none).toFixed(2)}%` : ""}</span></span>
             <span className="plan-swaps-gain"><strong className="num">{pct(r.same)}</strong></span>

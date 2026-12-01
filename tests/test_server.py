@@ -586,3 +586,11 @@ def test_settings_give_the_target_stars_and_swaps_accept_them(tmp_path, clock):
         assert c.get("/api/character/x/swaps", params={"starforce": star}).status_code == 200
         assert c.get("/api/character/x/armor-sets", params={"starforce": star}).status_code == 200
     assert c.get("/api/character/x/swaps", params={"starforce": 19}).status_code == 422
+
+
+def test_item_abbreviations_only_use_exact_item_names(tmp_path, clock):
+    """템 줄임말(2026-12-01, 나무위키 '메이플스토리/용어'): 우리 템 목록과 이름이 정확히 같은 템만 — 출처를 함께 준다."""
+    from engine.market.swaps import BASES
+    d = make(tmp_path, clock).get("/api/item-abbr").json()
+    assert "namu.wiki" in d["_source"] and d["abbr"]["고통의 근원"] == "고근" and d["abbr"]["루즈 컨트롤 머신 마크"] == "루컨마"
+    assert all(name in BASES for name in d["abbr"])

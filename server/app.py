@@ -329,6 +329,13 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     def health():
         return {"status": "ok"}
 
+    @app.get("/api/item-abbr")
+    def item_abbr():
+        """템 줄임말(2026-12-01): 유저가 템을 줄임말(루컨마·고근 등)로 부른다 — 나무위키 '메이플스토리/용어'의 약칭 중 우리 템 이름과 같은 것만.
+        engine/data/item_abbr.json 그대로."""
+        import json as _json
+        return _json.loads((ROOT / "engine" / "data" / "item_abbr.json").read_text(encoding="utf-8"))
+
     @app.get("/api/bosses")
     def bosses():
         """보스 목록(방어율·요구 포스·출처). engine/data/bosses.json 그대로."""

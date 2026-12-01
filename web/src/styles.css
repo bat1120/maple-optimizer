@@ -1151,3 +1151,5 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
   .consult-plan-items .plan-item { display: block; }
   .consult-plan-items .plan-sep { display: none; }
 }
+
+.tip-abbr { font-weight: 400; opacity: 0.75; font-size: 0.85em; }

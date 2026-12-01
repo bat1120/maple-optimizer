@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import PlanPanel, { buyable, effPct, stepLabel } from "./PlanPanel.jsx";
+import { resetAbbrForTest } from "./abbr.js";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); swapRows = []; });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); swapRows = []; resetAbbrForTest(); });
 
 const cube = { slot: "하의", path: "큐브", kind: "잠재", grade: "레전드리", lines_good: 2, name: "도전자의 하의", route: "경매장",
   target: ["INT +12%", "INT +9%"], cost_text: "30억 4736만", total_cost_text: "36억 4874만", per_100m: 0.0172, delta_pct: 0.52, gain_pct_after: 1.45 };
@@ -25,10 +26,11 @@ const mock = (...bodies) => {
   const queue = [...bodies];
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     if (String(url).includes("/swaps")) return { ok: true, status: 200, json: async () => ({ swaps: swapRows }) };
+    if (String(url).includes("/item-abbr")) return { ok: true, status: 200, json: async () => ({ abbr: { "고통의 근원": "고근", "도미네이터 펜던트": "도미" } }) };
     return queue.length ? { ok: true, status: 200, json: async () => queue.shift() } : undefined;
   });
 };
-const planCalls = (f) => f.mock.calls.filter(([u]) => !String(u).includes("/swaps"));
+const planCalls = (f) => f.mock.calls.filter(([u]) => String(u).includes("/budget-roadmap"));
 const rows = () => within(screen.getByRole("list", { name: "할 순서" })).getAllByRole("listitem").filter((li) => li.classList.contains("plan-row"));
 
 describe("PlanPanel — 계획 하나", () => {
@@ -189,7 +191,7 @@ describe("PlanPanel — 계획 하나", () => {
     expect(f.mock.calls.some(([u]) => String(u).includes("/swaps?") && String(u).endsWith("starforce=0"))).toBe(true);   // 지금 템과 같은 성으로
     const items = within(box).getAllByRole("listitem").map((li) => li.textContent);
     expect(items).toHaveLength(2);                                             // 부위마다 가장 많이 오르는 템 하나, 손해인 교체는 뺀다
-    expect(items[0]).toContain("펜던트2 도미네이터 펜던트 → 고통의 근원");
+    expect(items[0]).toContain("펜던트2 도미네이터 펜던트 (도미) → 고통의 근원 (고근)");   // 줄임말(나무위키 용어 문서, 2026-12-01)
     expect(items[0]).toContain("15성 · 보스 장신구 5→4개 · 칠흑 3→4개 · 잠재가 없는 매물이면 −0.75%");
     expect(box.textContent).toContain("줄마다 그 템 하나만 바꿨을 때예요(같은 템을 두 칸에 낄 수는 없어요). 바꿀 템은 지금 템과 같은 성, 지금 템의 잠재·에디·추옵이 그대로 붙은 매물 기준이에요.");
     expect(items[0]).toContain("+3.97%");
