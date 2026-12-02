@@ -1194,3 +1194,16 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 /* 관리자 방문자 표(2026-12-02) */
 .stats-table td:nth-child(2) { position: relative; min-width: 120px; }
 .stats-bar { display: inline-block; height: 8px; margin-right: 6px; border-radius: 4px; background: var(--accent); vertical-align: middle; max-width: 80px; }
+
+/* 경로 비교: 그림 + 자리(작게) 칸, 휴대폰에서는 줄마다 카드(2026-12-02 화면 평가 21회차) */
+.paths-slot { white-space: nowrap; }
+.paths-slot .item-icon { display: block; margin: 0 0 2px; }
+@media (max-width: 600px) {
+  .paths-cards thead { display: none; }
+  .paths-cards, .paths-cards tbody { display: block; width: 100%; }
+  .paths-cards tr { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .paths-cards td { display: block; border: 0; padding: 0; min-width: 0; }
+  .paths-cards td.paths-slot { grid-row: 1 / span 6; white-space: normal; }
+  .paths-cards td.num, .paths-cards td[data-label] { grid-column: 2; text-align: left; }
+  .paths-cards td[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-weight: 400; font-size: 0.85em; }
+}

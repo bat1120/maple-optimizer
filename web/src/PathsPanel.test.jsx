@@ -21,13 +21,14 @@ describe("paths panel", () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(PATHS));
     render(<PathsPanel name="내신부레테" defense={300} />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "업그레이드 경로 비교" })); });
-    expect(f.mock.calls[0][0]).toBe(`/api/character/${encodeURIComponent("내신부레테")}/paths?boss_defense=300`);
+    expect(f.mock.calls.map(([u]) => String(u))).toContain(`/api/character/${encodeURIComponent("내신부레테")}/paths?boss_defense=300`);   // 아이콘 표도 한 번 받는다
     const rows = within(screen.getByRole("table", { name: "업그레이드 경로" })).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("상의");
     expect(rows[1]).toHaveTextContent("구매 · 에테르넬 메이지로브 (호가)");
     expect(rows[1]).toHaveTextContent("200억");
     expect(rows[1]).toHaveTextContent("도전자의 장비 세트(마법사) 7→6");
     expect(rows[2]).toHaveTextContent("큐브 에디 레전드리 2줄");
+    expect(rows[2].querySelector(".paths-slot")).toHaveTextContent("엠블렘");   // 자리는 그림 아래 작게(2026-12-02)
   });
 
   it("경매장 시세 갱신을 누르면 검색 횟수를 알리고 경로를 다시 불러온다", async () => {

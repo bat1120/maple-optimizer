@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { SHINING, bossBody, getPaths, postMarketRefresh } from "./api.js";
 import { formatPct, settingLabel } from "./format.js";
 import { EmptyState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
+import { ItemIcon, iconOf, useIcons } from "./icons.jsx";
 
 // 업그레이드 경로 비교: 구매(관측 매물)·직작(매물+큐브)·지금 템 큐브를 억당 실딜로. 세트 효과 변화는 실딜에 들어가 있고 따로 표시한다.
 // '경매장 시세 갱신'은 로컬에 연결된 maple-auction-mcp로 웹 경매장을 검색한다(일일 검색 한도 소진).
@@ -32,10 +33,11 @@ function pathLabel(p) {
   if (p.path === "심볼") return `${p.name} ${p.from_level}→${p.to_level}레벨`;  // 부위 칸에 '심볼'이 이미 있다
   if (p.path === "추옵") return `추옵 · ${p.name} · ${p.flame}`;
   const step = `${p.kind} ${p.grade} ${p.lines_good}줄`;
-  return p.path === "직작" ? `직작 · ${p.name} + 큐브 ${step}` : `큐브 ${step}`;
+  return p.path === "직작" ? `직작 · ${p.name} + 큐브 ${step}` : (p.name ? `큐브 · ${p.name} · ${step}` : `큐브 ${step}`);   // 템 이름도(2026-12-02 화면 평가 21회차)
 }
 
 export default function PathsPanel({ name, defense, autoLoad = false, showRefresh = true }) {
+  const icons = useIcons();
   const [data, setData] = useState(null);
   const [refresh, setRefresh] = useState(null);
   const [error, setError] = useState(null);
@@ -143,12 +145,14 @@ export default function PathsPanel({ name, defense, autoLoad = false, showRefres
           {data.all.length === 0 && (
             <EmptyState icon="layers" title="비교할 경로가 아직 없어요">관측 매물이 쌓이거나 큐브로 오를 단계가 있으면 여기에 나와요.</EmptyState>
           )}
-          <table aria-label="업그레이드 경로" hidden={data.all.length === 0} className="paths-table">
+          {/* 휴대폰에서는 줄마다 카드(2026-12-02 화면 평가 21회차: 375px에서 실딜·억당 칸이 화면 밖이었다) */}
+          <table aria-label="업그레이드 경로" hidden={data.all.length === 0} className="paths-table paths-cards">
             <thead><tr><th>부위</th><th>경로</th><th className="num">실딜</th><th className="num">비용</th><th className="num">억당</th>{hasSet && <th>세트 변화</th>}</tr></thead>
             <tbody>
               {(showAllRows ? data.all : data.all.slice(0, ROWS)).map((p, i) => (
                 <tr key={i}>
-                  <td>{p.slot}</td>
+                  {/* 자리 이름보다 그림이 먼저(2026-12-02 사용자: 펜던트2 같은 건 헷갈린다) — 템 이름은 옆 경로 글에 있다 */}
+                  <td className="paths-slot"><ItemIcon src={iconOf(icons, p.name)} size={28} /><span className="muted small">{p.slot}</span></td>
                   <td>{pathLabel(p)}{p.target ? <><br /><span className="muted">{p.target.join(" / ")}</span></> : null}
                     {p.path === "스타포스" ? <><br /><span className="muted">평균 파괴 {p.expected_destroys.toFixed(2)}회 · 스페어 {(p.expected_spares ?? 0).toFixed(2)}개
                       {p.spare_price ? "(비용에 포함)" : "(스페어 값 미포함 — 흔적 복구 메소만)"}</span></> : null}
@@ -157,8 +161,8 @@ export default function PathsPanel({ name, defense, autoLoad = false, showRefres
                     {p.path === "HEXA 스탯" ? <><br /><span className="muted">조각 평균 {Math.round(p.fragments).toLocaleString("ko-KR")}개(초기화 메소 포함)</span></> : null}
                     {p.path === "심볼" ? <><br /><span className="muted">{symbolDetail(p)}</span></> : null}
                     {p.path === "심볼" && p.max_effect ? <><br /><span className="muted small">{p.max_effect} (실딜 미반영)</span></> : null}</td>
-                  <td className="num">{formatPct(p.delta_pct)}</td><td className="num">{p.cost_text}</td><td className="num eff-col">{formatPct(p.per_100m)}</td>
-                  {hasSet && <td className="muted">{p.set_change?.map((c) => `${c.set} ${c.before}→${c.after}`).join(", ") || "—"}</td>}
+                  <td className="num" data-label="실딜">{formatPct(p.delta_pct)}</td><td className="num" data-label="비용">{p.cost_text}</td><td className="num eff-col" data-label="억당">{formatPct(p.per_100m)}</td>
+                  {hasSet && <td className="muted" data-label="세트 변화">{p.set_change?.map((c) => `${c.set} ${c.before}→${c.after}`).join(", ") || "—"}</td>}
                 </tr>
               ))}
             </tbody>
