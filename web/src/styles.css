@@ -1174,3 +1174,7 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .feedback-box { display: grid; gap: 6px; max-width: 560px; margin: 0 auto 12px; text-align: left; color: var(--text); }
 .feedback-box textarea { width: 100%; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
 .feedback-actions { display: flex; gap: 8px; }
+
+/* 템·심볼 아이콘(2026-12-02 사용자: 글자만 말고 그림으로) — 이름 앞에 작게, 글자 줄과 가운데 맞춤 */
+.item-icon { display: inline-block; vertical-align: middle; margin-right: 6px; object-fit: contain; image-rendering: pixelated; flex: none; }
+.swap-arrow { color: var(--muted); margin: 0 2px 0 -2px; vertical-align: middle; }

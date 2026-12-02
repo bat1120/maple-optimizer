@@ -200,7 +200,7 @@ describe("character page", () => {
     const f = mockApi();
     render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
     const pick = await screen.findByRole("region", { name: "업그레이드 1순위" });
-    await within(pick).findByText("귀고리 추옵 재설정");
+    await within(pick).findByText("에스텔라 이어링 추옵 재설정");
     expect(pick).toHaveTextContent("1억 메소당 +0.354%");
     expect(pick).toHaveTextContent("평균 4395만");
     // 2026-11-25: 계획표와 똑같은 요청을 보낸다(steps 없음) — 서버가 한 번 계산한 답을 같이 쓴다. 전에는 steps=1로 따로 계산했다
@@ -441,7 +441,7 @@ describe("character page — 버프 없는 기준은 뒤에서(2026-11-23)", () 
       });
       const plans = () => f.mock.calls.filter((c) => String(c[0]).includes("/budget-roadmap") && !String(c[0]).includes("steps=1")).length;
       render(<Character route={{ page: "character", name: "내신부레테", tab: "upgrade" }} />);
-      await screen.findByText("귀고리 추옵 재설정");
+      await screen.findByText("에스텔라 이어링 추옵 재설정");
       expect(screen.queryByRole("note")).toBeNull();           // 확인하는 동안은 조용히
       expect(plans()).toBe(1);
       baseline = { pending: false, buffed: true, lowered: ["dmg"], note: "접속을 끝낼 때 버프가 켜져 있던 스탯창이라, 버프가 없던 날 기준으로 계산했어요." };
@@ -464,7 +464,7 @@ describe("character page — 버프 없는 기준은 뒤에서(2026-11-23)", () 
       });
       const plans = () => f.mock.calls.filter((c) => String(c[0]).includes("/budget-roadmap") && !String(c[0]).includes("steps=1")).length;
       render(<Character route={{ page: "character", name: "내신부레테", tab: "upgrade" }} />);
-      await screen.findByText("귀고리 추옵 재설정");
+      await screen.findByText("에스텔라 이어링 추옵 재설정");
       baseline = { pending: false, buffed: false, lowered: [], note: "확인했어요." };
       await act(async () => { await vi.advanceTimersByTimeAsync(8100); });
       await act(async () => { await vi.advanceTimersByTimeAsync(8100); });

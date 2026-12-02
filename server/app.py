@@ -341,6 +341,13 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         import json as _json
         return _json.loads((ROOT / "engine" / "data" / "item_abbr.json").read_text(encoding="utf-8"))
 
+    @app.get("/api/item-icons")
+    def item_icons():
+        """템·심볼 이름 → 넥슨 아이콘 주소(2026-12-02 사용자: 글자만 말고 그림으로). engine/data/item_icons.json 그대로 —
+        tools/derive_item_icons.py가 넥슨 API 응답에서 모은다."""
+        import json as _json
+        return _json.loads((ROOT / "engine" / "data" / "item_icons.json").read_text(encoding="utf-8"))
+
     @app.get("/api/bosses")
     def bosses():
         """보스 목록(방어율·요구 포스·출처). engine/data/bosses.json 그대로."""

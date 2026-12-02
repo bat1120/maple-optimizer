@@ -39,6 +39,7 @@ const bq = (boss) => new URLSearchParams(bossQuery(boss)).toString();
 
 export const getBosses = () => request("/api/bosses");
 export const getItemAbbr = () => request("/api/item-abbr");
+export const getItemIcons = () => request("/api/item-icons");
 
 export function getCharacter(name) {
   return request(base(name));

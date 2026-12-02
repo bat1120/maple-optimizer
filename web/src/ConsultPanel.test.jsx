@@ -47,7 +47,7 @@ describe("목표 세팅 컨설팅", () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
     const tabs = await screen.findByRole("tablist", { name: "목표 스타포스" });
-    expect(String(f.mock.calls[0][0])).toContain("/consult?boss_defense=300");
+    expect(f.mock.calls.map(([u]) => String(u)).some((u) => u.includes("/consult?boss_defense=300"))).toBe(true);   // 아이콘 표(/api/item-icons)도 한 번 받는다
     expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["17성 +13.9%", "18성 +20.1%", "21성 +60.8%", "22성 +77.2%"]);
     expect(within(tabs).getByRole("tab", { name: /22성/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("22성 세팅으로 갈아타면 보스 실딜")).toBeInTheDocument();
@@ -378,9 +378,9 @@ describe("목표 세팅 컨설팅", () => {
     fireEvent.click(screen.getByRole("button", { name: "할 일 순서로 보기" }));
     const steps = within(screen.getByRole("list", { name: "할 일 순서" })).getAllByRole("listitem").map((li) => li.textContent);
     expect(steps).toEqual([
-      "경매장에서 살 템 2개 — 21성 이상, 잠재·에디 없는 매물 기준이에요(필요한 잠재·에디는 아래 큐브 칸에 들어 있어요)귀고리 커맨더 포스 이어링 (30억) · 반지1 근원의 속삭임",
-      "강화 1개 — 평균 563억 6262만모자 18→21성",
-      "큐브 2칸 — 평균 86억, 효율 높은 칸부터무기 에디 레전드리 2줄 · 귀고리 잠재 레전드리 2줄 + 에디 지금 템 수준",
+      "경매장에서 살 템 2개 — 21성 이상, 잠재·에디 없는 매물 기준이에요(필요한 잠재·에디는 아래 큐브 칸에 들어 있어요)커맨더 포스 이어링 (30억) · 근원의 속삭임",
+      "강화 1개 — 평균 563억 6262만에테르넬 메이지햇 18→21성",
+      "큐브 2칸 — 평균 86억, 효율 높은 칸부터제네시스 카르타 에디 레전드리 2줄 · 커맨더 포스 이어링 잠재 레전드리 2줄 + 에디 지금 템 수준",
       "심볼 1개 — 강화 메소 44억, 지금 모은 심볼로 할 수 있는 만큼만아르크스 7→8레벨",
       "보스 실딜 +95.3% — 강화 342억 + 살 템 30억 + 큐브·심볼 130억 + 시세를 안 넣은 살 템 1개"]);
     fireEvent.click(screen.getByRole("button", { name: "21성 세팅 보기" }));                      // 위 탭이 그 성으로

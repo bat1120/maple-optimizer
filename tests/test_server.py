@@ -622,3 +622,14 @@ def test_union_raiders_recommend_next_raider(tmp_path, clock):
     assert rows and [r["delta_pct"] for r in rows] == sorted((r["delta_pct"] for r in rows), reverse=True)
     assert all(r["kind"] in ("raise", "new") and r["level"] in (140, 200, 250) for r in rows)
     assert "나무위키" in d["note"] and "칸" in d["note"]
+
+
+def test_item_icons_are_nexon_urls_and_cover_known_items(tmp_path, clock):
+    """템 아이콘(2026-12-02 사용자: 글자만 말고 그림으로): 넥슨 API의 item_icon을 모은 표 — 넥슨 주소만, 우리 템 목록 대부분을 덮는다."""
+    from engine.market.swaps import BASES
+    d = make(tmp_path, clock).get("/api/item-icons").json()
+    assert "넥슨 Open API" in d["_source"]
+    icons = d["icons"]
+    assert all(u.startswith("https://open.api.nexon.com/static/maplestory/") for u in icons.values())
+    assert sum(1 for n in BASES if n in icons) >= 0.95 * len(BASES)
+    assert "아케인심볼 : 소멸의 여로" in icons                         # 심볼도 있다(심볼 강화 줄)

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { getConsult, getConsultBest, SF_EVENTS, SHINING } from "./api.js";
 import { formatMeso, formatPct, parsePrice } from "./format.js";
 import { EmptyState, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
+import { ItemIcon, iconOf, useIcons } from "./icons.jsx";
 
 // 세팅 전체의 실딜은 수십 %라 소수 한 자리면 충분하다(1억 메소당 효율은 작은 수라 formatPct 그대로)
 const pct1 = (x) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}%`;
@@ -18,6 +19,7 @@ const SHORT = (s) => (s || "").replace("의 보스 세트", "").replace(" 세트
 export const CONSULT_QUICK = ["100억", "500억", "3000억", "1조"];
 
 export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
+  const icons = useIcons();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [star, setStarRaw] = useState(22);
@@ -422,7 +424,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                   {planBuild.buy.length > 0 && (
                     <li><strong>경매장에서 살 템 {planBuild.buy.length}개</strong> <span className="muted small">— {best.best}성 이상, 잠재·에디 없는 매물 기준이에요(필요한 잠재·에디는 아래 큐브 칸에 들어 있어요)</span>
                       <span className="consult-plan-items">{planBuild.buy.map((x, i) => (
-                        <span key={x.slot}>{i ? " · " : ""}{x.slot} {x.name}{prices[x.name] ? ` (${prices[x.name]})` : ""}
+                        <span key={x.slot}>{i ? " · " : ""}<ItemIcon src={iconOf(icons, x.name)} size={20} />{x.name}{prices[x.name] ? ` (${prices[x.name]})` : ""}
                           {/* 화면 공유 평가는 PC에서만 열린다 — 휴대폰에서는 눌러도 아무 일이 없어(2026-11-27 운영 휴대폰 확인) 버튼을 숨긴다 */}
                               {onEvaluate && <button type="button" className="link-button pc-only-inline" aria-label={`${x.name} 경매장에서 찾기`}
                                                  onClick={() => onEvaluate({
@@ -435,12 +437,12 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                   )}
                   {planBuild.raise.length > 0 && (
                     <li><strong>강화 {planBuild.raise.length}개</strong> <span className="muted small">— 평균 {planBuild.raise_cost_text}</span>
-                      <span className="consult-plan-items">{lines(planBuild.raise.map((x) => `${x.slot} ${x.from_star}→${x.starforce}성`))}</span></li>
+                      <span className="consult-plan-items">{lines(planBuild.raise.map((x) => `${x.name || x.slot} ${x.from_star}→${x.starforce}성`))}</span></li>
                   )}
                   {cubeSlots.length > 0 && (
                     <li><strong>{(best?.mix?.picks || []).some((x) => x.kind === "추옵") ? "큐브·추옵" : "큐브"} {cubeSlots.length}칸</strong> <span className="muted small">— 평균 {formatMeso(cubeCost)}, 효율 높은 칸부터</span>
                       {/* 칸별로 묶는다(2026-11-26 운영: 잠재·에디가 따로 30줄로 나와 읽기 어려웠다) */}
-                      <span className="consult-plan-items">{lines(cubeSlots.map(([slot, xs]) => `${slot} ${xs.map((x) => `${x.kind} ${x.label}`).join(" + ")}`))}</span></li>
+                      <span className="consult-plan-items">{lines(cubeSlots.map(([slot, xs]) => `${xs[0]?.name || slot} ${xs.map((x) => `${x.kind} ${x.label}`).join(" + ")}`))}</span></li>
                   )}
                   {symPicks.length > 0 && (
                     <li><strong>심볼 {symPicks.length}개</strong> <span className="muted small">— 강화 메소 {formatMeso(symCost)}, 지금 모은 심볼로 할 수 있는 만큼만</span>
@@ -531,7 +533,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {build.buy.map((x) => (
                   <li key={x.slot}>
                     <span className="consult-slot muted small">{x.slot}</span>
-                    <span className="consult-name"><strong>{x.name}</strong> <span className="muted small">{x.starforce}성{x.set ? ` · ${SHORT(x.set)}` : ""}</span>
+                    <span className="consult-name"><strong><ItemIcon src={iconOf(icons, x.name)} size={24} />{x.name}</strong> <span className="muted small">{x.starforce}성{x.set ? ` · ${SHORT(x.set)}` : ""}</span>
                       {/* 잠재·에디를 지금 그 자리 템 수준으로 큐브로 처음부터 맞추는 평균(위쪽 한계) — 잠재 붙은 매물을 사면 덜 든다 */}
                       <span className="consult-match muted small">
                         {x.goal ? (
@@ -569,7 +571,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {build.raise.map((x) => (
                   <li key={x.slot}>
                     <span className="consult-slot muted small">{x.slot}</span>
-                    <span className="consult-name"><strong>{x.name}</strong> <span className="muted small">{x.from_star}→{x.starforce}성</span></span>
+                    <span className="consult-name"><strong><ItemIcon src={iconOf(icons, x.name)} size={24} />{x.name}</strong> <span className="muted small">{x.from_star}→{x.starforce}성</span></span>
                     <span className="num">{x.cost_text}</span>
                   </li>
                 ))}
@@ -584,7 +586,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {cubes.map((x) => (
                   <li key={x.slot}>
                     <span className="consult-slot muted small">{x.slot}</span>
-                    <span className="consult-name"><strong>{x.name}</strong> <span className="muted small">{x.from_grade === "레전드리" ? "레전드리 · 줄만 바꿈" : `${x.from_grade} → 레전드리`}</span>
+                    <span className="consult-name"><strong><ItemIcon src={iconOf(icons, x.name)} size={24} />{x.name}</strong> <span className="muted small">{x.from_grade === "레전드리" ? "레전드리 · 줄만 바꿈" : `${x.from_grade} → 레전드리`}</span>
                       <span className="consult-match muted small">
                         <label className="consult-pick">
                           <input type="checkbox" aria-label={`${x.name} 잠재 목표 넣기`} checked={!isOff(x.slot)} onChange={toggle(x.slot)} />
@@ -607,7 +609,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {addis.map((x) => (
                   <li key={x.slot}>
                     <span className="consult-slot muted small">{x.slot}</span>
-                    <span className="consult-name"><strong>{x.name}</strong> <span className="muted small">
+                    <span className="consult-name"><strong><ItemIcon src={iconOf(icons, x.name)} size={24} />{x.name}</strong> <span className="muted small">
                       {!x.kept ? "살 템 · 레어에서" : x.from_grade === opt.label.split(" ")[0] ? `${x.from_grade} · 줄만 바꿈` : `${x.from_grade} → ${opt.label.split(" ")[0]}`}</span>
                       <span className="consult-match muted small">
                         <label className="consult-pick">

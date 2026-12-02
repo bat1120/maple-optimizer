@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import PlanPanel, { buyable, effPct, stepLabel } from "./PlanPanel.jsx";
 import { resetAbbrForTest } from "./abbr.js";
+import { resetIconsForTest } from "./icons.jsx";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); swapRows = []; resetAbbrForTest(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); swapRows = []; resetAbbrForTest(); resetIconsForTest(); });
 
 const cube = { slot: "하의", path: "큐브", kind: "잠재", grade: "레전드리", lines_good: 2, name: "도전자의 하의", route: "경매장",
   target: ["INT +12%", "INT +9%"], cost_text: "30억 4736만", total_cost_text: "36억 4874만", per_100m: 0.0172, delta_pct: 0.52, gain_pct_after: 1.45 };
@@ -20,12 +21,15 @@ const plan = {
 };
 const budgeted = { ...plan, budget_text: "50억", spent_text: "47억 7020만", left_text: "2억 2979만", gain_pct: 3.9299,
   next_step: { slot: "보조무기", path: "큐브", kind: "잠재", grade: "레전드리", lines_good: 3, route: "경매장", cost_text: "105억 8996만", short_text: "103억 6016만" } };
+// 템 아이콘 표(2026-12-02 사용자: 글자만 말고 그림으로) — 넥슨 아이콘 주소 꼴
+const ICONS = { "에스텔라 이어링": "https://open.api.nexon.com/static/maplestory/item/icon/EAR" };
 // 계획 요청에는 bodies를 차례로 준다. '템을 바꾸면'(/swaps, 2026-11-30)은 따로 — 기본은 후보 없음
 let swapRows = [];
 const mock = (...bodies) => {
   const queue = [...bodies];
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     if (String(url).includes("/swaps")) return { ok: true, status: 200, json: async () => ({ swaps: swapRows }) };
+    if (String(url).includes("/item-icons")) return { ok: true, status: 200, json: async () => ({ icons: ICONS }) };
     if (String(url).includes("/item-abbr")) return { ok: true, status: 200, json: async () => ({ abbr: { "고통의 근원": "고근", "도미네이터 펜던트": "도미" } }) };
     return queue.length ? { ok: true, status: 200, json: async () => queue.shift() } : undefined;
   });
@@ -33,11 +37,22 @@ const mock = (...bodies) => {
 const planCalls = (f) => f.mock.calls.filter(([u]) => String(u).includes("/budget-roadmap"));
 const rows = () => within(screen.getByRole("list", { name: "할 순서" })).getAllByRole("listitem").filter((li) => li.classList.contains("plan-row"));
 
+describe("PlanPanel — 템 아이콘(2026-12-02 사용자: 글자만 말고 그림으로)", () => {
+  it("표에 있는 템은 줄 앞에 넥슨 아이콘을 붙이고, 없는 템은 글자만", async () => {
+    mock(plan);
+    render(<PlanPanel name="레테" defense={300} />);
+    const row = (await screen.findByText("에스텔라 이어링 추옵 재설정")).closest("li");
+    await waitFor(() => expect(row.querySelector("img.item-icon")).toHaveAttribute("src", ICONS["에스텔라 이어링"]));
+    const glove = screen.getByText(/에테르넬 메이지글러브 15→16성/).closest("li");
+    expect(glove.querySelector("img.item-icon")).toBeNull();
+  });
+});
+
 describe("PlanPanel — 계획 하나", () => {
   it("메소를 넣지 않아도 효율 순서가 바로 나오고, 큰 숫자는 1억 메소당 효율이다", async () => {
     const f = mock(plan);
     render(<PlanPanel name="레테" defense={300} />);
-    expect(await screen.findByText("귀고리 추옵 재설정")).toBeInTheDocument();
+    expect(await screen.findByText("에스텔라 이어링 추옵 재설정")).toBeInTheDocument();
     expect(planCalls(f)[0][0]).toContain("/budget-roadmap?");
     expect(planCalls(f)[0][0]).not.toContain("budget=");
     const first = rows()[0];
@@ -49,7 +64,7 @@ describe("PlanPanel — 계획 하나", () => {
   it("가진 메소를 넣으면 메소로 바꿔 보내고, 어디까지 오르는지 결론을 먼저 보여 준다", async () => {
     const f = mock(plan, budgeted);
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("귀고리 추옵 재설정");
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
     fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });
     fireEvent.click(screen.getByRole("button", { name: "계산하기" }));
     expect(await screen.findByText("+3.93%")).toBeInTheDocument();
@@ -66,7 +81,7 @@ describe("PlanPanel — 계획 하나", () => {
   it("금액을 읽을 수 없으면 서버를 부르지 않고 적는 법을 알려 준다", async () => {
     const f = mock(plan);
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("귀고리 추옵 재설정");
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
     fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "많이" } });
     fireEvent.click(screen.getByRole("button", { name: "계산하기" }));
     expect(screen.getByRole("alert")).toHaveTextContent("50억");
@@ -78,7 +93,7 @@ describe("PlanPanel — 계획 하나", () => {
     const onEvaluate = vi.fn();
     const stages = [];
     render(<PlanPanel name="레테" defense={300} onEvaluate={onEvaluate} onStage={(n) => stages.push(n)} watch={<div>화면 공유 칸</div>} />);
-    await screen.findByText("귀고리 추옵 재설정");
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
     expect(screen.getAllByRole("button", { name: "경매장에서 찾기" })).toHaveLength(1);   // 추옵·스타포스·구매 불가 템에는 없다
     expect(within(rows()[3]).getByRole("link", { name: "큐브 비용 계산" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "경매장에서 찾기" }));
@@ -97,7 +112,7 @@ describe("PlanPanel — 계획 하나", () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ slot: `부위${i}`, path: "추옵", name: `템${i}`, cost_text: "1억", total_cost_text: `${i + 1}억`, per_100m: 0.1, gain_pct_after: i + 1 }));
     mock({ ...plan, steps: many });
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("부위0 추옵 재설정");
+    await screen.findByText("템0 추옵 재설정");
     expect(rows()).toHaveLength(6);
     fireEvent.click(screen.getByRole("button", { name: "9단계 모두 보기" }));
     expect(rows()).toHaveLength(9);
@@ -107,10 +122,10 @@ describe("PlanPanel — 계획 하나", () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ slot: `부위${i}`, path: "추옵", name: `템${i}`, cost_text: "1억", total_cost_text: `${i + 1}억`, per_100m: 0.1, gain_pct_after: i + 1 }));
     mock({ ...plan, steps: [...many, cube] });
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("부위0 추옵 재설정");
+    await screen.findByText("템0 추옵 재설정");
     const list = rows();
     expect(list).toHaveLength(7);
-    expect(list[6]).toHaveTextContent("하의 잠재 레전드리 2줄");
+    expect(list[6]).toHaveTextContent("도전자의 하의 잠재 레전드리 2줄");
     expect(list[6].querySelector(".plan-no")).toHaveTextContent("10");
     expect(list[6]).toHaveClass("after-gap");
     expect(list[6].dataset.gap).toMatch(/^7~9번은 '모두 보기'에 있어요/);
@@ -122,7 +137,7 @@ describe("PlanPanel — 계획 하나", () => {
     const many = Array.from({ length: 7 }, (_, i) => ({ slot: `부위${i}`, path: "추옵", name: `템${i}`, cost_text: "1억", total_cost_text: `${i + 1}억`, per_100m: 0.1, gain_pct_after: i + 1 }));
     mock({ ...plan, steps: [...many, cube] });
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("부위0 추옵 재설정");
+    await screen.findByText("템0 추옵 재설정");
     expect(rows()[6].dataset.gap).toMatch(/^7번은 '모두 보기'에 있어요/);
   });
 
@@ -130,7 +145,7 @@ describe("PlanPanel — 계획 하나", () => {
     const only = plan.steps.slice(0, 2);
     mock({ ...plan, steps: only, auction_pick: cube });
     const { unmount } = render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("귀고리 추옵 재설정");
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
     const last = rows().at(-1);
     expect(last.querySelector(".plan-no")).toHaveTextContent("경매장");
     expect(last).toHaveTextContent("경매장에서 찾는다면 이것부터");
@@ -138,7 +153,7 @@ describe("PlanPanel — 계획 하나", () => {
     unmount();
     mock({ ...plan, auction_pick: cube });   // 계획 안에 이미 살 수 있는 줄이 있다
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("귀고리 추옵 재설정");
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
     expect(rows().some((li) => li.querySelector(".plan-no").textContent === "경매장")).toBe(false);
   });
 
@@ -146,7 +161,7 @@ describe("PlanPanel — 계획 하나", () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ slot: `부위${i}`, path: "추옵", name: `템${i}`, cost_text: "1억", total_cost_text: `${i + 1}억`, per_100m: 0.1, gain_pct_after: i + 1 }));
     mock({ ...budgeted, steps: many, next_step: null });
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("부위0 추옵 재설정");
+    await screen.findByText("템0 추옵 재설정");
     expect(rows()).toHaveLength(9);
     expect(screen.queryByRole("button", { name: /모두 보기/ })).toBeNull();
   });
@@ -191,20 +206,22 @@ describe("PlanPanel — 계획 하나", () => {
     expect(f.mock.calls.some(([u]) => String(u).includes("/swaps?") && String(u).endsWith("starforce=0"))).toBe(true);   // 지금 템과 같은 성으로
     const items = within(box).getAllByRole("listitem").map((li) => li.textContent);
     expect(items).toHaveLength(2);                                             // 부위마다 가장 많이 오르는 템 하나, 손해인 교체는 뺀다
-    expect(items[0]).toContain("펜던트2 도미네이터 펜던트 (도미) → 고통의 근원 (고근)");   // 줄임말(나무위키 용어 문서, 2026-12-01)
+    expect(items[0]).toContain("도미네이터 펜던트 (도미) → 고통의 근원 (고근)");   // 자리(펜던트2)보다 템 이름이 먼저(2026-12-02 사용자)
+    expect(items[0]).toContain("펜던트2 · 15성");   // 줄임말(나무위키 용어 문서, 2026-12-01)
     expect(items[0]).toContain("15성 · 보스 장신구 5→4개 · 칠흑 3→4개 · 잠재가 없는 매물이면 −0.75%");
     expect(box.textContent).toContain("줄마다 그 템 하나만 바꿨을 때예요(같은 템을 두 칸에 낄 수는 없어요). 바꿀 템은 지금 템과 같은 성, 지금 템의 잠재·에디·추옵이 그대로 붙은 매물 기준이에요.");
     expect(items[0]).toContain("+3.97%");
     // 값 기준 = 실딜 ÷ 그 단계의 1억당 효율: 3.9712 ÷ 0.3537 = 11.2억, 3.9712 ÷ 0.019 = 209억
     expect(items[0]).toContain("11억 이하면 1번보다, 209억 이하면 4번보다 효율이 높아요");
-    expect(items[1]).toContain("벨트 분노한 자쿰의 벨트 → 몽환의 벨트");
+    expect(items[1]).toContain("분노한 자쿰의 벨트 → 몽환의 벨트");
+    expect(items[1]).toContain("벨트 · 18성");
     expect(items[1]).toContain("세트 변화 없음");
   });
 
   it("스타포스 이벤트(샤이닝)를 켜면 그 조건으로, 넣어 둔 메소 그대로 다시 계산한다", async () => {
     const f = mock(plan, budgeted, { ...budgeted, events_label: "스타포스 30% 할인 · 파괴 30% 감소" });
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("귀고리 추옵 재설정");
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
     expect(screen.queryByText(/강화 비용에 넣은 스타포스 이벤트/)).toBeNull();
     fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });
     fireEvent.click(screen.getByRole("button", { name: "계산하기" }));
@@ -220,7 +237,7 @@ describe("PlanPanel — 계획 하나", () => {
   it("결론 옆에 같은 상승폭을 '주스탯으로 치면 약 +N'으로도 적는다(유저가 쓰는 단위, 2026-12-01)", async () => {
     mock(plan, { ...budgeted, main_stat: 2487.6, steps: budgeted.steps.map((x, i) => (i === 1 ? { ...x, main_stat_after: 504.4 } : x)) });
     render(<PlanPanel name="레테" defense={300} />);
-    await screen.findByText("귀고리 추옵 재설정");
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
     fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });
     fireEvent.click(screen.getByRole("button", { name: "계산하기" }));
     expect(await screen.findByText("주스탯으로 치면 약 +2,488")).toBeInTheDocument();
@@ -229,7 +246,7 @@ describe("PlanPanel — 계획 하나", () => {
   });
 
   it("단계 이름과 살 수 있는지 판단", () => {
-    expect(stepLabel(cube)).toBe("하의 잠재 레전드리 2줄");
+    expect(stepLabel(cube)).toBe("도전자의 하의 잠재 레전드리 2줄");
     expect(stepLabel({ path: "심볼", name: "어센틱심볼 : 아르크스", from_level: 3, to_level: 4 })).toBe("어센틱심볼 : 아르크스 3→4레벨");
     expect(buyable(cube)).toBe(true);
     expect(buyable({ ...cube, route: "큐브" })).toBe(false);

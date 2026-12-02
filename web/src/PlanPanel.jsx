@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getBudgetRoadmap, getSwaps, SF_EVENTS, SHINING } from "./api.js";
 import { useAbbr } from "./abbr.js";
+import { ItemIcon, iconOf, useIcons } from "./icons.jsx";
 import { formatMeso, parsePrice } from "./format.js";
 import { hrefFor } from "./router.js";
 import { stepName } from "./flow.js";
@@ -19,8 +20,9 @@ export const effPct = (x) => pct(x, Math.abs(x) >= 100 ? 0 : Math.abs(x) >= 10 ?
 
 export function stepLabel(s) {
   if (s.path === "스타포스") return `${s.name} ${s.from_star}→${s.to_star}성`;
-  if (s.path === "추옵") return `${s.slot} 추옵 재설정`;
-  if (s.path === "큐브") return `${s.slot} ${s.kind} ${s.grade || ""}${s.lines_good ? ` ${s.lines_good}줄` : ""}`.trim();
+  // 자리 이름('펜던트2')보다 템 이름이 먼저(2026-12-02 사용자: 헷갈린다) — 자리는 아래 작은 글씨로
+  if (s.path === "추옵") return `${s.name || s.slot} 추옵 재설정`;
+  if (s.path === "큐브") return `${s.name || s.slot} ${s.kind} ${s.grade || ""}${s.lines_good ? ` ${s.lines_good}줄` : ""}`.trim();
   if (s.path === "심볼") return s.from_level != null ? `${s.name} ${s.from_level}→${s.to_level}레벨` : s.name;
   return s.name;
 }
@@ -28,7 +30,7 @@ export function stepLabel(s) {
 export const HOW = { 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경" };
 const how = (s) => (s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
   : HOW[s.path] || (String(s.path).startsWith("HEXA") ? "게임에서 HEXA 강화" : s.path));
-const stepSub = (s) => (s.path === "큐브" && s.target?.length ? s.target.join(" / ") : s.path === "추옵" || s.path === "큐브" ? s.name
+const stepSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
   : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억" : null);
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
 
@@ -47,6 +49,7 @@ function CopyLink() {
 const SET_SHORT = (n) => String(n).replace("의 보스 세트", "").replace(" 세트", "");
 export function SwapChoices({ swaps, steps }) {
   const abbr = useAbbr();
+  const icons = useIcons();
   if (!swaps) return null;
   const best = new Map();
   for (const r of swaps) if (r.same > 0.05 && (!best.has(r.slot) || r.same > best.get(r.slot).same)) best.set(r.slot, r);
@@ -63,8 +66,10 @@ export function SwapChoices({ swaps, steps }) {
       <ul className="plan-swaps-list">
         {rows.map((r) => (
           <li key={r.slot}>
-            <span className="plan-what"><strong>{r.slot} {r.current.name}{abbr[r.current.name] ? ` (${abbr[r.current.name]})` : ""} → {r.name}{abbr[r.name] ? ` (${abbr[r.name]})` : ""}</strong>
-              <span className="muted small plan-sub-full">{r.starforce}성 · {r.set_change?.length ? r.set_change.map((c) => `${SET_SHORT(c.set)} ${c.before}→${c.after}개`).join(" · ") : "세트 변화 없음"}
+            {/* 바꾸기 전 → 후 그림(2026-12-02 사용자: 글자만 말고 그림으로) */}
+            <span className="plan-what"><strong>{iconOf(icons, r.current.name) && iconOf(icons, r.name) && <>
+              <ItemIcon src={iconOf(icons, r.current.name)} size={24} /><span className="swap-arrow" aria-hidden="true">→</span><ItemIcon src={iconOf(icons, r.name)} size={24} />{" "}</>}{r.current.name}{abbr[r.current.name] ? ` (${abbr[r.current.name]})` : ""} → {r.name}{abbr[r.name] ? ` (${abbr[r.name]})` : ""}</strong>
+              <span className="muted small plan-sub-full">{r.slot} · {r.starforce}성 · {r.set_change?.length ? r.set_change.map((c) => `${SET_SHORT(c.set)} ${c.before}→${c.after}개`).join(" · ") : "세트 변화 없음"}
                 {r.potential?.none != null ? ` · 잠재가 없는 매물이면 ${r.potential.none >= 0 ? "+" : "−"}${Math.abs(r.potential.none).toFixed(2)}%` : ""}</span></span>
             <span className="plan-swaps-gain"><strong className="num">{pct(r.same)}</strong></span>
             <span className="plan-swaps-price small">{top ? <><strong>{under(r, top)}</strong> 이하면 1번보다{last && last !== top ? <>, <strong>{under(r, last)}</strong> 이하면 {real.length}번보다</> : ""} 효율이 높아요</> : "계획 단계가 없어 값 기준은 못 적어요"}</span>
@@ -80,6 +85,7 @@ export function SwapChoices({ swaps, steps }) {
 // compare: 위 '목표 세팅 컨설팅'의 추천 조합 { budget, star, delta_pct } — 같은 메소를 템 갈아타기에 쓰면 얼마인지 견준다(2026-11-27:
 // 운영 레테 3000억 — 이 계획 +41.9%, 컨설팅 21성 +64.0%로 한 화면에서 답이 엇갈렸다. 둘은 다른 질문의 답이라 무엇이 다른지 적는다)
 export default function PlanPanel({ name, defense, onEvaluate = null, watch = null, onStage = null, compare = null }) {
+  const icons = useIcons();
   const [text, setText] = useState("");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -230,7 +236,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                       style={{ order: i * 2 }} data-gap={n > 0 && shown[n - 1].i !== i - 1 ? `${shown[n - 1].i + 2 === i ? i : `${shown[n - 1].i + 2}~${i}`}번은 '모두 보기'에 있어요${i === firstBuy ? " — 아래는 경매장에서 살 수 있는 첫 순서라 먼저 보여 드려요" : ""}` : s.isPick ? "위 순서에는 경매장에서 살 수 있는 것이 없어요 — 경매장에서 찾아본다면 효율이 가장 좋은 것은" : undefined}>
                     <div className="plan-line">
                       <span className={`plan-no${s.isNext || s.isPick ? " is-next" : ""}`}>{s.isNext ? "다음" : s.isPick ? "경매장" : i + 1}</span>
-                      <span className="plan-what"><strong>{stepLabel(s)}</strong>
+                      <span className="plan-what"><strong><ItemIcon src={iconOf(icons, s.name)} size={24} />{stepLabel(s)}</strong>
                         {/* 종류 바꾸기는 '무엇을 무엇으로'가 할 일 자체라 잘리면 안 된다(2026-11-29 운영: 한 줄에서 …로 잘렸다) */}
                         <span className={`muted small${s.path === "HEXA 스탯 종류" ? " plan-sub-full" : ""}`}>{[stepSub(s), how(s)].filter(Boolean).join(" · ")}</span>
                         {/* 코어마다 한 줄(2026-12-01 화면 평가: 세 코어가 한 문단으로 이어져 무엇을 무엇으로 바꾸는지 읽기 어려웠다) */}
