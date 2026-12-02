@@ -83,6 +83,8 @@ export default function Home() {
           <dl className="basis">
             <div><dt>데이터</dt><dd>넥슨 Open API(약 15분 지연)</dd></div>
             <div><dt>실딜</dt><dd>언제나 보스 세팅 기준</dd></div>
+            {/* 2026-12-02 유저 조사 20: 다른 계산기는 도핑 체크·서버 설정이 많아 헷갈린다 — 우리는 고정이라고 첫 화면에서 밝힌다 */}
+            <div><dt>버프</dt><dd>늘 켜는 버프는 켬 · 도핑은 뺌(설정할 것 없음)</dd></div>
             <div><dt>큐브</dt><dd>공식 확률표</dd></div>
             {stats?.total > 0 && (
               <div><dt>경매장</dt><dd className="stat-inline">지금까지 모인 경매장 관측 {stats.total.toLocaleString("ko-KR")}건{stats.first_day ? ` (${stats.first_day}부터)` : ""}</dd></div>

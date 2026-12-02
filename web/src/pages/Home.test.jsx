@@ -23,6 +23,10 @@ describe("home page", () => {
     fireEvent.keyDown(window, { key: "/" });
     expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "캐릭터 닉네임" }));
   });
+  it("계산 기준에 버프 기준을 밝힌다(설정할 것 없음, 2026-12-02)", () => {
+    render(<Home />);
+    expect(screen.getByText("늘 켜는 버프는 켬 · 도핑은 뺌(설정할 것 없음)")).toBeInTheDocument();
+  });
   it("계산기 바로가기", () => {
     render(<Home />);
     expect(screen.getByRole("link", { name: /스타포스·큐브 계산기/ })).toHaveAttribute("href", "/calc");
