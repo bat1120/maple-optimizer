@@ -19,6 +19,9 @@ export default function SettingsRanking({ ranking, loading = false }) {
   const top = ranking[0];
   // 1위 대비: 서버 값(relative_to_best)이 있으면 그대로, 없으면 실딜 지수로 계산
   const rel = (r) => r.relative_to_best ?? (top.index > 0 && r.index != null ? r.index / top.index : null);
+  // 실딜이 1위와 같은 조합(소수 첫째 자리까지 0.0%) — 프리셋이 비었거나 같은 내용일 때. '+0.0%'만 줄줄이 보이면 뜻이 없다(2026-12-02 화면 평가 11회차)
+  const same = (r) => rel(r) != null && Math.abs(rel(r) - 1) < 0.0005;
+  const allSame = ranking.length > 1 && ranking.slice(1, 5).every(same);
   return (
     <section className="card">
       <PanelHead title="보스 세팅 순위" subtitle="프리셋 번호 조합을 보스 실딜로 줄 세웠어요(위 5개). 1위가 이 화면의 기준(보스 세팅)이고, 진한 숫자는 1위와 다른 프리셋이에요." />
@@ -32,12 +35,13 @@ export default function SettingsRanking({ ranking, loading = false }) {
                 <td key={k} className={`combo-col${i > 0 && top.setting[k] !== r.setting[k] ? " diff" : ""}`} aria-label={`${name} ${r.setting[k]}`}>{r.setting[k]}</td>
               ))}
               <td className={`num ${i > 0 && rel(r) < 1 ? "neg" : ""}`}>
-                {i === 0 ? "기준" : rel(r) == null ? "—" : formatRelative(rel(r))}</td>
+                {i === 0 ? "기준" : rel(r) == null ? "—" : same(r) ? <span className="muted">같음</span> : formatRelative(rel(r))}</td>
               <td className="num">{i === 0 ? "기준" : r.main_stat_vs_best == null ? "—" : formatStat(r.main_stat_vs_best)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      {allSame && <p className="small">다른 프리셋을 골라도 보스 실딜이 1위와 같아요 — 프리셋이 비어 있거나 같은 내용이에요.</p>}
       <p className="muted small">{SCOUTER_DIFF_NOTE}</p>
     </section>
   );

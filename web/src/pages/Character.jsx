@@ -151,6 +151,10 @@ export const POWER_POLL_MS = 3000, POWER_TRIES = 15;   // 보스 세팅 전투�
 // 이 보스에 들어가는 피해가 이 비율보다 작으면 피해가 0일 때처럼 보스를 낮춘다(2026-11-29 직업·구간 점검: 방무 66.7%로 방어율 300%에
 // 0.1%만 들어가는 216레벨 캐릭터에게 '30억이면 +92,314%'가 나왔다 — 틀린 숫자는 아니지만 쓸 수 없는 답이다)
 export const MIN_ARMOR = 0.1;
+// 피해가 이 비율보다 적게 들어가면 낮은 보스로 바로 바꿔 볼 단추를 준다(2026-12-02 화면 평가 11회차: 210레벨이 방어율 300%에 24%만
+// 들어가 빨간 경고만 길게 떴다 — 어느 보스를 잡는지는 사용자 몫이라 자동으로 바꾸지 않는다). 방어율은 나무위키 '보스 컨텐츠' 표(bosses.json)
+export const LOW_ARMOR = 0.35;
+export const EASIER_BOSSES = [["vellum-chaos", "카오스 벨룸 200%"], ["magnus-hard", "하드 매그너스 120%"], ["zakum-chaos", "카오스 자쿰 100%"]];
 
 export const BASELINE_POLL_MS = 8000; // 과거 날짜 3개를 불러오는 데 10초 안팎 — 그동안 이 간격으로 다시 묻는다
 
@@ -300,6 +304,13 @@ export default function Character({ route }) {
           {lowered != null && (
             <p className="baseline-note small" role="note"><Icon name="info" size={14} />
               방어율 무시가 낮아 방어율 300% 보스에는 피해가 {barely ? "10%도 들어가지 않아요(이 상태로는 오르는 폭이 수천 %로 부풀어요)" : "들어가지 않아요"}. 그래서 방어율 {lowered}% 보스{lowered === 100 ? "(카오스 자쿰이 100%예요)" : ""} 기준으로 계산했어요 — 잡는 보스에 맞게 위에서 바꿀 수 있어요.</p>
+          )}
+          {lowered == null && typeof settings?.armor === "number" && settings.armor < LOW_ARMOR && typeof calcDefense === "number" && calcDefense > 200 && (
+            <p className="baseline-note small easier-boss" role="note"><Icon name="info" size={14} />
+              <span>방어율 {calcDefense}% 보스에는 피해가 {Math.round(settings.armor * 100)}%만 들어가요. 지금 잡는 보스로 보면 추천이 더 맞아요:{" "}
+                {EASIER_BOSSES.map(([id, label]) => (
+                  <button key={id} type="button" className="pill" onClick={() => pickDefense(id)}>{label}</button>
+                ))}</span></p>
           )}
           {visit?.changes.length > 0 && (
             <p className="baseline-note small visit-diff" role="note"><Icon name="trend" size={14} />

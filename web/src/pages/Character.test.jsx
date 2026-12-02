@@ -101,6 +101,24 @@ describe("character page", () => {
     expect(screen.getByLabelText("보스 방어율(%)")).toHaveValue(300);
   });
 
+  // 2026-12-02 화면 평가 11회차: 210레벨이 방어율 300%에 24%만 들어가 빨간 경고만 길게 떴다 — 낮은 보스로 바꿔 볼 단추(자동으로 바꾸진 않는다)
+  it("피해가 35%보다 적게 들어가면 낮은 보스로 바로 바꿔 볼 단추를 주고, 누르면 그 보스로 다시 계산한다", async () => {
+    const asked = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      const u = String(url);
+      if (u.includes("/bosses")) return ok({ bosses: [{ id: "vellum-chaos", name: "벨룸", difficulty: "카오스", defense: 200 }] });
+      if (u.includes("/settings")) { asked.push(u); return ok({ ...SETTINGS, armor: u.includes("vellum-chaos") ? 0.49 : 0.24 }); }
+      if (u.includes("/budget-roadmap")) return ok({ steps: [], note: "" });
+      return ok(SUMMARY);
+    });
+    render(<Character route={{ page: "character", name: "중간캐릭", tab: "summary" }} />);
+    expect(await screen.findByText(/방어율 300% 보스에는 피해가 24%만 들어가요/)).toBeInTheDocument();
+    expect(screen.queryByText(/기준으로 계산했어요/)).toBeNull();                   // 24%는 자동으로 낮추지 않는다(10% 미만만)
+    fireEvent.click(screen.getByRole("button", { name: "카오스 벨룸 200%" }));
+    await waitFor(() => expect(asked.some((u) => u.includes("vellum-chaos"))).toBe(true));
+    await waitFor(() => expect(screen.queryByText(/피해가 24%만 들어가요/)).toBeNull());
+  });
+
   // 2026-11-25: 약한 캐릭터는 방어율 300%에 피해가 0 — 오류만 띄우지 않고 피해가 들어가는 방어율로 낮춰서 보여 준다
   it("방어율 300%에 피해가 안 들어가면 자동으로 낮춰 계산하고, 그 사실을 알린다", async () => {
     const asked = [];

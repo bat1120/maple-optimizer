@@ -33,4 +33,17 @@ describe("settings ranking", () => {
     expect(row).toHaveTextContent("-95");
     expect(screen.getByRole("columnheader", { name: "유니온" })).toBeInTheDocument();
   });
+
+  it("실딜이 1위와 같은 조합은 '같음', 다 같으면 그렇다고 한 줄로(2026-12-02 화면 평가 11회차: '+0.0%'만 줄줄이)", () => {
+    const s = (equipment, ability) => ({ equipment, hyper: 1, ability, union: 1 });
+    render(<SettingsRanking ranking={[
+      { setting: s(1, 1), index: 500, relative_to_best: 1, main_stat_vs_best: 0 },
+      { setting: s(1, 2), index: 500, relative_to_best: 1, main_stat_vs_best: 0 },
+      { setting: s(2, 1), index: 500, relative_to_best: 0.99999, main_stat_vs_best: 0 },
+    ]} />);
+    const row = screen.getByRole("row", { name: "장비 1 · 하이퍼 1 · 어빌 2 · 유니온 1" });
+    expect(row).toHaveTextContent("같음");
+    expect(row.textContent).not.toContain("+0.0%");
+    expect(screen.getByText(/다른 프리셋을 골라도 보스 실딜이 1위와 같아요/)).toBeInTheDocument();
+  });
 });
