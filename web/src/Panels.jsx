@@ -166,16 +166,17 @@ export function CraftPanel({ initialCube }) {
     <form onSubmit={submit} className="panel">
       <PanelHead title="매물 vs 직작" icon="layers" subtitle="경매장 매물 가격이 직접 만들 때(스타포스+큐브) 비용 분포의 어디쯤인지 알려 드려요." />
       <div className="field-grid">
-        <Num label="매물 가격" value={f.price} onChange={set("price")} placeholder="200억" />
+        <Num label="매물 가격" value={f.price} onChange={set("price")} placeholder="예: 200억" />
         <Num label="베이스 템 가격" value={f.base} onChange={set("base")} placeholder="노작 시세" />
         <Num label="장비 레벨" value={f.level} onChange={set("level")} />
         <Num label="시작 성" value={f.start} onChange={set("start")} />
         <Num label="목표 성" value={f.target} onChange={set("target")} />
         <Num label="파괴 시 비용" value={f.destroy} onChange={set("destroy")} />
-        <Num label="목표 잠재 1회 확률(%)" value={f.cubeP} onChange={set("cubeP")} />
-        <Num label="재설정 1회 가격" value={f.cubeCost} onChange={set("cubeCost")} />
+        <Num label="목표 잠재 1회 확률(%)" value={f.cubeP} onChange={set("cubeP")} placeholder="예: 2.5" />
+        <Num label="재설정 1회 가격" value={f.cubeCost} onChange={set("cubeCost")} placeholder="예: 4500만" />
       </div>
-      {initialCube && <p className="field-hint muted small">잠재 재설정 결과에서 확률·1회 가격을 가져왔어요.</p>}
+      {initialCube ? <p className="field-hint muted small">잠재 재설정 결과에서 확률·1회 가격을 가져왔어요.</p>
+        : <p className="field-hint muted small">잠재 칸 두 개는 위 '잠재 재설정'에서 계산하면 자동으로 채워져요. 비워 두면 큐브 없이 스타포스만 견줘요.</p>}
       <button type="submit" className="block">직작 비교</button>
       <Alert error={error} />
       {result && (

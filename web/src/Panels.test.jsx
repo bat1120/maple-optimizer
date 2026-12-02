@@ -69,6 +69,17 @@ describe("craft panel", () => {
     expect(screen.getByText(/추옵\(환불\) 비용 미포함/)).toBeInTheDocument();
     expect(sent(f)).toMatchObject({ price: 2e10, base_price: 2e9, cube_p: 0.02765, cube_cost: 45_000_000, target_star: 22 });
   });
+
+  it("잠재 칸이 비면 예시와 안내를 보여 주고 큐브 없이 보낸다(2026-12-03 화면 평가 26회차)", async () => {
+    const f = mockFetch({ ratio_to_mean: 1, craft_mean: 2e10, prob_craft_costs_more: 0.5, distribution: { mean: 2e10, median: 2e10, p75: 2e10, p90: 2e10 }, note: "n" });
+    render(<CraftPanel />);
+    expect(screen.getByLabelText("목표 잠재 1회 확률(%)")).toHaveAttribute("placeholder", "예: 2.5");
+    expect(screen.getByText(/비워 두면 큐브 없이 스타포스만/)).toBeInTheDocument();
+    set("매물 가격", "200억");
+    fireEvent.click(screen.getByRole("button", { name: "직작 비교" }));
+    await screen.findByText(/직작 평균의 100\.0%/);
+    expect(sent(f)).toMatchObject({ cube_p: 0, cube_cost: 0 });
+  });
 });
 
 describe("optimize panel", () => {
