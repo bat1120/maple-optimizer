@@ -67,7 +67,7 @@ export default function ArmorSetsPanel({ name, defense, autoLoad = false, stars 
       {data?.classics?.length > 0 && (
         <>
           <h4 className="small">대표 조합</h4>
-          <table aria-label="대표 조합" className="paths-table">
+          <table aria-label="대표 조합" className="paths-table paths-cards">
             <thead>
               <tr><th>조합</th><th>세트 구성</th><th className="num">실딜</th><th>바꾸는 칸</th></tr>
             </thead>
@@ -75,10 +75,10 @@ export default function ArmorSetsPanel({ name, defense, autoLoad = false, stars 
               {data.classics.map((r) => (
                 <tr key={r.classic}>
                   <td><strong>{r.classic}</strong></td>
-                  <td className="small">{r.label}</td>
+                  <td className="small" data-label="세트 구성">{r.label}</td>
                   {/* 바꾸는 칸이 없으면 지금 세팅 그대로다 — '+0.000%' 대신 글로(2026-12-01 화면 평가 6회차) */}
-                  <td className={`num ${r.delta_pct > 0 ? "pos" : r.delta_pct < 0 ? "neg" : ""}`}>{piecesText(r.pieces) ? formatPct(r.delta_pct) : <span className="muted">지금 그대로</span>}</td>
-                  <td className="small">{piecesText(r.pieces) || "바꿀 칸 없음 — 지금 세팅이에요"}</td>
+                  <td className={`num ${r.delta_pct > 0 ? "pos" : r.delta_pct < 0 ? "neg" : ""}`} data-label="실딜">{piecesText(r.pieces) ? formatPct(r.delta_pct) : <span className="muted">지금 그대로</span>}</td>
+                  <td className="small" data-label="바꾸는 칸">{piecesText(r.pieces) || "바꿀 칸 없음 — 지금 세팅이에요"}</td>
                 </tr>
               ))}
             </tbody>
@@ -87,7 +87,7 @@ export default function ArmorSetsPanel({ name, defense, autoLoad = false, stars 
         </>
       )}
       {rows.length > 0 && (
-        <table aria-label="방어구 세트 조합" className="paths-table">
+        <table aria-label="방어구 세트 조합" className="paths-table paths-cards">
           <thead>
             <tr><th>#</th><th>조합</th><th className="num">실딜</th><th>바꾸는 칸</th><th>세트 변화</th></tr>
           </thead>
@@ -96,9 +96,9 @@ export default function ArmorSetsPanel({ name, defense, autoLoad = false, stars 
               <tr key={r.label} className={isNow(r) ? "is-now" : undefined}>
                 <td>{i + 1}</td>
                 <td><strong>{r.label}</strong>{isNow(r) && <span className="muted small"> · 지금</span>}</td>
-                <td className={`num ${r.delta_pct > 0 ? "pos" : r.delta_pct < 0 ? "neg" : ""}`}>{formatPct(r.delta_pct)}</td>
-                <td className="small">{piecesText(r.pieces) || "—"}</td>
-                <td className="small">{r.set_change.map((s) => `${s.set} ${s.before}→${s.after}`).join(", ") || "—"}</td>
+                <td className={`num ${r.delta_pct > 0 ? "pos" : r.delta_pct < 0 ? "neg" : ""}`} data-label="실딜">{formatPct(r.delta_pct)}</td>
+                <td className="small" data-label="바꾸는 칸">{piecesText(r.pieces) || "—"}</td>
+                <td className="small" data-label="세트 변화">{r.set_change.map((s) => `${s.set} ${s.before}→${s.after}`).join(", ") || "—"}</td>
               </tr>
             ))}
           </tbody>
@@ -109,7 +109,7 @@ export default function ArmorSetsPanel({ name, defense, autoLoad = false, stars 
           {more ? `위 ${FIRST}개만 보기` : `${all.length - FIRST}개 더 보기`}
         </button>
       )}
-      {data?.note && <p className="muted small">{data.note}</p>}
+      {data?.note && <details className="note"><summary className="small">계산 기준 보기</summary><p className="muted small">{data.note}</p></details>}
     </section>
   );
 }

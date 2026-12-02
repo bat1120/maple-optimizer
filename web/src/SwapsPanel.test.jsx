@@ -32,7 +32,7 @@ describe("swaps panel", () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
     render(<SwapsPanel name="내신부레테" defense={300} autoLoad />);
     await act(async () => {});
-    expect(f.mock.calls[0][0]).toBe(`/api/character/${encodeURIComponent("내신부레테")}/swaps?boss_defense=300&starforce=18`);
+    expect(f.mock.calls.map(([u]) => String(u))).toContain(`/api/character/${encodeURIComponent("내신부레테")}/swaps?boss_defense=300&starforce=18`);   // 아이콘 표도 한 번 받는다
     const rows = within(screen.getByRole("table", { name: "다른 템으로 갈아타기" })).getAllByRole("row");
     expect(rows).toHaveLength(3); // 머리 + 이득 2줄(손해인 도전자의 모자는 숨김)
     expect(rows[1]).toHaveTextContent("에스텔라 이어링 → 커맨더 포스 이어링");
@@ -82,6 +82,6 @@ describe("SwapsPanel — 구간에 맞춘 성(2026-12-01)", () => {
     const sel = screen.getByRole("combobox");
     expect([...sel.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["10성", "12성", "15성", "17성"]);
     expect(sel).toHaveValue("12");
-    expect(String(f.mock.calls[0][0])).toContain("starforce=12");
+    expect(f.mock.calls.map(([u]) => String(u)).find((u) => u.includes("/swaps?"))).toContain("starforce=12");
   });
 });

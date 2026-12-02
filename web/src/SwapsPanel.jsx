@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getSwaps } from "./api.js";
 import { formatPct } from "./format.js";
 import { EmptyState, ErrorState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
+import { ItemIcon, iconOf, useIcons } from "./icons.jsx";
 
 // 다른 템으로 갈아타기(2026-11-13): 부위마다 다른 템(다른 세트)을 끼면 실딜이 어떻게 되는지와 손익분기(추옵·잠재).
 // 가정한 템 수치는 넥슨 API 실측(그 템을 낀 캐릭터들의 장비) — 서버 engine/market/swaps.py
@@ -36,6 +37,7 @@ function flameText(f) {
 }
 
 export default function SwapsPanel({ name, defense, autoLoad = false, stars = null }) {
+  const icons = useIcons();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -92,20 +94,21 @@ export default function SwapsPanel({ name, defense, autoLoad = false, stars = nu
         </EmptyState>
       )}
       {rows.length > 0 && (
-        <table aria-label="다른 템으로 갈아타기" className="paths-table">
+        <table aria-label="다른 템으로 갈아타기" className="paths-table paths-cards">
             <thead>
               <tr><th>부위</th><th>지금 → 바꿀 템</th><th>세트 변화</th><th className="num">그대로 옮기면</th><th>추옵</th><th>잠재(추옵·에디 그대로)</th><th>보통 매물이면</th></tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={`${r.slot}-${r.name}`}>
-                  <td>{r.slot}</td>
+                  {/* 자리 이름 대신 지금·바꿀 템 그림(2026-12-02 사용자: 펜던트2 같은 건 헷갈린다) — 자리는 아래 작게 */}
+                  <td className="paths-slot"><ItemIcon src={iconOf(icons, r.current.name)} size={28} /><ItemIcon src={iconOf(icons, r.name)} size={28} /><span className="muted small">{r.slot}</span></td>
                   <td>{r.current.name} → {r.name}<div className="muted small">{r.level}레벨 · {r.starforce}성으로 가정</div></td>
-                  <td className="small">{r.set_change.map((s) => `${s.set} ${s.before}→${s.after}`).join(", ") || "변화 없음"}</td>
-                  <td className={`num ${r.same > 0 ? "pos" : "neg"}`}>{formatPct(r.same)}</td>
-                  <td className="small">{flameText(r.flame)}</td>
-                  <td className="small">{potentialText(r)}</td>
-                  <td className="small">{marketText(r)}</td>
+                  <td className="small" data-label="세트 변화">{r.set_change.map((s) => `${s.set} ${s.before}→${s.after}`).join(", ") || "변화 없음"}</td>
+                  <td className={`num ${r.same > 0 ? "pos" : "neg"}`} data-label="그대로 옮기면">{formatPct(r.same)}</td>
+                  <td className="small" data-label="추옵">{flameText(r.flame)}</td>
+                  <td className="small" data-label="잠재">{potentialText(r)}</td>
+                  <td className="small" data-label="보통 매물이면">{marketText(r)}</td>
                 </tr>
               ))}
             </tbody>
@@ -116,7 +119,7 @@ export default function SwapsPanel({ name, defense, autoLoad = false, stars = nu
           {showLoss ? "이득인 후보만 보기" : `손해인 후보도 보기 (${loss})`}
         </button>
       )}
-      {data?.note && <p className="muted small">{data.note}</p>}
+      {data?.note && <details className="note"><summary className="small">계산 기준 보기</summary><p className="muted small">{data.note}</p></details>}
     </section>
   );
 }

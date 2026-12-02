@@ -1202,8 +1202,12 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
   .paths-cards thead { display: none; }
   .paths-cards, .paths-cards tbody { display: block; width: 100%; }
   .paths-cards tr { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .paths-cards td { display: block; border: 0; padding: 0; min-width: 0; }
+  .paths-cards td { display: block; border: 0; padding: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: keep-all; }
   .paths-cards td.paths-slot { grid-row: 1 / span 6; white-space: normal; }
   .paths-cards td.num, .paths-cards td[data-label] { grid-column: 2; text-align: left; }
   .paths-cards td[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-weight: 400; font-size: 0.85em; }
+  /* 그림 칸이 없는 표(방어구 세트 조합)는 한 줄씩 아래로 */
+  .paths-cards tr:not(:has(.paths-slot)) { grid-template-columns: minmax(0, 1fr); }
+  .paths-cards tr:not(:has(.paths-slot)) td { grid-column: 1; }
+  .paths-cards .paths-slot .item-icon { display: inline-block; }
 }
