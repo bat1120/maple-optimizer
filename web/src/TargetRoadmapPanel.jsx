@@ -62,7 +62,7 @@ export default function TargetRoadmapPanel({ name, defense }) {
         <label className="inline">보스 <select aria-label="보스" value={boss} onChange={(e) => setBoss(e.target.value)}>
           {BOSSES.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
         </select></label>
-        <label className="inline">지금 배율(%) <input aria-label="지금 배율(%)" inputMode="decimal" value={current} placeholder="34.52"
+        <label className="inline">지금 배율(%) <input aria-label="지금 배율(%)" inputMode="decimal" value={current} placeholder="예: 34.52"
           onChange={(e) => setCurrent(e.target.value)} style={{ width: "6em" }} /></label>
         <label className="inline">목표 배율(%) <input aria-label="목표 배율(%)" inputMode="decimal" value={target}
           onChange={(e) => setTarget(e.target.value)} style={{ width: "5em" }} /></label>
@@ -70,6 +70,8 @@ export default function TargetRoadmapPanel({ name, defense }) {
           placeholder="넣으면 HEXA 포함" onChange={(e) => setFragMan(e.target.value)} style={{ width: "8em" }} /></label>
         <button type="button" onClick={load} disabled={!name || busy || !(Number(current) > 0)}>{busy ? "계산 중…" : "로드맵 만들기"}</button>
       </div>
+      {/* 2026-12-02 화면 평가 24회차: 흐린 '34.52'가 넣은 값처럼 보여 단추가 왜 안 눌리는지 몰랐다 */}
+      {!(Number(current) > 0) && <p className="muted small" role="note">지금 배율을 넣으면 단추가 눌려요 — MapleScouter 효율·보스컷에서 그 보스의 배율을 보고 적어 주세요.</p>}
       {!ENGINE_BOSS[boss] && <p className="muted small">이 보스는 계산용 보스 목록에 없어서, 위쪽에서 고른 보스 기준으로 계산해요.</p>}
       {error && <p role="alert" className="error">{error.message}</p>}
       {data && (

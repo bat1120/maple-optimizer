@@ -86,4 +86,13 @@ describe("목표 배율 로드맵 — 고른 보스로 계산(2026-10-17 점검:
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "로드맵 만들기" })); });
     expect(screen.getByText(/단계 수 상한/)).toBeInTheDocument();
   });
+
+  it("지금 배율을 넣기 전에는 단추가 왜 안 눌리는지 적는다(2026-12-02 화면 평가 24회차)", () => {
+    render(<TargetRoadmapPanel name="내신부레테" defense={300} />);
+    expect(screen.getByRole("button", { name: "로드맵 만들기" })).toBeDisabled();
+    expect(screen.getByText(/지금 배율을 넣으면 단추가 눌려요/)).toBeInTheDocument();
+    expect(screen.getByLabelText("지금 배율(%)")).toHaveAttribute("placeholder", "예: 34.52");
+    fireEvent.change(screen.getByLabelText("지금 배율(%)"), { target: { value: "34.52" } });
+    expect(screen.queryByText(/지금 배율을 넣으면 단추가 눌려요/)).toBeNull();
+  });
 });
