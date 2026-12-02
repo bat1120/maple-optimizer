@@ -12,6 +12,7 @@ import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "engine" / "data" / "item_icons.json"
+LINK = "링크:"  # 링크 스킬 아이콘 키 접두(web/src/UnionRaidersPanel.jsx와 같다)
 
 
 def collect(bundles) -> dict[str, str]:
@@ -27,6 +28,13 @@ def collect(bundles) -> dict[str, str]:
         for s in (b.get("character/skill_6") or {}).get("character_skill") or []:
             if s.get("skill_name") and str(s.get("skill_icon", "")).startswith("https://open.api.nexon.com/"):
                 seen[s["skill_name"]][s["skill_icon"]] += 1
+        # 링크 스킬 아이콘(2026-12-03 화면 평가 27회차): '데몬스 퓨리'처럼 이름만으로는 무슨 링크인지 알아보기 어렵다.
+        # character/link-skill의 현재·프리셋·보유 목록 모두에서 모은다. 키는 '링크:이름' — '노블레스'·'무아'처럼 짧은 링크 이름이
+        # 웹 iconOf의 앞부분 일치로 '노블레스 로브' 같은 템 줄에 잘못 붙지 않게 한다(웹은 이 키를 정확히 찾는다)
+        for v in (b.get("character/link-skill") or {}).values():
+            for s in v if isinstance(v, list) else []:
+                if isinstance(s, dict) and s.get("skill_name") and str(s.get("skill_icon", "")).startswith("https://open.api.nexon.com/"):
+                    seen[LINK + s["skill_name"]][s["skill_icon"]] += 1
         for s in (b.get("character/symbol-equipment") or {}).get("symbol") or []:
             if s.get("symbol_name") and str(s.get("symbol_icon", "")).startswith("https://open.api.nexon.com/"):
                 seen[s["symbol_name"]][s["symbol_icon"]] += 1
@@ -44,7 +52,7 @@ def main() -> None:
             bundles.append(b)
     icons = collect(bundles)
     OUT.write_text(json.dumps({
-        "_source": "넥슨 Open API character/item-equipment item_icon · character/symbol-equipment symbol_icon · character/skill(6차) skill_icon "
+        "_source": "넥슨 Open API character/item-equipment item_icon · character/symbol-equipment symbol_icon · character/skill(6차)·character/link-skill skill_icon "
                    f"(저장 캐릭터 {len(bundles)}명의 응답, {dt.date.today().isoformat()} 모음). 같은 이름에 여러 아이콘이면 가장 많이 나온 것(기본 모양)",
         "icons": icons}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{OUT.relative_to(ROOT)}: {len(icons)}개")

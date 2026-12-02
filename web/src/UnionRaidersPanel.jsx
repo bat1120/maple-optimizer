@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getUnionRaiders } from "./api.js";
 import { formatPct } from "./format.js";
+import { WithIcon, useIcons } from "./icons.jsx";
 import { ErrorState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 
 // 다음에 키울 유니온 공격대원(2026-12-01 사용자: 유니온·링크 추천도 넣어 봐). 계산은 서버 engine/market/union_paths.py.
@@ -22,6 +23,7 @@ export default function UnionRaidersPanel({ name, defense, autoLoad = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const icons = useIcons();
   const [more, setMore] = useState(false);
 
   const load = async () => {
@@ -95,7 +97,8 @@ export default function UnionRaidersPanel({ name, defense, autoLoad = false }) {
                 {links.map((r) => (
                   <li key={r.name} className="union-item">
                     <div className="union-item-head">
-                      <strong>{r.name}</strong>
+                      {/* 링크 이름만으로는 무슨 링크인지 알기 어려워 넥슨 아이콘을 붙인다(2026-12-03 화면 평가 27회차) */}
+                      <strong><WithIcon icons={[icons[`링크:${r.name}`]]}>{r.name}</WithIcon></strong>
                       <span className="num pos">{formatPct(r.delta_pct)}</span>
                     </div>
                     <div className="small">{r.level} → {r.to_level}레벨{r.max ? ` (최고 ${r.max})` : ""}</div>

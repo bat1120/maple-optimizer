@@ -635,3 +635,15 @@ def test_item_icons_are_nexon_urls_and_cover_known_items(tmp_path, clock):
     assert all(u.startswith("https://open.api.nexon.com/static/maplestory/") for u in icons.values())
     assert sum(1 for n in BASES if n in icons) >= 0.95 * len(BASES)
     assert "아케인심볼 : 소멸의 여로" in icons                         # 심볼도 있다(심볼 강화 줄)
+    # 링크 스킬(2026-12-03 화면 평가 27회차): '링크:이름' 키로만 — 짧은 링크 이름이 템 이름 앞부분 일치에 걸리지 않게
+    assert "링크:퍼미에이트" in icons and "링크:데몬스 퓨리" in icons
+    assert "노블레스" not in icons and "무아" not in icons
+
+
+def test_derive_item_icons_collects_link_skill_icons_under_link_prefix():
+    from tools.derive_item_icons import collect
+    u = "https://open.api.nexon.com/static/maplestory/skill/icon/X"
+    b = {"character/link-skill": {"date": None, "character_link_skill": [{"skill_name": "퍼미에이트", "skill_icon": u}],
+                                  "character_owned_link_skill": {"skill_name": "판단", "skill_icon": u},
+                                  "character_link_skill_preset_1": [{"skill_name": "노블레스", "skill_icon": "http://elsewhere/x"}]}}
+    assert collect([b]) == {"링크:퍼미에이트": u}   # 넥슨 주소가 아닌 것·목록이 아닌 칸은 건너뛴다

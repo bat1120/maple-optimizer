@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import UnionRaidersPanel from "./UnionRaidersPanel.jsx";
+import { resetIconsForTest } from "./icons.jsx";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); resetIconsForTest(); });
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 const DATA = {
@@ -23,7 +24,8 @@ describe("다음에 키울 유니온 공격대원", () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
     render(<UnionRaidersPanel name="행복누림공익" defense={300} autoLoad />);
     const table = await screen.findByRole("list", { name: "다음에 키울 유니온 공격대원" });
-    expect(f.mock.calls[0][0]).toBe(`/api/character/${encodeURIComponent("행복누림공익")}/union-raiders?boss_defense=300`);
+    // 아이콘 표(/api/item-icons)도 한 번 받으므로 첫 요청이 아닐 수 있다 — 목록에서 찾는다
+    expect(f.mock.calls.map(([u]) => String(u))).toContain(`/api/character/${encodeURIComponent("행복누림공익")}/union-raiders?boss_defense=300`);
     expect(table.textContent).toContain("블래스터 (방어율 무시)");
     expect(table.textContent).toContain("SS → SSS (250레벨)");
     expect(table.textContent).toContain("INT 직업 하나 (아크메이지(썬,콜)·비숍·플레임위자드 등)");
@@ -53,5 +55,20 @@ describe("다음에 키울 유니온 공격대원", () => {
     render(<UnionRaidersPanel name="x" defense={300} autoLoad />);
     expect(await screen.findByText(/유니온 공격대 정보를 주지 않아/)).toBeTruthy();
     expect(screen.queryByText(/더 올릴 실딜 효과가 없어요/)).toBeNull();
+  });
+
+  it("링크 줄에 넥슨 링크 아이콘을 붙이고, 표에 없으면 글자만(2026-12-03 화면 평가 27회차)", async () => {
+    const ICON = "https://open.api.nexon.com/static/maplestory/skill/icon/PERM";
+    const body = { ...DATA, links: [...DATA.links, { ...DATA.links[0], name: "노블레스", delta_pct: 0.2 }] };
+    // '노블레스' 링크 아이콘이 없으면 템 '노블레스 로브' 아이콘이 붙으면 안 된다 — 링크는 '링크:이름'으로만 찾는다
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => ok(String(url).includes("/item-icons")
+      ? { icons: { "링크:퍼미에이트": ICON, "퍼미에이트": "https://wrong", "노블레스 로브": "https://wrong2" } } : body));
+    render(<UnionRaidersPanel name="x" defense={300} autoLoad />);
+    const links = await screen.findByRole("list", { name: "링크 스킬 다음 레벨" });
+    const [perm, noble] = links.querySelectorAll("li");
+    await waitFor(() => expect(perm.querySelector("img.item-icon")).toHaveAttribute("src", ICON));
+    expect(perm.textContent).toContain("퍼미에이트");
+    expect(noble.querySelector("img")).toBeNull();
+    expect(noble.textContent).toContain("노블레스");
   });
 });
