@@ -18,6 +18,12 @@ describe("의견 보내기(2026-12-02)", () => {
     expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ text: "22성 비용이 커요", page: "character:upgrade" });
   });
 
+  it("열면 바로 글 칸에 커서가 간다(2026-12-03 화면 평가 28회차)", () => {
+    render(<FeedbackBox page="home" />);
+    fireEvent.click(screen.getByRole("button", { name: "의견 보내기" }));
+    expect(screen.getByLabelText(/불편한 점/)).toHaveFocus();
+  });
+
   it("빈 글은 보내지 않는다", async () => {
     const f = vi.spyOn(globalThis, "fetch");
     render(<FeedbackBox page="home" />);

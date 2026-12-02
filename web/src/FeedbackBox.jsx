@@ -42,7 +42,8 @@ export default function FeedbackBox({ page }) {
       ) : (
         <>
           <label htmlFor="feedback-text" className="small">불편한 점, 이상한 숫자, 있었으면 하는 기능을 적어 주세요</label>
-          <textarea id="feedback-text" rows={4} maxLength={MAX_FEEDBACK} value={text} onChange={(e) => setText(e.target.value)}
+          {/* 열면 바로 글 칸으로(2026-12-03 화면 평가 28회차: 휴대폰에서 '의견 보내기'를 누른 뒤 칸을 한 번 더 눌러야 키보드가 떴다) */}
+          <textarea id="feedback-text" rows={4} maxLength={MAX_FEEDBACK} value={text} onChange={(e) => setText(e.target.value)} autoFocus
                     placeholder="예: 업그레이드 탭에서 22성 비용이 너무 크게 나와요" />
           <p className="muted small">닉네임·연락처는 받지 않아요. 캐릭터 이야기라면 글에 닉네임을 적어 주시면 확인이 빨라요. ({text.length}/{MAX_FEEDBACK})</p>
           {error && <p className="error small" role="alert">{error}</p>}
