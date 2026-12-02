@@ -699,7 +699,8 @@ form > [role="alert"] { margin-top: var(--sp-3); padding: 8px 12px; border-radiu
   .equip-grid .slot-empty { visibility: visible; }
   .detail-empty { min-height: 80px; }
   .rank-cards { grid-template-columns: minmax(0, 1fr); }
-  .rank-slot strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 템 이름이 먼저라 길다(2026-12-02) — 자르지 않고 줄바꿈 */
+  .rank-slot strong { white-space: normal; overflow-wrap: anywhere; word-break: keep-all; }
   .top1 .score-badge { font-size: var(--fs-sm); }
   .rank-cost { flex-direction: column; align-items: stretch; gap: 2px; }
   .rank-cost > span { display: flex; justify-content: space-between; gap: var(--sp-2); }

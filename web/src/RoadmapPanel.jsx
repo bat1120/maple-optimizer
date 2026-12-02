@@ -4,6 +4,7 @@ import { formatMeso, formatPct, settingLabel } from "./format.js";
 import { EmptyState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 import { gradeClass } from "./character/grades.js";
 import { hrefFor } from "./router.js";
+import { ItemIcon, WithIcon, iconOf, useIcons } from "./icons.jsx";
 
 // 전체 부위 로드맵: 부위마다 잠재·에디의 '다음 단계'(실딜이 처음 0.1% 이상 오르는 등급·줄 수)와 모든 단계를 보여 준다.
 const KINDS = ["잠재", "에디"];
@@ -21,6 +22,7 @@ function Next({ row, kind }) {
 
 // onEvaluate(v): '이 조건으로 찾은 매물 평가하기' — 화면 공유 평가를 열고 찾는 조건을 넘긴다(없으면 버튼을 안 그린다)
 export default function RoadmapPanel({ name, defense, autoLoad = false, active = null, onEvaluate = null }) {
+  const icons = useIcons();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,7 @@ export default function RoadmapPanel({ name, defense, autoLoad = false, active =
                   <li key={`${v.slot}-${v.kind}`} className={`rank-card${i === 0 ? " top1" : ""}`}>
                     <div className="rank-top">
                       <span className={`medal medal-${i + 1}`}>{i + 1}</span>
-                      <span className="rank-slot"><strong>{v.slot} {v.kind}</strong><span className="muted">{v.name}</span></span>
+                      <span className="rank-slot"><strong><WithIcon icons={[iconOf(icons, v.name)]}>{v.name || v.slot} {v.kind}</WithIcon></strong><span className="muted">{v.slot}</span></span>
                       <span className="rank-eff" title="순위 기준: 1억 메소를 쓸 때 오르는 보스 실딜">
                         <span className="rank-eff-k">1억 메소당</span><strong className="num">{formatPct(v.per_100m)}</strong></span>
                     </div>
@@ -134,17 +136,15 @@ export default function RoadmapPanel({ name, defense, autoLoad = false, active =
           )}
           <details className="more">
           <summary>부위별 다음 단계·모든 단계 보기</summary>
-          <table aria-label="부위별 다음 단계">
-            <thead><tr><th>부위</th><th>지금</th><th>잠재 다음 단계</th><th>에디 다음 단계</th></tr></thead>
+          <table aria-label="부위별 다음 단계" className="paths-cards">
+            <thead><tr><th>부위</th><th>지금 템</th><th>잠재 다음 단계</th><th>에디 다음 단계</th></tr></thead>
             <tbody>
               {data.slots.map((row) => (
                 <tr key={row.slot}>
-                  <td>
-                    <strong>{row.slot}</strong>{row.route === "큐브" ? <span className="muted"> · 큐브(경매장 구매 불가 템)</span> : null}
-                    <br /><span className="muted">{row.name}{row.starforce ? ` ${row.starforce}성` : ""}</span>
-                  </td>
-                  <td className="muted">{row.current["잠재"].join(" / ") || "—"}<br />{row.current["에디"].join(" / ") || "—"}</td>
-                  {KINDS.map((k) => <td key={k}><Next row={row} kind={k} /></td>)}
+                  <td className="paths-slot"><ItemIcon src={iconOf(icons, row.name)} size={28} /><span className="muted small">{row.slot}</span></td>
+                  <td><strong>{row.name || row.slot}</strong>{row.starforce ? ` ${row.starforce}성` : ""}{row.route === "큐브" ? <span className="muted"> · 큐브(경매장 구매 불가 템)</span> : null}
+                    <br /><span className="muted">{row.current["잠재"].join(" / ") || "—"}<br />{row.current["에디"].join(" / ") || "—"}</span></td>
+                  {KINDS.map((k) => <td key={k} data-label={`${k} 다음`}><Next row={row} kind={k} /></td>)}
                 </tr>
               ))}
             </tbody>

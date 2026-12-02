@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { getRecommend } from "./api.js";
 import { formatPct, settingLabel } from "./format.js";
 import { EmptyState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
+import { WithIcon, iconOf, useIcons } from "./icons.jsx";
 
 // 게임 경매장 검색 조건 추천. 부위마다 윗잠·에디를 목표로 함께 바꿨을 때의 보스 실딜 상승을 엔진이 계산한다(한 번에 검색).
 // 사용자는 카드의 조건으로 게임에서 검색하고, 그 화면을 '경매장 화면 분석'에 연결해 실제 매물을 평가한다.
 export default function RecommendPanel({ name, defense, autoLoad = false }) {
+  const icons = useIcons();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -63,7 +65,8 @@ export default function RecommendPanel({ name, defense, autoLoad = false }) {
                 const kept = parts.flatMap((p) => p.kept || []);
                 return (
                 <li key={r.slot} className="rec-item">
-                  <strong>{r.slot}</strong> · 실딜 {formatPct(r.delta_pct)}
+                  {/* 자리보다 템 그림·이름이 먼저(2026-12-02 사용자: 펜던트2 같은 건 헷갈린다) */}
+                  <strong><WithIcon icons={[iconOf(icons, r.current?.name)]}>{r.current?.name || r.slot}</WithIcon></strong> <span className="muted small">{r.slot}</span> · 실딜 {formatPct(r.delta_pct)}
                   <span className="muted"> · {parts.map((p) => `${p.kind} ${p.grade} ${p.lines_good}줄`).join(" + ")}</span>
                   {parts.length > 1 && (
                     <span className="muted small"> ({parts.map((p) => `${p.kind}만 ${formatPct(p.delta_pct)}`).join(" · ")})</span>

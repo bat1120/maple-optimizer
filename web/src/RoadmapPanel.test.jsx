@@ -35,7 +35,7 @@ describe("roadmap panel", () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue({ ok: true, status: 200, json: async () => body });
     render(<RoadmapPanel name="내신부레테" defense={300} />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "전체 부위 로드맵" })); });
-    expect(f.mock.calls[0][0]).toBe(`/api/character/${encodeURIComponent("내신부레테")}/roadmap?boss_defense=300`);
+    expect(f.mock.calls.map(([u]) => String(u))).toContain(`/api/character/${encodeURIComponent("내신부레테")}/roadmap?boss_defense=300`);   // 아이콘 표도 한 번 받는다
     const rows = within(screen.getByRole("table", { name: "부위별 다음 단계" })).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("상의");
     expect(rows[1]).toHaveTextContent("유니크 3줄 +0.523%");
