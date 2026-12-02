@@ -22,6 +22,11 @@ def collect(bundles) -> dict[str, str]:
             for it in v if isinstance(v, list) else []:
                 if isinstance(it, dict) and it.get("item_name") and str(it.get("item_icon", "")).startswith("https://open.api.nexon.com/"):
                     seen[it["item_name"]][it["item_icon"]] += 1
+        # 6차 스킬 아이콘(2026-12-02): HEXA 코어 줄의 그림 — 코어 이름이 스킬 이름이거나 'A/B' 꼴이면 앞쪽 스킬 이름과 같다.
+        # 5차 강화 코어 스킬은 이 응답에 없어 그림이 없다
+        for s in (b.get("character/skill_6") or {}).get("character_skill") or []:
+            if s.get("skill_name") and str(s.get("skill_icon", "")).startswith("https://open.api.nexon.com/"):
+                seen[s["skill_name"]][s["skill_icon"]] += 1
         for s in (b.get("character/symbol-equipment") or {}).get("symbol") or []:
             if s.get("symbol_name") and str(s.get("symbol_icon", "")).startswith("https://open.api.nexon.com/"):
                 seen[s["symbol_name"]][s["symbol_icon"]] += 1
@@ -39,7 +44,7 @@ def main() -> None:
             bundles.append(b)
     icons = collect(bundles)
     OUT.write_text(json.dumps({
-        "_source": "넥슨 Open API character/item-equipment item_icon · character/symbol-equipment symbol_icon "
+        "_source": "넥슨 Open API character/item-equipment item_icon · character/symbol-equipment symbol_icon · character/skill(6차) skill_icon "
                    f"(저장 캐릭터 {len(bundles)}명의 응답, {dt.date.today().isoformat()} 모음). 같은 이름에 여러 아이콘이면 가장 많이 나온 것(기본 모양)",
         "icons": icons}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{OUT.relative_to(ROOT)}: {len(icons)}개")
