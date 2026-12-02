@@ -163,6 +163,13 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
   // 메소를 넣었으면 그 메소로 하는 줄을 전부 보여 준다 — '47억을 쓴다'면서 6줄(18억)까지만 보이면 무엇을 사는지 알 수 없다(6회차 심사)
   const first = data?.budget_text ? done : FIRST;
   const shown = steps.map((s, i) => ({ s, i })).filter(({ i }) => all || i < first || keep.has(i));
+  // 이어지는 강화(2026-12-02 화면 평가 14회차: 20→21성이 19→20성보다 효율이 높아 순서가 틀린 것처럼 보였다) — 앞 단계 번호를 적는다
+  const after = (s, i) => {
+    if (s.path !== "스타포스" && s.path !== "심볼") return null;
+    const from = s.path === "스타포스" ? s.from_star : s.from_level;
+    const j = steps.findIndex((t, k) => k < i && t.path === s.path && t.name === s.name && (s.path === "스타포스" ? t.to_star : t.to_level) === from);
+    return j >= 0 ? `${j + 1}번 다음에` : null;
+  };
   return (
     <section className="panel plan-panel" aria-label="내 업그레이드 계획">
       <PanelHead title="내 업그레이드 계획" icon="trend"
@@ -238,7 +245,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                       <span className={`plan-no${s.isNext || s.isPick ? " is-next" : ""}`}>{s.isNext ? "다음" : s.isPick ? "경매장" : i + 1}</span>
                       <span className="plan-what"><strong><WithIcon icons={[iconOf(icons, s.name)]}>{stepLabel(s)}</WithIcon></strong>
                         {/* 종류 바꾸기는 '무엇을 무엇으로'가 할 일 자체라 잘리면 안 된다(2026-11-29 운영: 한 줄에서 …로 잘렸다) */}
-                        <span className={`muted small${s.path === "HEXA 스탯 종류" ? " plan-sub-full" : ""}`}>{[stepSub(s), how(s)].filter(Boolean).join(" · ")}</span>
+                        <span className={`muted small${s.path === "HEXA 스탯 종류" ? " plan-sub-full" : ""}`}>{[stepSub(s), how(s), after(s, i)].filter(Boolean).join(" · ")}</span>
                         {/* 코어마다 한 줄(2026-12-01 화면 평가: 세 코어가 한 문단으로 이어져 무엇을 무엇으로 바꾸는지 읽기 어려웠다) */}
                         {s.path === "HEXA 스탯 종류" && (s.labels || []).map((lab) => <span key={lab} className="muted small plan-sub-full plan-sub-line">{lab}</span>)}</span>
                       {/* 큰 숫자 = 순서의 기준인 1억 메소당 효율(2026-11-23 사용자 결정 — 전에는 보스 실딜이 커서 순서가 틀린 것처럼 보였다) */}

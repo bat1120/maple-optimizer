@@ -48,6 +48,20 @@ describe("PlanPanel — 템 아이콘(2026-12-02 사용자: 글자만 말고 그
   });
 });
 
+describe("PlanPanel — 이어지는 강화(2026-12-02 화면 평가 14회차)", () => {
+  it("같은 템의 다음 성(20→21)은 앞 단계 번호를 적는다 — 효율이 더 높아 순서가 틀린 것처럼 보이지 않게", async () => {
+    const st = (from, to, per) => ({ slot: "반지4", path: "스타포스", name: "황홀한 악몽", from_star: from, to_star: to, cost_text: "1억",
+                                      total_cost_text: "1억", per_100m: per, delta_pct: 0.1, gain_pct_after: 0.1 });
+    mock({ ...plan, steps: [st(18, 19, 0.007), st(19, 20, 0.004), st(20, 21, 0.006)] });
+    render(<PlanPanel name="레테" defense={300} />);
+    await screen.findByText("황홀한 악몽 20→21성");
+    const r = rows();
+    expect(r[0].textContent).not.toContain("번 다음에");
+    expect(r[1].textContent).toContain("1번 다음에");
+    expect(r[2].textContent).toContain("2번 다음에");
+  });
+});
+
 describe("PlanPanel — 계획 하나", () => {
   it("메소를 넣지 않아도 효율 순서가 바로 나오고, 큰 숫자는 1억 메소당 효율이다", async () => {
     const f = mock(plan);
