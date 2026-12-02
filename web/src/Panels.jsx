@@ -20,7 +20,8 @@ function Num({ label, value, onChange, placeholder }) {
 function Dist({ d, unit = "meso" }) {
   const f = unit === "meso" ? formatMeso : (x) => `${Math.round(x)}회`;
   return (
-    <p className="dist">중앙값 {f(d.median)} · p75 {f(d.p75)} · p90 {f(d.p90)}</p>
+    // 통계 말(p75·p90) 대신 유저 말로(2026-12-02 화면 평가 15회차)
+    <p className="dist">절반은 {f(d.median)} 안에 · 4명 중 3명은 {f(d.p75)} 안에 · 10명 중 9명은 {f(d.p90)} 안에</p>
   );
 }
 

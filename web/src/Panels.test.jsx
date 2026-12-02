@@ -18,7 +18,8 @@ describe("starforce panel", () => {
     fireEvent.click(screen.getByLabelText("30% 할인"));
     fireEvent.click(screen.getByRole("button", { name: "스타포스 계산" }));
     expect(await screen.findByText(/평균 178억 8700만/)).toBeInTheDocument();
-    expect(screen.getByText(/p90 300억/)).toBeInTheDocument();
+    expect(screen.getByText(/10명 중 9명은 300억 안에/)).toBeInTheDocument();   // p90 대신 유저 말로(2026-12-02)
+    expect(screen.getByText(/절반은 163억 안에/)).toBeInTheDocument();
     expect(sent(f)).toMatchObject({ level: 200, start: 0, target: 22, destroy_cost: 3_000_000_000, conditions: { discount30: true } });
   });
 
