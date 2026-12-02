@@ -208,3 +208,13 @@ export function postFeedback(text, page) {
 export function getAdminFeedback(days = 7) {
   return request(`/api/admin/feedback?days=${days}`);
 }
+
+// 방문자 세기(2026-12-02 사용자: 자체 카운터): 화면 이름만 보낸다. 실패해도 화면에는 아무 영향 없다
+export function postHit(page) {
+  return fetch("/api/hit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page }), keepalive: true })
+    .catch(() => {});
+}
+
+export function getAdminStats(days = 30) {
+  return request(`/api/admin/stats?days=${days}`);
+}

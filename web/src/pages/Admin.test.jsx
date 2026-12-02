@@ -46,7 +46,7 @@ describe("admin page (예전 한 페이지 화면)", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "조회" }));
     // 화면을 열면 받은 의견 목록(/api/admin/feedback)은 불러온다(2026-12-02) — 캐릭터 조회는 하지 않는다
-    expect(f.mock.calls.map(([u]) => String(u)).filter((u) => !u.startsWith("/api/admin/feedback"))).toEqual([]);
+    expect(f.mock.calls.map(([u]) => String(u)).filter((u) => !u.startsWith("/api/admin/"))).toEqual([]);   // 의견·방문자 표는 불러온다
   });
 
   it("판매 수수료를 고르면 효율 계산에 함께 보낸다 (기본 5%, MVP 실버↑·PC방 3%)", async () => {

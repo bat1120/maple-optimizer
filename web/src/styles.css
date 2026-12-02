@@ -1186,3 +1186,7 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .with-icon .item-icon { margin-right: 0; }
 .with-icon .swap-arrow { margin: 0 2px; }
 .with-icon-text { min-width: 0; }
+
+/* 관리자 방문자 표(2026-12-02) */
+.stats-table td:nth-child(2) { position: relative; min-width: 120px; }
+.stats-bar { display: inline-block; height: 8px; margin-right: 6px; border-radius: 4px; background: var(--accent); vertical-align: middle; max-width: 80px; }

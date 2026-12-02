@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { bossBody, getAdminFeedback, getCharacter, getSettings, postListings } from "../api.js";
+import { bossBody, getAdminFeedback, getAdminStats, getCharacter, getSettings, postListings } from "../api.js";
 import { formatMeso, formatPct, formatRelative, formatStat, parsePotentials, parsePrice, settingLabel } from "../format.js";
 import { loadListings, saveListings } from "../storage.js";
 import { CraftPanel, CubePanel, OptimizePanel, StarforcePanel } from "../Panels.jsx";
@@ -127,6 +127,43 @@ function ListingResults({ result }) {
 // 받은 의견(2026-12-02): 최근 7일, 새 것부터. 글은 누구나 쓸 수 있는 내용이라 자료로만 본다
 const PAGE_LABEL = { home: "첫 화면", calc: "계산기", "character:summary": "요약", "character:upgrade": "업그레이드", "character:calc": "캐릭터 계산기" };
 
+// 방문자(2026-12-02 사용자: 자체 카운터): 최근 30일, 새 날짜부터. 방문자 = 그날 서로 다른 접속 곳(IP 해시) 수
+const STAT_PAGES = [["home", "첫 화면"], ["character:summary", "요약"], ["character:upgrade", "업그레이드"], ["character:calc", "캐릭터 계산기"], ["calc", "계산기"]];
+
+export function VisitStats() {
+  const [days, setDays] = useState(null);
+  const [error, setError] = useState(null);
+  useEffect(() => { getAdminStats(30).then((r) => setDays(r.days)).catch(setError); }, []);
+  const top = Math.max(1, ...(days || []).map((d) => d.visitors));
+  const sum = (k) => (days || []).reduce((a, d) => a + d[k], 0);
+  return (
+    <section aria-label="방문자">
+      <h2>방문자 (최근 30일)</h2>
+      {error && <p className="muted">{error.status === 401 ? "관리자 로그인이 필요해요." : error.message}</p>}
+      {days && (
+        <>
+          <p className="small">30일 합계: 방문자 <strong>{sum("visitors").toLocaleString()}</strong> · 화면 열람 <strong>{sum("views").toLocaleString()}</strong> · 조회한 캐릭터 <strong>{sum("characters").toLocaleString()}</strong>
+            <span className="muted"> — 방문자는 하루 단위(같은 와이파이는 한 명으로 셀 수 있어요)</span></p>
+          <table className="stats-table">
+            <thead><tr><th>날짜</th><th>방문자</th><th className="num">열람</th><th className="num">캐릭터</th>{STAT_PAGES.map(([, l]) => <th key={l} className="num">{l}</th>)}</tr></thead>
+            <tbody>
+              {days.map((d) => (
+                <tr key={d.day}>
+                  <td>{d.day.slice(5)}</td>
+                  <td><span className="stats-bar" style={{ width: `${(d.visitors / top) * 100}%` }} />{d.visitors}</td>
+                  <td className="num">{d.views}</td>
+                  <td className="num">{d.characters}</td>
+                  {STAT_PAGES.map(([k]) => <td key={k} className="num">{d.pages[k] || 0}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function FeedbackList() {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
@@ -206,6 +243,7 @@ export default function Admin() {
     <div className="admin">
       <h1>관리자 도구</h1>
       <p className="muted">매물 직접 입력·효율 계산, 경매장 화면 평가·장비창 채점, AI 상담. 화면 평가·AI는 관리자 로그인이 필요해요.</p>
+      <VisitStats />
       <FeedbackList />
       <form onSubmit={lookup} className="search">
         <label>닉네임<input value={name} onChange={(e) => setName(e.target.value)} /></label>

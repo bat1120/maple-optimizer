@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useRoute } from "./router.js";
+import { postHit } from "./api.js";
 import TopBar from "./layout/TopBar.jsx";
 import Home from "./pages/Home.jsx";
 import Character from "./pages/Character.jsx";
@@ -22,6 +23,9 @@ export function titleFor(route) {
 export default function App() {
   const route = useRoute();
   useEffect(() => { document.title = titleFor(route); }, [route]);
+  // 방문자 세기(2026-12-02): 화면이 바뀔 때 화면 이름만. 관리자 화면은 세지 않는다(서버도 모르는 이름은 버린다)
+  const hitKey = route.page === "character" ? `character:${route.tab}` : route.page;
+  useEffect(() => { if (hitKey !== "admin") postHit(hitKey); }, [hitKey, route.name]);
   return (
     <>
       <a className="skip-link" href="#main"

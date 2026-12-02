@@ -34,3 +34,17 @@ describe("의견 보내기(2026-12-02)", () => {
     expect(screen.getByRole("region", { name: "받은 의견" })).toHaveTextContent("업그레이드");
   });
 });
+
+describe("방문자 표(2026-12-02 사용자: 자체 카운터)", () => {
+  it("관리자 화면에 날짜별 방문자·열람·캐릭터 수와 30일 합계를 보여 준다", async () => {
+    const { VisitStats } = await import("./pages/Admin.jsx");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ days: [
+      { day: "2026-12-02", visitors: 12, views: 40, characters: 9, pages: { home: 10, "character:upgrade": 20 } },
+      { day: "2026-12-01", visitors: 3, views: 5, characters: 2, pages: { home: 5 } },
+    ] }));
+    render(<VisitStats />);
+    const box = await screen.findByRole("region", { name: "방문자" });
+    await screen.findByText("12-02");
+    expect(box).toHaveTextContent("30일 합계: 방문자 15 · 화면 열람 45 · 조회한 캐릭터 11");
+  });
+});

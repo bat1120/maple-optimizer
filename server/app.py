@@ -113,6 +113,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     # AI를 실제로 부른 판독만 IP당 하루 vision_public_daily회로 센다. 횟수는 관측 DB에 둔다(재시작해도 이어서) —
     # IP 대신 날짜별 HMAC 해시만 저장한다(2026-10-11 사용자). 비밀값은 session_secret, 없으면 프로세스마다 새로
     vision_limiter = SlidingWindow(vision_frames_per_min, 60.0, clock)
+    hit_limiter = SlidingWindow(60, 60.0, clock)   # 방문 세기: IP당 분당 60번(화면 넘김은 많아야 몇 번)
     from server.listprice import ListMemory
     list_memory = ListMemory()
     from server.vision import ScanRegistry
@@ -146,7 +147,10 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         admin_vision = path.startswith("/api/vision/") and bool(session_secret) and admin.valid_session(
             request.cookies.get(admin.COOKIE), session_secret, clock())
         ip = request.client.host if request.client else "unknown"
-        if path == "/api/vision/listings" and not admin_vision:
+        if path == "/api/hit":   # 방문 세기는 따로 센다 — 계산 요청 한도를 깎지 않게(2026-12-02)
+            if not hit_limiter.allow(ip):
+                return _err(ApiError(429, "RATE_LIMIT", "잠시 뒤 다시 시도해 주세요."))
+        elif path == "/api/vision/listings" and not admin_vision:
             if not vision_limiter.allow(ip):
                 return _err(ApiError(429, "RATE_LIMIT", "화면이 너무 자주 들어와요. 잠시 뒤 다시 시도해 주세요."))
         elif path.startswith("/api/") and not admin_vision:
@@ -357,6 +361,10 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     @app.get("/api/character/{name}")
     def character(name: str, date: str | None = None):
         out = service.summary(load(name, date))
+        try:   # 방문자 세기(2026-12-02): 조회된 서로 다른 캐릭터 수 — 닉네임 대신 날짜가 들어간 해시만
+            visits.lookup(hmac.new(quota_secret, f"lookup|{visits.day()}|{name.casefold()}".encode(), hashlib.sha256).hexdigest())
+        except Exception as e:  # noqa: BLE001 — 세기가 실패해도 조회는 된다
+            _log.warning("조회 세기 실패: %s", type(e).__name__)
         since = stale_since.get((name.casefold(), dt.date.fromisoformat(date) if date else None))
         out["stale_minutes"] = None if since is None else int((clock() - since) // 60)
         return out
@@ -513,6 +521,27 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
 
     class ChatIn(BaseModel):
         messages: list[ChatMsg] = Field(min_length=1, max_length=20)
+
+    from server.visits import VisitStore
+    visits = VisitStore(db_path, clock)
+
+    class HitIn(BaseModel):
+        page: str = Field(max_length=40)
+
+    @app.post("/api/hit")
+    def hit(body: HitIn, request: Request):
+        """방문자 세기(2026-12-02 사용자: 자체 카운터): 화면 이름만. IP는 날짜별 해시로만 — 쿠키·닉네임 없음."""
+        try:
+            visits.page(_quota_who(request.client.host if request.client else "unknown", "visit"), body.page)
+        except Exception as e:  # noqa: BLE001 — 세기가 실패해도 화면은 된다
+            _log.warning("방문 세기 실패: %s", type(e).__name__)
+        return {"ok": True}
+
+    @app.get("/api/admin/stats")
+    def admin_stats(request: Request, days: int = 30):
+        """관리자: 최근 days일의 방문자·화면 열람·조회된 캐릭터 수(새 날짜부터)."""
+        _require_admin(request)
+        return {"days": visits.summary(days)}
 
     from server.feedback import FEEDBACK_DAILY, MAX_TEXT, FeedbackStore
     feedback = FeedbackStore(db_path, clock)
@@ -986,6 +1015,8 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             path = request.url.path
             if not path.startswith(("/api/", "/assets/")):
                 response.headers["Cache-Control"] = "no-cache"
+            if path == "/admin":   # 검색에 넣지 않는다(2026-12-02 — robots.txt에 적으면 자리를 알리는 셈이라 머리글로)
+                response.headers["X-Robots-Tag"] = "noindex, nofollow"
             if (response.headers.get("content-type") or "").startswith("text/html"):
                 # 보안 정책(2026-12-02 점검): 스크립트는 이 사이트 파일만, 그림은 넥슨 이미지·잘라 낸 툴팁(data:)만,
                 # 글꼴은 Pretendard(jsdelivr)만, 다른 사이트에 끼워 넣기 금지. 화면 공유(display-capture)만 쓰고 카메라·마이크·위치는 끈다

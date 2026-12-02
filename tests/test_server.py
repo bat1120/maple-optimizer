@@ -250,6 +250,8 @@ def test_page_addresses_without_hash_open_the_app(tmp_path, clock):
         r = c.get(path)
         assert r.status_code == 200 and r.text == "<html>app</html>", path
         assert r.headers.get("cache-control") == "no-cache"
+    assert c.get("/admin").headers.get("x-robots-tag") == "noindex, nofollow"   # 관리자 화면은 검색에 넣지 않는다
+    assert "x-robots-tag" not in c.get("/calc").headers
     page = c.get("/calc")
     csp = page.headers["content-security-policy"]                     # 2026-12-02 보안 점검: 화면에는 보안 정책
     assert "script-src 'self';" in csp and "frame-ancestors 'none'" in csp and "unsafe-eval" not in csp

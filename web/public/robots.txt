@@ -1,7 +1,6 @@
-# 2026-12-02 검색 등록. 관리자 화면과 API는 검색에 넣지 않는다
+# 2026-12-02 검색 등록. API는 검색에 넣지 않는다(관리자 화면은 여기 적지 않는다 — 적으면 자리를 알리는 셈. 대신 그 화면이 noindex 머리글을 준다)
 User-agent: *
 Allow: /
-Disallow: /admin
 Disallow: /api/
 
 Sitemap: https://www.maple-optimizer.com/sitemap.xml
