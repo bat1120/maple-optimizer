@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { getConsult, getConsultBest, SF_EVENTS, SHINING } from "./api.js";
 import { formatMeso, formatPct, parsePrice } from "./format.js";
 import { EmptyState, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
-import { ItemIcon, iconOf, useIcons } from "./icons.jsx";
+import { ItemIcon, WithIcon, iconOf, useIcons } from "./icons.jsx";
 
 // 세팅 전체의 실딜은 수십 %라 소수 한 자리면 충분하다(1억 메소당 효율은 작은 수라 formatPct 그대로)
 const pct1 = (x) => `${x >= 0 ? "+" : ""}${x.toFixed(1)}%`;
@@ -533,7 +533,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {build.buy.map((x) => (
                   <li key={x.slot}>
                     <span className="consult-slot muted small">{x.slot}</span>
-                    <span className="consult-name"><strong><ItemIcon src={iconOf(icons, x.name)} size={24} />{x.name}</strong> <span className="muted small">{x.starforce}성{x.set ? ` · ${SHORT(x.set)}` : ""}</span>
+                    <span className="consult-name"><strong><WithIcon icons={[iconOf(icons, x.name)]}>{x.name}</WithIcon></strong> <span className="muted small">{x.starforce}성{x.set ? ` · ${SHORT(x.set)}` : ""}</span>
                       {/* 잠재·에디를 지금 그 자리 템 수준으로 큐브로 처음부터 맞추는 평균(위쪽 한계) — 잠재 붙은 매물을 사면 덜 든다 */}
                       <span className="consult-match muted small">
                         {x.goal ? (
@@ -571,7 +571,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {build.raise.map((x) => (
                   <li key={x.slot}>
                     <span className="consult-slot muted small">{x.slot}</span>
-                    <span className="consult-name"><strong><ItemIcon src={iconOf(icons, x.name)} size={24} />{x.name}</strong> <span className="muted small">{x.from_star}→{x.starforce}성</span></span>
+                    <span className="consult-name"><strong><WithIcon icons={[iconOf(icons, x.name)]}>{x.name}</WithIcon></strong> <span className="muted small">{x.from_star}→{x.starforce}성</span></span>
                     <span className="num">{x.cost_text}</span>
                   </li>
                 ))}
@@ -586,7 +586,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {cubes.map((x) => (
                   <li key={x.slot}>
                     <span className="consult-slot muted small">{x.slot}</span>
-                    <span className="consult-name"><strong><ItemIcon src={iconOf(icons, x.name)} size={24} />{x.name}</strong> <span className="muted small">{x.from_grade === "레전드리" ? "레전드리 · 줄만 바꿈" : `${x.from_grade} → 레전드리`}</span>
+                    <span className="consult-name"><strong><WithIcon icons={[iconOf(icons, x.name)]}>{x.name}</WithIcon></strong> <span className="muted small">{x.from_grade === "레전드리" ? "레전드리 · 줄만 바꿈" : `${x.from_grade} → 레전드리`}</span>
                       <span className="consult-match muted small">
                         <label className="consult-pick">
                           <input type="checkbox" aria-label={`${x.name} 잠재 목표 넣기`} checked={!isOff(x.slot)} onChange={toggle(x.slot)} />
@@ -609,7 +609,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                 {addis.map((x) => (
                   <li key={x.slot}>
                     <span className="consult-slot muted small">{x.slot}</span>
-                    <span className="consult-name"><strong><ItemIcon src={iconOf(icons, x.name)} size={24} />{x.name}</strong> <span className="muted small">
+                    <span className="consult-name"><strong><WithIcon icons={[iconOf(icons, x.name)]}>{x.name}</WithIcon></strong> <span className="muted small">
                       {!x.kept ? "살 템 · 레어에서" : x.from_grade === opt.label.split(" ")[0] ? `${x.from_grade} · 줄만 바꿈` : `${x.from_grade} → ${opt.label.split(" ")[0]}`}</span>
                       <span className="consult-match muted small">
                         <label className="consult-pick">

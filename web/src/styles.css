@@ -1178,3 +1178,11 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 /* 템·심볼 아이콘(2026-12-02 사용자: 글자만 말고 그림으로) — 이름 앞에 작게, 글자 줄과 가운데 맞춤 */
 .item-icon { display: inline-block; vertical-align: middle; margin-right: 6px; object-fit: contain; image-rendering: pixelated; flex: none; }
 .swap-arrow { color: var(--muted); margin: 0 2px 0 -2px; vertical-align: middle; }
+
+/* 그림 + 이름 한 덩어리: 그림은 왼쪽 칸에 고정, 이름은 그 오른쪽에서 줄바꿈(2026-12-02 화면 평가 12회차) */
+.with-icon { display: inline-flex; align-items: flex-start; gap: 6px; max-width: 100%; }
+.with-icon-pics { display: inline-flex; align-items: center; flex: none; white-space: nowrap; }
+.with-icon-pic { display: inline-flex; align-items: center; }
+.with-icon .item-icon { margin-right: 0; }
+.with-icon .swap-arrow { margin: 0 2px; }
+.with-icon-text { min-width: 0; }

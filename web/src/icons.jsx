@@ -34,5 +34,20 @@ export function resetIconsForTest() { cache = null; pending = null; }
 // 넥슨 아이콘 그림. 장식이라 alt는 비운다(바로 옆에 이름이 글자로 있다)
 export function ItemIcon({ src, size = 28 }) {
   if (!src) return null;
-  return <img className="item-icon" src={src} alt="" width={size} height={size} loading="lazy" />;
+  // 바로 불러온다(2026-12-02 화면 평가 12회차: lazy면 아래쪽 줄이 빈칸으로 보였다 — 그림은 1~2KB라 부담이 없다)
+  return <img className="item-icon" src={src} alt="" width={size} height={size} decoding="async" />;
+}
+
+// 그림 + 이름: 이름이 길어 줄이 바뀌어도 그림 옆(오른쪽)에서 이어지게(2026-12-02 화면 평가 12회차: 375px에서 이름이 그림 아래로 떨어졌다)
+export function WithIcon({ icons, children }) {
+  const shown = (icons || []).filter(Boolean);
+  if (!shown.length) return children;
+  return (
+    <span className="with-icon">
+      <span className="with-icon-pics">{shown.map((src, i) => (
+        <span key={i} className="with-icon-pic">{i > 0 && <span className="swap-arrow" aria-hidden="true">→</span>}<ItemIcon src={src} size={24} /></span>
+      ))}</span>
+      <span className="with-icon-text">{children}</span>
+    </span>
+  );
 }
