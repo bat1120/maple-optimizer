@@ -7,10 +7,10 @@ import Character from "./pages/Character.jsx";
 import Calc from "./pages/Calc.jsx";
 import Admin from "./pages/Admin.jsx";
 import FeedbackBox from "./FeedbackBox.jsx";
+import { TAB_LABEL } from "./layout/BottomTabs.jsx";   // 탭 이름은 한 곳에서(전엔 여기 따로 적혀 있었다)
 
 // 주소(/, /c/<닉네임>?tab=, /calc, /admin) → 화면. 관리자 화면은 메뉴에 두지 않는다.
 const SITE = "메이플 장비 최적화";
-const TAB_LABEL = { summary: "요약", upgrade: "업그레이드", calc: "계산기" };
 
 // 탭 제목(2026-12-02 검색 등록): 화면마다 달라야 검색 결과·브라우저 탭에서 구분된다
 export function titleFor(route) {

@@ -34,3 +34,10 @@ describe("보스 세팅과 유니온·링크만 다를 때(2026-12-01)", () => {
     expect(screen.queryByText(/유니온·링크 프리셋이 보스 세팅과 달라/)).toBeNull();
   });
 });
+
+describe("제목", () => {
+  it("캐릭터 화면의 h1은 닉네임 하나(2026-12-03 프론트 리뷰)", () => {
+    card({});
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("가");
+  });
+});

@@ -24,7 +24,8 @@ export default function ProfileCard({ name, summary, best = null, pending = fals
           {p.world && <span className="badge">{p.world}</span>}
           <span className="badge badge-quiet">{summary.character_class}</span>
         </div>
-        <h2 className="profile-name">{p.name || name}</h2>
+        {/* 캐릭터 화면의 제목은 닉네임 하나(2026-12-03 프론트 리뷰: 이 화면에만 h1이 없어 화면 읽기 제목 목록이 h2부터 시작했다) */}
+        <h1 className="profile-name">{p.name || name}</h1>
         <p className="profile-meta">
           <span className="meta-strong">Lv.{summary.level}</span>
           {p.guild && <><span className="dot" aria-hidden="true" /><span>길드 {p.guild}</span></>}

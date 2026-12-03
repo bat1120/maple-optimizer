@@ -24,6 +24,14 @@ describe("의견 보내기(2026-12-02)", () => {
     expect(screen.getByLabelText(/불편한 점/)).toHaveFocus();
   });
 
+  it("닫으면 초점이 '의견 보내기' 버튼으로 돌아온다(2026-12-03 프론트 리뷰)", () => {
+    render(<FeedbackBox page="home" />);
+    expect(screen.getByRole("button", { name: "의견 보내기" })).not.toHaveFocus();   // 처음 그릴 때는 초점을 뺏지 않는다
+    fireEvent.click(screen.getByRole("button", { name: "의견 보내기" }));
+    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    expect(screen.getByRole("button", { name: "의견 보내기" })).toHaveFocus();
+  });
+
   it("빈 글은 보내지 않는다", async () => {
     const f = vi.spyOn(globalThis, "fetch");
     render(<FeedbackBox page="home" />);

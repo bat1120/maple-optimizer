@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { postFeedback } from "./api.js";
 
 // 의견 보내기(2026-12-02 사용자: 의견 창을 만들어 하루에 한 번 종합해 반영). 글과 보낸 화면(요약·업그레이드 등)만 보낸다 —
@@ -11,6 +11,10 @@ export default function FeedbackBox({ page }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState(null);
+  // 닫으면 초점을 '의견 보내기' 버튼으로 되돌린다 — 닫기 버튼이 사라지며 초점이 body로 떨어져 키보드로는 맨 위부터 다시 가야 했다(2026-12-03 프론트 리뷰)
+  const opener = useRef(null);
+  const closed = useRef(false);
+  useEffect(() => { if (!open && closed.current) { closed.current = false; opener.current?.focus(); } }, [open]);
 
   const send = async (e) => {
     e.preventDefault();
@@ -30,7 +34,7 @@ export default function FeedbackBox({ page }) {
 
   if (!open) {
     return (
-      <button type="button" className="ghost small feedback-open" onClick={() => { setOpen(true); setDone(false); }}>
+      <button ref={opener} type="button" className="ghost small feedback-open" onClick={() => { setOpen(true); setDone(false); }}>
         의견 보내기
       </button>
     );
@@ -51,7 +55,7 @@ export default function FeedbackBox({ page }) {
       )}
       <div className="feedback-actions">
         {!done && <button type="submit" disabled={busy}>{busy ? "보내는 중…" : "보내기"}</button>}
-        <button type="button" className="ghost" onClick={() => setOpen(false)}>닫기</button>
+        <button type="button" className="ghost" onClick={() => { closed.current = true; setOpen(false); }}>닫기</button>
       </div>
     </form>
   );
