@@ -223,7 +223,7 @@ describe("character page", () => {
     const f = mockApi();
     const { rerender } = render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
     await screen.findByRole("heading", { name: "내신부레테" });
-    expect(screen.getByRole("tab", { name: "업그레이드" })).toHaveAttribute("href", `/c/${encodeURIComponent("내신부레테")}?tab=upgrade`);
+    expect(within(screen.getByRole("navigation", { name: "캐릭터 화면 탭" })).getByRole("link", { name: "업그레이드" })).toHaveAttribute("href", `/c/${encodeURIComponent("내신부레테")}?tab=upgrade`);
     await act(async () => { rerender(<Character route={{ page: "character", name: "내신부레테", tab: "upgrade" }} />); });
     // 업그레이드 탭: 계획만 바로 계산, 나머지는 펼칠 때(2026-10-17 점검: 들어가자마자 요청이 몰려 분당 한도)
     const called = (k) => f.mock.calls.some((c) => String(c[0]).includes(k));
@@ -427,7 +427,10 @@ describe("character page — AI 상담은 모두에게, 일반 사용자는 하�
     withSession(true);
     render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
     const ai = await screen.findByRole("heading", { name: "AI에게 물어보기" });
-    const tabs = screen.getByRole("tablist", { name: "캐릭터 화면 탭" });
+    const tabs = screen.getByRole("navigation", { name: "캐릭터 화면 탭" });
+    expect(within(tabs).getByRole("link", { name: /요약/ })).toHaveAttribute("aria-current", "page");
+    expect(within(tabs).getByRole("link", { name: /업그레이드/ })).not.toHaveAttribute("aria-current");
+    expect(screen.queryByRole("tab")).toBeNull();
     expect(ai.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByLabelText("관리자 비밀번호")).toBeNull();
     expect(screen.getByRole("button", { name: "지금 뭐부터 올리면 돼?" })).toBeInTheDocument();

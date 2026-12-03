@@ -46,10 +46,10 @@ describe("목표 세팅 컨설팅", () => {
   it("성마다 세팅 전체의 실딜을 보여 주고, 기본은 22성 — 살 템·강화할 템·세트 효과 변화가 나온다", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    const tabs = await screen.findByRole("tablist", { name: "목표 스타포스" });
+    const tabs = await screen.findByRole("group", { name: "목표 스타포스" });
     expect(f.mock.calls.map(([u]) => String(u)).some((u) => u.includes("/consult?boss_defense=300"))).toBe(true);   // 아이콘 표(/api/item-icons)도 한 번 받는다
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["17성 +13.9%", "18성 +20.1%", "21성 +60.8%", "22성 +77.2%"]);
-    expect(within(tabs).getByRole("tab", { name: /22성/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(tabs).getAllByRole("button").map((t) => t.textContent)).toEqual(["17성 +13.9%", "18성 +20.1%", "21성 +60.8%", "22성 +77.2%"]);
+    expect(within(tabs).getByRole("button", { name: /22성/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("22성 세팅으로 갈아타면 보스 실딜")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "살 템" })).toBeNull();           // 처음엔 결론만 — 목록은 눌러서 편다
     fireEvent.click(screen.getByRole("button", { name: "살 템 2개 · 강화할 템 1개 보기" }));
@@ -65,7 +65,7 @@ describe("목표 세팅 컨설팅", () => {
   it("시세를 넣으면 필요한 메소를 합치고, 다 넣으면 1억 메소당 효율까지 계산한다", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     const total = () => document.querySelector(".consult-total").textContent;
     expect(total()).toContain("필요한 메소 563억 6262만");                       // 강화 비용만(시세 없음)
@@ -88,7 +88,7 @@ describe("목표 세팅 컨설팅", () => {
   it("가진 메소를 넣으면 장신구만 · 방어구만 · 둘 다 중 어디까지 되는지 알려 준다", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     const rows = () => within(screen.getByRole("table", { name: "나눠서 한다면" })).getAllByRole("row").slice(1).map((r) => r.textContent);
     // 메소를 안 넣었을 때: 아는 비용(강화 평균)과 시세가 필요한 템 수
@@ -106,7 +106,7 @@ describe("목표 세팅 컨설팅", () => {
   it("성을 바꾸면 그 성의 세팅으로 바뀐다(17성은 강화할 템이 없다)", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    fireEvent.click(await screen.findByRole("tab", { name: /17성/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /17성/ }));
     expect(screen.getByText("17성 세팅으로 갈아타면 보스 실딜")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "살 템 2개 · 강화할 템 0개 보기" }));
     expect(screen.queryByRole("list", { name: "강화할 템" })).toBeNull();
@@ -128,13 +128,13 @@ describe("목표 세팅 컨설팅", () => {
     });
     vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...DATA, builds: [same(21, 60.77), three(21, 90.5), same(22, 77.24), three(22, 110.31)] }));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    const stars = await screen.findByRole("tablist", { name: "목표 스타포스" });
-    const pots = screen.getByRole("tablist", { name: "잠재 목표" });
-    expect(within(stars).getAllByRole("tab").map((t) => t.textContent)).toEqual(["21성 +60.8%", "22성 +77.2%"]);   // 기본은 지금 그대로
-    expect(within(pots).getAllByRole("tab").map((t) => t.textContent)).toEqual(["지금 그대로 +77.2%", "레전드리 3줄 +110.3%"]);
-    expect(within(pots).getByRole("tab", { name: /지금 그대로/ })).toHaveAttribute("aria-selected", "true");
-    fireEvent.click(within(pots).getByRole("tab", { name: /레전드리 3줄/ }));
-    expect(within(stars).getAllByRole("tab").map((t) => t.textContent)).toEqual(["21성 +90.5%", "22성 +110.3%"]);
+    const stars = await screen.findByRole("group", { name: "목표 스타포스" });
+    const pots = screen.getByRole("group", { name: "잠재 목표" });
+    expect(within(stars).getAllByRole("button").map((t) => t.textContent)).toEqual(["21성 +60.8%", "22성 +77.2%"]);   // 기본은 지금 그대로
+    expect(within(pots).getAllByRole("button").map((t) => t.textContent)).toEqual(["지금 그대로 +77.2%", "레전드리 3줄 +110.3%"]);
+    expect(within(pots).getByRole("button", { name: /지금 그대로/ })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(pots).getByRole("button", { name: /레전드리 3줄/ }));
+    expect(within(stars).getAllByRole("button").map((t) => t.textContent)).toEqual(["21성 +90.5%", "22성 +110.3%"]);
     expect(screen.getByText("22성 · 잠재 레전드리 3줄 세팅으로 갈아타면 보스 실딜")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "살 템 1개 · 강화할 템 1개 · 잠재 올릴 템 1개 보기" }));
     expect(screen.getByRole("list", { name: "살 템" })).toHaveTextContent("목표 잠재 INT +12% · INT +9% · INT +9% — 에디(지금 수준)까지 합치면 평균 40억");
@@ -177,10 +177,10 @@ describe("목표 세팅 컨설팅", () => {
                                                    match_parts: { 잠재: { cost: 1224980000, text: "12억 2498만" }, 에디: { cost: 1641740000, text: "16억 4174만" } } }] });
     vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...DATA, builds: [same(21, 60.77), same(22, 77.24)] }));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    const tabs = await screen.findByRole("tablist", { name: "에디 목표" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["지금 그대로 +77.2%", "레전드리 2줄 +87.2%"]);
-    fireEvent.click(within(tabs).getByRole("tab", { name: /레전드리 2줄/ }));
-    expect(within(screen.getByRole("tablist", { name: "목표 스타포스" })).getAllByRole("tab").map((t) => t.textContent)).toEqual(["21성 +70.8%", "22성 +87.2%"]);
+    const tabs = await screen.findByRole("group", { name: "에디 목표" });
+    expect(within(tabs).getAllByRole("button").map((t) => t.textContent)).toEqual(["지금 그대로 +77.2%", "레전드리 2줄 +87.2%"]);
+    fireEvent.click(within(tabs).getByRole("button", { name: /레전드리 2줄/ }));
+    expect(within(screen.getByRole("group", { name: "목표 스타포스" })).getAllByRole("button").map((t) => t.textContent)).toEqual(["21성 +70.8%", "22성 +87.2%"]);
     expect(screen.getByText("22성 · 에디 레전드리 2줄 세팅으로 갈아타면 보스 실딜")).toBeInTheDocument();
     expect(document.querySelector(".consult-headline").textContent).toContain("방어구 에테르넬 7 +26.7% · 장신구 칠흑 6 · 보스 장신구 2 · 광휘 3 +55.0% · 살 템은 지금 수준 잠재가 붙은 매물 기준");
     fireEvent.click(screen.getByRole("button", { name: "살 템 1개 · 강화할 템 1개 · 에디 올릴 템 2개 보기" }));
@@ -220,10 +220,10 @@ describe("목표 세팅 컨설팅", () => {
     const body = { ...DATA, builds: [same(22, 77.24), pot(22, 82.0)] };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? MIX : body));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "잠재 목표" });
+    await screen.findByRole("group", { name: "잠재 목표" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "700억" } });
-    fireEvent.click(within(screen.getByRole("tablist", { name: "잠재 목표" })).getByRole("tab", { name: /레전드리 3줄/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: "잠재 목표" })).getByRole("button", { name: /레전드리 3줄/ }));
     // 강화 563억 6262만 + 살 템 에디(지금 수준) 16억 4174만 = 580억 436만이 먼저 — 남는 119억 9564만으로 귀고리(23억)·장갑(115억) 중 효율 순
     const fit = () => screen.getByLabelText("가진 메소로 고른 칸").textContent;
     expect(fit()).toContain("700억이면 목표 칸 1/3개까지(큐브 평균 23억 5826만)");
@@ -252,7 +252,7 @@ describe("목표 세팅 컨설팅", () => {
     const same = build(22, 77.24, { potential: "same", potential_label: "지금 그대로", cube: [], cube_cost: 0, additional_options: [], buy: [], match_cost: 0, match_unknown: 0 });
     vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...DATA, builds: [same, three] }));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    fireEvent.click(within(await screen.findByRole("tablist", { name: "잠재 목표" })).getByRole("tab", { name: /레전드리 3줄/ }));
+    fireEvent.click(within(await screen.findByRole("group", { name: "잠재 목표" })).getByRole("button", { name: /레전드리 3줄/ }));
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     const rows = () => within(screen.getByRole("table", { name: "나눠서 한다면" })).getAllByRole("row").slice(1).map((r) => r.cells[0].textContent);
     expect(rows()).toEqual(["방어구만", "둘 다 + 무기류"]);                     // 이 목업엔 장신구 칸이 없다
@@ -271,7 +271,7 @@ describe("목표 세팅 컨설팅", () => {
                    mix: { ...MIX, starforce: 0, delta_pct: 1.23, cost: 2500000000, cost_text: "25억" } };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? stay : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "30억" } });
     const box = await screen.findByLabelText("추천 조합");
     expect(box.textContent).toContain("30억이면 지금 템을 그대로 쓰는 쪽이 가장 많이 올라요 — 템을 사거나 강화하지 않고 + 큐브");
@@ -298,7 +298,7 @@ describe("목표 세팅 컨설팅", () => {
                        stars: [{ starforce: 0, raise_cost: 0, raise_cost_text: "0", cube_budget: 73000000000, cube_budget_text: "730억", short: 0, short_text: null, delta_pct: 31.4, cost: 70000000000, cost_text: "700억" }, ...BEST.stars] };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? withStay : DATA));
     render(<ConsultPanel name="시세시험" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     const box = await screen.findByLabelText("추천 조합");
@@ -320,7 +320,7 @@ describe("목표 세팅 컨설팅", () => {
     try { localStorage.clear(); } catch { /* 없으면 넘어간다 */ }
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     render(<ConsultPanel name="버튼시험" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     const quick = screen.getByLabelText("자주 쓰는 금액");
     expect(within(quick).getAllByRole("button").map((b) => b.textContent)).toEqual(["100억", "500억", "3000억", "1조"]);
     fireEvent.click(within(quick).getByRole("button", { name: "3000억" }));
@@ -336,7 +336,7 @@ describe("목표 세팅 컨설팅", () => {
     const body = { ...BEST, hexa_unopened: ["릴리즈 파일 벙커 VI", "매그넘 펀치 VI/더블 팡 VI", "벙커 버스터", "발칸 펀치"] };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? body : DATA));
     render(<ConsultPanel name="코어시험" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     const box = await screen.findByLabelText("추천 조합");
     expect(box.textContent).toContain("아직 열지 않은 HEXA 코어 4개(릴리즈 파일 벙커 VI, 매그넘 펀치 VI/더블 팡 VI, 벙커 버스터 등)는 추천에 넣지 못했어요 — 여는 값은 계산할 자료가 없어요. 주력 스킬 코어라면 여는 것이 먼저일 수 있어요.");
@@ -346,18 +346,18 @@ describe("목표 세팅 컨설팅", () => {
     const low = { ...DATA, default_star: 12, builds: DATA.builds.map((b) => ({ ...b, starforce: { 17: 10, 18: 12, 21: 15, 22: 17 }[b.starforce] ?? b.starforce })) };
     vi.spyOn(globalThis, "fetch").mockResolvedValue(ok(low));
     render(<ConsultPanel name="저레벨" defense={100} />);
-    const tabs = await screen.findByRole("tablist", { name: "목표 스타포스" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent.slice(0, 3))).toEqual(["10성", "12성", "15성", "17성"]);
-    expect(within(tabs).getByRole("tab", { name: /^12성/ })).toHaveAttribute("aria-selected", "true");
+    const tabs = await screen.findByRole("group", { name: "목표 스타포스" });
+    expect(within(tabs).getAllByRole("button").map((t) => t.textContent.slice(0, 3))).toEqual(["10성", "12성", "15성", "17성"]);
+    expect(within(tabs).getByRole("button", { name: /^12성/ })).toHaveAttribute("aria-pressed", "true");
     expect(document.querySelector(".consult-headline").textContent).toContain("12성 세팅으로 갈아타면");
-    fireEvent.click(within(tabs).getByRole("tab", { name: /^17성/ }));
-    expect(within(tabs).getByRole("tab", { name: /^17성/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(within(tabs).getByRole("button", { name: /^17성/ }));
+    expect(within(tabs).getByRole("button", { name: /^17성/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("가진 메소를 넣으면 성까지 같이 고른 '추천 조합'을 서버에 물어 정확한 실딜과 성별 비교를 보여 준다", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     fireEvent.change(screen.getByLabelText("커맨더 포스 이어링 시세"), { target: { value: "30억" } });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
@@ -384,7 +384,7 @@ describe("목표 세팅 컨설팅", () => {
       "심볼 1개 — 강화 메소 44억, 지금 모은 심볼로 할 수 있는 만큼만아르크스 7→8레벨",
       "보스 실딜 +95.3% — 강화 342억 + 살 템 30억 + 큐브·심볼 130억 + 시세를 안 넣은 살 템 1개"]);
     fireEvent.click(screen.getByRole("button", { name: "21성 세팅 보기" }));                      // 위 탭이 그 성으로
-    expect(within(screen.getByRole("tablist", { name: "목표 스타포스" })).getByRole("tab", { name: /21성/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(screen.getByRole("group", { name: "목표 스타포스" })).getByRole("button", { name: /21성/ })).toHaveAttribute("aria-pressed", "true");
     // 가장 싼 성의 강화도 못 하면
     f.mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? { ...BEST, best: null, mix: null,
       stars: BEST.stars.map((x) => ({ ...x, delta_pct: null, short: x.raise_cost || 1200000000, short_text: x.raise_cost ? x.raise_cost_text : "12억" })) } : DATA));
@@ -398,7 +398,7 @@ describe("목표 세팅 컨설팅", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     const onEvaluate = vi.fn();
     render(<ConsultPanel name="내신부레테" defense={300} onEvaluate={onEvaluate} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     fireEvent.click(await screen.findByRole("button", { name: "할 일 순서로 보기" }));
@@ -412,7 +412,7 @@ describe("목표 세팅 컨설팅", () => {
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST
       : { ...DATA, events_label: String(u).includes("sf=") ? "스타포스 30% 할인 · 파괴 30% 감소" : "이벤트 없음" }));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     expect(document.querySelector(".consult-events legend").textContent).toContain("— 없음");
     fireEvent.click(screen.getByRole("button", { name: "샤이닝 스타포스" }));
@@ -426,7 +426,7 @@ describe("목표 세팅 컨설팅", () => {
   it("가진 메소 칸은 목록을 펴지 않아도 결론 바로 아래에 있고, 넣으면 결론이 추천 조합으로 바뀐다(탭 결론은 비교로)", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     const head = () => document.querySelector(".consult-headline").textContent;
     expect(head()).toContain("22성 세팅으로 갈아타면 보스 실딜+77.2%");
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });     // 접힌 채로
@@ -439,15 +439,15 @@ describe("목표 세팅 컨설팅", () => {
     localStorage.clear();
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     const first = render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     first.unmount();
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     expect(screen.getByLabelText("컨설팅에 쓸 메소")).toHaveValue("730억");
     cleanup();
     render(<ConsultPanel name="다른캐릭터" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     expect(screen.getByLabelText("컨설팅에 쓸 메소")).toHaveValue("");
     localStorage.clear();
   });
@@ -458,7 +458,7 @@ describe("목표 세팅 컨설팅", () => {
     const data = { ...DATA, builds: DATA.builds.map((b) => ({ ...b, buy: b.buy.map((x, i) => ({ ...x, observed: i === 0 ? obs : null })) })) };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : data));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.click(screen.getByRole("button", { name: /보기$/ }));
     const o = screen.getByLabelText("커맨더 포스 이어링 관측 시세");
     expect(o.textContent).toBe("관측 매물 3건 · 최저 30억(22성) · 가운데 40억 · 마지막 2026-11-25 최저가 넣기");
@@ -473,7 +473,7 @@ describe("목표 세팅 컨설팅", () => {
       { slot: "헥사", kind: "헥사", name: "앱솔루트 레인", group: "헥사", kept: true, label: "1→2레벨", target: [], cost: 2.1e8, cost_text: "2억 1000만", gain_pct: 0.45, fragments: 30, erda: 1 }] } };
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? withHexa : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     const box = await screen.findByLabelText("추천 조합");
     expect(String(f.mock.calls.at(-1)[0])).toContain("&fragment_price=7000000");
@@ -496,7 +496,7 @@ describe("목표 세팅 컨설팅", () => {
   it("가진 메소를 읽지 못하면 그렇다고 알려 준다 — 조 단위는 읽는다", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? BEST : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     const input = screen.getByLabelText("컨설팅에 쓸 메소");
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.change(input, { target: { value: "3000억원" } });
@@ -511,7 +511,7 @@ describe("목표 세팅 컨설팅", () => {
       { slot: "헥사", kind: "헥사스탯", name: "HEXA 스탯", group: "헥사", kept: true, label: "코어 II 메인 크리티컬 데미지 초기화 → 5레벨 이상", target: [], cost: 3.1e8, cost_text: "3억 1000만", gain_pct: 0.3, fragments: 30.4, reset_meso: 1e8 }] } };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? withStat : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     const box = await screen.findByLabelText("추천 조합");
     expect(within(box).getByLabelText("메소 배분").textContent).toContain("헥사 3억");
@@ -527,7 +527,7 @@ describe("목표 세팅 컨설팅", () => {
         label: "코어 I: 주스탯(메인) 7·크뎀 6·마력 7 → 주스탯(메인) 7·마력 6·크뎀 7 / 코어 II: 크뎀(메인) 4·주스탯 10·마력 6 → 마력(메인) 4·주스탯 10·방무 6" }] } };
     vi.spyOn(globalThis, "fetch").mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? withType : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     const box = await screen.findByLabelText("추천 조합");
     expect(within(box).getByLabelText("메소 배분").textContent).toContain("헥사 2억");
@@ -543,7 +543,7 @@ describe("목표 세팅 컨설팅", () => {
     const some = { ...withType, mix: { ...withType.mix, picks: withType.mix.picks.map((p) => (p.kind === "헥사종류" ? { ...p, now_pct: 0.151 } : p)) } };
     globalThis.fetch.mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? some : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     await screen.findByLabelText("추천 조합");
     fireEvent.click(screen.getByRole("button", { name: "할 일 순서로 보기" }));
@@ -555,7 +555,7 @@ describe("목표 세팅 컨설팅", () => {
     const early = { ...withType, mix: { ...withType.mix, picks: withType.mix.picks.map((p) => (p.kind === "헥사종류" ? { ...p, gain_pct: 0.6, now_pct: 0.561 } : p)) } };
     globalThis.fetch.mockImplementation(async (u) => ok(String(u).includes("/consult/mix") ? early : DATA));
     render(<ConsultPanel name="내신부레테" defense={300} />);
-    await screen.findByRole("tablist", { name: "목표 스타포스" });
+    await screen.findByRole("group", { name: "목표 스타포스" });
     fireEvent.change(screen.getByLabelText("컨설팅에 쓸 메소"), { target: { value: "730억" } });
     await screen.findByLabelText("추천 조합");
     fireEvent.click(screen.getByRole("button", { name: "할 일 순서로 보기" }));

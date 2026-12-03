@@ -81,7 +81,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: 
   const panel = useRef(null);
   useEffect(() => {
     for (const row of panel.current?.querySelectorAll(".consult-stars") || []) {
-      const on = row.querySelector('[aria-selected="true"]');
+      const on = row.querySelector('[aria-pressed="true"]');
       if (on && (on.offsetLeft < row.scrollLeft || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth)) {
         row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 40);
       }
@@ -280,21 +280,21 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: 
               </span>
             </p>
           )}
-          <div className="consult-stars" role="tablist" aria-label="목표 스타포스">
+          <div className="consult-stars" role="group" aria-label="목표 스타포스">
             {builds.map((b) => (
-              <button key={b.starforce} type="button" role="tab" aria-selected={b.starforce === build.starforce}
+              <button key={b.starforce} type="button" aria-pressed={b.starforce === build.starforce}
                       className={b.starforce === build.starforce ? "pill is-on" : "pill"} onClick={() => setStar(b.starforce)}>
                 {b.starforce}성 <strong className="num">{pct1(deltaOf(b))}</strong>
               </button>
             ))}
           </div>
           {pots.length > 1 && (
-            <div className="consult-stars consult-pots" role="tablist" aria-label="잠재 목표">
+            <div className="consult-stars consult-pots" role="group" aria-label="잠재 목표">
               <span className="muted small">잠재</span>
               {pots.map((k) => {
                 const b = all.find((x) => (x.potential || "same") === k && x.starforce === build.starforce);
                 return (
-                  <button key={k} type="button" role="tab" aria-selected={k === mine} className={k === mine ? "pill is-on" : "pill"}
+                  <button key={k} type="button" aria-pressed={k === mine} className={k === mine ? "pill is-on" : "pill"}
                           onClick={() => setPot(k)}>
                     {b?.potential_label || k}{b ? <> <strong className="num">{pct1(deltaOf(b))}</strong></> : null}
                   </button>
@@ -303,13 +303,13 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: 
             </div>
           )}
           {(build.additional_options || []).length > 0 && (
-            <div className="consult-stars consult-pots" role="tablist" aria-label="에디 목표">
+            <div className="consult-stars consult-pots" role="group" aria-label="에디 목표">
               <span className="muted small">에디</span>
-              <button type="button" role="tab" aria-selected={!opt} className={!opt ? "pill is-on" : "pill"} onClick={() => setAddi("same")}>
+              <button type="button" aria-pressed={!opt} className={!opt ? "pill is-on" : "pill"} onClick={() => setAddi("same")}>
                 지금 그대로 <strong className="num">{pct1(build.delta_pct)}</strong>
               </button>
               {build.additional_options.map((a) => (
-                <button key={a.key} type="button" role="tab" aria-selected={opt?.key === a.key} className={opt?.key === a.key ? "pill is-on" : "pill"}
+                <button key={a.key} type="button" aria-pressed={opt?.key === a.key} className={opt?.key === a.key ? "pill is-on" : "pill"}
                         onClick={() => setAddi(a.key)}>
                   {a.label} <strong className="num">{pct1(a.delta_pct)}</strong>
                 </button>

@@ -63,7 +63,15 @@
         },
         {
           "what": "탭이 3개다",
-          "js": "document.querySelectorAll('nav.tabs [role=tab]').length === 3"
+          "js": "document.querySelectorAll('nav.tabs a').length === 3"
+        },
+        {
+          "what": "지금 탭 링크에 aria-current=page가 하나(가짜 tab 역할 없음)",
+          "js": "document.querySelectorAll('nav.tabs a[aria-current=page]').length === 1 && !document.querySelector('[role=tab],[role=tablist]')"
+        },
+        {
+          "what": "휴대폰에서 보이는 접기 줄은 모두 44px 이상(손가락으로 누를 수 있게)",
+          "js": "innerWidth > 720 || [...document.querySelectorAll('summary')].filter((s) => s.offsetParent).every((s) => s.getBoundingClientRect().height >= 44)"
         },
         {
           "what": "추천 결과가 AI 질문칸보다 위에 있다",
@@ -166,12 +174,12 @@
       "id": "calc-tab",
       "title": "캐릭터 계산 탭",
       "url": "/c/{character}?tab=calc",
-      "ready": "document.querySelector('nav.tabs [role=tab][aria-selected=true]')?.getAttribute('href')?.includes('tab=calc')",
+      "ready": "document.querySelector('nav.tabs a[aria-current=page]')?.getAttribute('href')?.includes('tab=calc')",
       "settle": 1500,
       "expect": [
         {
           "what": "계산 탭이 선택돼 있다",
-          "js": "document.querySelector('nav.tabs [role=tab][aria-selected=true]').getAttribute('href').includes('tab=calc')"
+          "js": "document.querySelector('nav.tabs a[aria-current=page]').getAttribute('href').includes('tab=calc')"
         }
       ]
     },

@@ -392,9 +392,9 @@ export default function Character({ route }) {
           </details>
           {/* 업그레이드 탭의 '가진 메소'는 PC에서 탭 줄 오른쪽에 둔다 — 따로 한 줄을 차지하면 계획 첫 줄이 첫 화면 밖으로 밀렸다(화면 검증 PC 1050px) */}
           <div className={tab === "upgrade" ? "tabs-row has-budget" : "tabs-row"}>
-            <nav className="tabs" role="tablist" aria-label="캐릭터 화면 탭">
+            <nav className="tabs" aria-label="캐릭터 화면 탭">
               {Object.entries(TAB_LABEL).map(([t, label]) => (
-                <a key={t} role="tab" aria-selected={tab === t} href={hrefFor({ page: "character", name, tab: t })}>
+                <a key={t} aria-current={tab === t ? "page" : undefined} href={hrefFor({ page: "character", name, tab: t })}>
                   <Icon name={TAB_ICON[t]} size={16} />{label}
                 </a>
               ))}
