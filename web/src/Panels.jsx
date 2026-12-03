@@ -47,8 +47,19 @@ function useAsync() {
   return { error, setError, result, run };
 }
 
-export function StarforcePanel() {
+// 내 장비로 채울 때의 목표 성: 22성 아래면 22성, 이미 22성 이상이면 한 성 위(최대 30성)
+export const starTarget = (star) => (star < 22 ? 22 : Math.min(star + 1, 30));
+
+export function StarforcePanel({ items = null }) {
   const [f, setF] = useState({ level: "200", start: "0", target: "22", destroy: "30억", basic: false });
+  // 캐릭터 화면 계산기 탭: 낀 장비 중 스타포스가 붙은 것(레벨을 아는 것)만 — 칸을 직접 옮겨 적지 않게
+  const mine = (items || []).filter((x) => x.level > 0 && x.starforce > 0);
+  const [picked, setPicked] = useState("");
+  const pick = (slot) => {
+    setPicked(slot);
+    const it = mine.find((x) => x.slot === slot);
+    if (it) setF((x) => ({ ...x, level: String(it.level), start: String(it.starforce), target: String(starTarget(it.starforce)) }));
+  };
   const [cond, setCond] = useState({});
   const { error, setError, result, run } = useAsync();
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
@@ -63,6 +74,14 @@ export function StarforcePanel() {
   return (
     <form onSubmit={submit} className="panel">
       <PanelHead title="스타포스 비용" icon="star" subtitle="목표 성까지 드는 평균 메소와 분포를 정확히 계산해요." />
+      {mine.length > 0 && (
+        <label className="field">내 장비로 채우기
+          <select value={picked} onChange={(e) => pick(e.target.value)}>
+            <option value="">직접 입력</option>
+            {mine.map((x) => <option key={x.slot} value={x.slot}>{x.slot} · {x.name} ({x.level}제 {x.starforce}성)</option>)}
+          </select>
+        </label>
+      )}
       <div className="field-grid">
         <Num label="장비 레벨" value={f.level} onChange={set("level")} />
         <Num label="시작 성" value={f.start} onChange={set("start")} />

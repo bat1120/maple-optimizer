@@ -23,6 +23,27 @@ describe("starforce panel", () => {
     expect(sent(f)).toMatchObject({ level: 200, start: 0, target: 22, destroy_cost: 3_000_000_000, conditions: { discount30: true } });
   });
 
+  it("캐릭터 화면에서는 낀 장비로 레벨·시작 성·목표 성을 채운다(2026-12-03)", () => {
+    const f = mockFetch({});
+    render(<StarforcePanel items={[
+      { slot: "장갑", name: "에테르넬 메이지글러브", level: 250, starforce: 17 },
+      { slot: "모자", name: "도전자의 모자", level: 140, starforce: 22 },
+      { slot: "엠블렘", name: "미트라의 분노", level: 200, starforce: 0 },   // 스타포스 없는 칸은 목록에 없다
+    ]} />);
+    const pick = screen.getByLabelText("내 장비로 채우기");
+    expect([...pick.options].map((o) => o.textContent)).toEqual(["직접 입력", "장갑 · 에테르넬 메이지글러브 (250제 17성)", "모자 · 도전자의 모자 (140제 22성)"]);
+    fireEvent.change(pick, { target: { value: "장갑" } });
+    expect([screen.getByLabelText("장비 레벨").value, screen.getByLabelText("시작 성").value, screen.getByLabelText("목표 성").value]).toEqual(["250", "17", "22"]);
+    fireEvent.change(pick, { target: { value: "모자" } });
+    expect([screen.getByLabelText("장비 레벨").value, screen.getByLabelText("시작 성").value, screen.getByLabelText("목표 성").value]).toEqual(["140", "22", "23"]);
+    expect(f).not.toHaveBeenCalled();   // 고르기만 해서는 계산하지 않는다
+  });
+
+  it("/calc 페이지(장비 없음)에는 고르기 칸이 없다", () => {
+    render(<StarforcePanel />);
+    expect(screen.queryByLabelText("내 장비로 채우기")).toBeNull();
+  });
+
   it("목표 성이 시작 성 이하면 서버를 부르지 않고 안내한다", () => {
     const f = mockFetch({});
     render(<StarforcePanel />);

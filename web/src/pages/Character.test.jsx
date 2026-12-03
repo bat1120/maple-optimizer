@@ -319,6 +319,8 @@ describe("character page", () => {
     expect(screen.getByText("방법별 비교 — 구매·직작·큐브·강화")).toBeInTheDocument();
     await act(async () => { rerender(<Character route={{ page: "character", name: "내신부레테", tab: "calc" }} />); });
     expect(screen.getByText(/스타포스·큐브 비용과 매물 vs 직작/)).toBeInTheDocument();
+    // 계산기 탭: 지금 낀 프리셋(2)의 장비로 스타포스 칸을 채울 수 있다 — 0성 반지(스타포스 없음)는 빠진다
+    expect([...screen.getByLabelText("내 장비로 채우기").options].map((o) => o.textContent)).toEqual(["직접 입력", "모자 · 프리셋2 모자 (250제 22성)"]);
   });
 
   // 2026-10-17 사용자: 처음 들어가면 보스 최적 세팅으로 보여 준다. 2026-11-26: 전부 보스 기준 — 지금 착용 세팅은 프로필에 적지 않는다

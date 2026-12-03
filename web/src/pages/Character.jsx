@@ -466,7 +466,7 @@ export default function Character({ route }) {
               <Fold title="목표 보스 배율까지의 순서"><TargetRoadmapPanel name={name} defense={calcDefense} /></Fold>
             </div>
           )}
-          {tab === "calc" && <CalcPanels />}
+          {tab === "calc" && <CalcPanels items={summary?.equipment_presets?.[String(summary.active_setting?.equipment)] || null} />}
         </div>
       )}
       {(summary || !error) && <BottomTabs route={{ page: "character", name, tab }} />}

@@ -9,11 +9,12 @@ export const CALC_STEPS = [
 ];
 
 // 강화 계산기 3종. 캐릭터 화면 '계산기' 탭과 /calc 페이지가 같이 쓴다.
-export default function CalcPanels() {
+// items: 캐릭터 화면에서만 — 지금 낀 장비. 스타포스 칸을 그 장비의 레벨·성으로 채울 수 있다(2026-12-03 프론트 리뷰)
+export default function CalcPanels({ items = null }) {
   const [cube, setCube] = useState(null);
   return (
     <div className="calc-grid">
-      <StarforcePanel />
+      <StarforcePanel items={items} />
       <CubePanel onResult={setCube} />
       <CraftPanel key={cube ? `${cube.probability}-${cube.cost}` : "none"} initialCube={cube} />
     </div>

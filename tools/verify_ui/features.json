@@ -188,6 +188,10 @@
         {
           "what": "계산 탭이 선택돼 있다",
           "js": "document.querySelector('nav.tabs a[aria-current=page]').getAttribute('href').includes('tab=calc')"
+        },
+        {
+          "what": "낀 장비로 스타포스 칸을 채울 수 있고, 고르면 레벨·시작 성이 그 장비 값이 된다",
+          "js": "(() => { const s = [...document.querySelectorAll('select')].find((x) => x.closest('label')?.textContent.startsWith('내 장비로 채우기')); if (!s || s.options.length < 2) return false; const o = s.options[1]; const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })); const m = o.textContent.match(/[(]([0-9]+)제 ([0-9]+)성[)]/); const v = (l) => [...document.querySelectorAll('label.field')].find((x) => x.firstChild.textContent === l).querySelector('input').value; return !!m && v('장비 레벨') === m[1] && v('시작 성') === m[2]; })()"
         }
       ]
     },
