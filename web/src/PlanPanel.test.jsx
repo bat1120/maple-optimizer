@@ -88,8 +88,19 @@ describe("PlanPanel — 계획 하나", () => {
     // 예산이 모자란 다음 목표는 같은 목록의 마지막 줄 — 경매장에서 살 수 있으면 예산 안의 매물을 찾아볼 수 있다
     const next = rows().at(-1);
     expect(next.querySelector(".plan-no")).toHaveTextContent("다음");
-    expect(next).toHaveTextContent("103억 6016만 더 필요");
+    expect(next).toHaveTextContent("103억 6016만 더 있으면 할 수 있어요");
     expect(within(next).getByRole("button", { name: "경매장에서 찾기" })).toBeInTheDocument();
+  });
+
+  it("예산 밖 다음 줄이 추옵이면 '큐브'라고 적지 않는다(2026-12-03 운영)", async () => {
+    mock({ ...budgeted, next_step: { slot: "펜던트", name: "데이브레이크 펜던트", path: "추옵", per_100m: 0.053, cost_text: "2억 10만", short_text: "7020만" } });
+    render(<PlanPanel name="내신부레테" defense={300} budget={5_000_000_000} />);
+    await screen.findByText(/47억 7020만 사용/);
+    const next = rows().at(-1);
+    expect(next.querySelector(".plan-no")).toHaveTextContent("다음");
+    expect(next).toHaveTextContent("데이브레이크 펜던트 추옵 재설정");
+    expect(next).toHaveTextContent("7020만 더 있으면 할 수 있어요");
+    expect(next.textContent).not.toMatch(/큐브/);
   });
 
   it("금액을 읽을 수 없으면 서버를 부르지 않고 적는 법을 알려 준다", async () => {
