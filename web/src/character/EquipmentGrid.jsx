@@ -19,12 +19,16 @@ export const LAYOUT = [
   ["예비 특수 반지", 1, 6], ["신발", 3, 6], ["기계 심장", 5, 6],
 ];
 
+// 화면 읽기 이름에 칸 테두리 색(잠재 등급)과 ★ 숫자도 넣는다 — 눈으로만 보이던 정보였다(2026-12-03 프론트 리뷰)
+export const slotLabel = (slot, item) =>
+  [slot, item.name, item.starforce > 0 && `${item.starforce}성`, item.potential_grade && `잠재 ${item.potential_grade}`].filter(Boolean).join(" ");
+
 function Slot({ slot, col, row, item, open, onOpen }) {
   const style = { gridColumn: col, gridRow: row };
   if (!item) return <div className="slot slot-empty" style={style} title={slot}><span className="slot-label">{slot}</span></div>;
   return (
     <button type="button" className={`slot ${gradeClass(item.potential_grade)}${open ? " open" : ""}`} style={style}
-            aria-label={`${slot} ${item.name}`} aria-expanded={open} onClick={onOpen} title={`${slot} · ${item.name}`}>
+            aria-label={slotLabel(slot, item)} aria-expanded={open} onClick={onOpen} title={`${slot} · ${item.name}`}>
       {item.icon ? <img src={item.icon} alt="" width={38} height={38} /> : <span className="slot-abbr" aria-hidden="true">{item.name.slice(0, 2)}</span>}
       {item.starforce > 0 && <span className="star-badge">★{item.starforce}</span>}
       {item.special_ring_level > 0 && <span className="ring-badge">Lv.{item.special_ring_level}</span>}

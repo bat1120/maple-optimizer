@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRoute } from "./router.js";
 import { postHit } from "./api.js";
 import TopBar from "./layout/TopBar.jsx";
@@ -23,6 +23,14 @@ export function titleFor(route) {
 export default function App() {
   const route = useRoute();
   useEffect(() => { document.title = titleFor(route); }, [route]);
+  // 화면이 바뀌면 키보드 초점을 본문 처음으로(2026-12-03 프론트 리뷰: 링크를 누른 뒤 초점이 사라진 링크에 남아 Tab이 페이지 맨 위부터 다시 돌았다).
+  // 첫 화면은 건드리지 않는다. 스크롤은 그대로 둔다
+  const first = useRef(true);
+  const place = `${route.page}/${route.name || ""}/${route.tab || ""}`;
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    document.getElementById("main")?.focus({ preventScroll: true });
+  }, [place]);
   // 방문자 세기(2026-12-02): 화면이 바뀔 때 화면 이름만. 관리자 화면은 세지 않는다(서버도 모르는 이름은 버린다)
   const hitKey = route.page === "character" ? `character:${route.tab}` : route.page;
   useEffect(() => { if (hitKey !== "admin") postHit(hitKey); }, [hitKey, route.name]);

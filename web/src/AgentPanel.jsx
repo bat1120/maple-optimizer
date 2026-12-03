@@ -132,7 +132,8 @@ export default function AgentPanel({ name = "", screenItems = [], feeRate = null
         {name && <span className="muted small agent-who">{name} 기준으로 답해요{screenItems.some((i) => !isListOnly(i)) ? ` · 화면 매물 ${screenItems.filter((i) => !isListOnly(i)).length}개를 함께 보내요` : ""}</span>}
         {quota && !quota.admin && <span className="agent-quota small">오늘 남은 질문 {quota.remaining}/{quota.limit}회</span>}
       </div>
-      <div className="chat">
+      {/* 답이 오면 화면 읽기 프로그램이 읽는다 — 글자가 흘러오는 동안은 busy로 두어 다 온 뒤 한 번만(2026-12-03 프론트 리뷰) */}
+      <div className="chat" role="log" aria-live="polite" aria-busy={busy} aria-label="AI 대화">
         {log.map((ev, i) => {
           if (ev.type === "user") return <p key={i} className="me">🙋 {ev.text}</p>;
           if (ev.type === "text") return <Markdown key={i} text={ev.text} />;

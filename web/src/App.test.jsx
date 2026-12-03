@@ -80,3 +80,14 @@ describe("탭 제목(2026-12-02 검색 등록)", () => {
     expect(document.title).toBe("스타포스·큐브 계산기 — 메이플 장비 최적화");
   });
 });
+
+describe("화면이 바뀌면 초점을 본문으로(2026-12-03 프론트 리뷰)", () => {
+  it("첫 화면은 초점을 옮기지 않고, 링크로 화면을 바꾸면 본문으로 옮긴다", async () => {
+    window.history.replaceState(null, "", "/");
+    render(<App />);
+    expect(document.activeElement).not.toBe(document.getElementById("main"));
+    const { fireEvent } = await import("@testing-library/react");
+    await act(async () => { fireEvent.click(screen.getAllByRole("link", { name: /계산기/ })[0]); });
+    expect(document.activeElement).toBe(document.getElementById("main"));
+  });
+});
