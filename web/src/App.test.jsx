@@ -13,15 +13,15 @@ describe("App shell (주소 → 화면)", () => {
     expect(screen.getByRole("heading", { name: /어디부터 바꿀까/ })).toBeInTheDocument();
     expect(screen.getAllByRole("searchbox")).toHaveLength(1);
   });
-  it("계산기 페이지", () => {
+  it("계산기 페이지(들어갈 때 코드를 받는다 — 2026-12-03)", async () => {
     window.history.replaceState(null, "", "/calc");
     render(<App />);
-    expect(screen.getByRole("heading", { name: "강화 계산기" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "강화 계산기" })).toBeInTheDocument();
   });
-  it("관리자 페이지", () => {
+  it("관리자 페이지", async () => {
     window.history.replaceState(null, "", "/admin");
     render(<App />);
-    expect(screen.getByRole("heading", { name: "관리자 도구" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "관리자 도구" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "경매장 화면 연결" })).toBeInTheDocument();
   });
   it("캐릭터 주소면 캐릭터 화면을 불러오고, 주소가 바뀌면 따라간다", async () => {

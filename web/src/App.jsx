@@ -1,11 +1,12 @@
-import { useEffect, useRef } from "react";
+import { Suspense, lazy, useEffect, useRef } from "react";
 import { useRoute } from "./router.js";
 import { postHit } from "./api.js";
 import TopBar from "./layout/TopBar.jsx";
 import Home from "./pages/Home.jsx";
-import Character from "./pages/Character.jsx";
-import Calc from "./pages/Calc.jsx";
-import Admin from "./pages/Admin.jsx";
+// 홈만 첫 묶음에 두고 나머지 화면은 들어갈 때 받는다(2026-12-03 프론트 리뷰: JS 355KB 한 덩어리 — 홈 첫 화면에 관리자·계산기 코드까지 받았다)
+const Character = lazy(() => import("./pages/Character.jsx"));
+const Calc = lazy(() => import("./pages/Calc.jsx"));
+const Admin = lazy(() => import("./pages/Admin.jsx"));
 import FeedbackBox from "./FeedbackBox.jsx";
 import { TAB_LABEL } from "./layout/BottomTabs.jsx";   // 탭 이름은 한 곳에서(전엔 여기 따로 적혀 있었다)
 
@@ -40,10 +41,12 @@ export default function App() {
          onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>본문으로 건너뛰기</a>
       <TopBar route={route} />
       <main id="main" tabIndex={-1} className={`page page-${route.page}`}>
-        {route.page === "home" && <Home />}
-        {route.page === "character" && <Character key={route.name} route={route} />}
-        {route.page === "calc" && <Calc />}
-        {route.page === "admin" && <Admin />}
+        <Suspense fallback={<p className="muted page-loading" role="status">화면을 불러오는 중…</p>}>
+          {route.page === "home" && <Home />}
+          {route.page === "character" && <Character key={route.name} route={route} />}
+          {route.page === "calc" && <Calc />}
+          {route.page === "admin" && <Admin />}
+        </Suspense>
       </main>
       <footer className="footer muted small">
         <FeedbackBox page={route.page === "character" ? `character:${route.tab}` : route.page} />

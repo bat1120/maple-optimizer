@@ -18,6 +18,10 @@
           "js": "!!document.querySelector('a.index-row[href=\"/calc\"]')"
         },
         {
+          "what": "홈은 관리자·캐릭터 화면 코드를 받지 않는다(들어갈 때 받는다)",
+          "js": "!performance.getEntriesByType('resource').some((e) => /[/](Admin|Character)[.-]/.test(e.name))"
+        },
+        {
           "what": "초점 받은 칸에 outline이 남아 있다(고대비 모드에서도 초점이 보이게 — none이면 그 모드에서 사라진다)",
           "js": "(() => { const i = document.querySelector('.hero-search input'); i.focus(); const o = getComputedStyle(i).outlineStyle; i.blur(); return o === 'solid'; })()"
         }
