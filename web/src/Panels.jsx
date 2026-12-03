@@ -100,7 +100,7 @@ export const CUBE_PARTS = ["무기", "보조무기", "엠블렘", "모자", "상
                            "얼굴장식", "눈장식", "귀고리", "반지", "펜던트"];
 
 export function CubePanel({ onResult }) {
-  const [f, setF] = useState({ part: "무기", level: "200", key: "BOSS", kind: "lines", value: "2" });
+  const [f, setF] = useState({ pot: "잠재", part: "무기", level: "200", key: "BOSS", kind: "lines", value: "2" });
   const { error, setError, result, run } = useAsync();
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const submit = async (e) => {
@@ -110,7 +110,9 @@ export function CubePanel({ onResult }) {
     const level = Number(f.level);
     if (!(level >= 1 && level <= 300)) return setError({ message: "장비 레벨을 1~300으로 넣어 주세요." });
     // 공식 확률표 구간: 200 = 장비 레벨 200 이하, 250 = 201 이상. 재설정 비용도 이 레벨로 정해진다
-    const body = { table: `레전드리/${f.part}/${level <= 200 ? 200 : 250}`, level, grade: "레전드리",
+    // 에디셔널(2026-12-03 화면 평가 32회차): 같은 공식 확률 페이지의 에디셔널 표, 재설정 비용은 에디셔널 비용표
+    const prefix = f.pot === "에디" ? "에디/" : "";
+    const body = { table: `${prefix}레전드리/${f.part}/${level <= 200 ? 200 : 250}`, level, grade: "레전드리",
                    ...(f.kind === "lines" ? { lines_at_least: { [f.key]: value } }
                                           : { sum_at_least: [{ key: f.key, percent: true, value }] }) };
     await run(async () => {
@@ -123,6 +125,12 @@ export function CubePanel({ onResult }) {
     <form onSubmit={submit} className="panel">
       <PanelHead title="잠재 재설정" icon="spark" subtitle="레전드리 잠재 공식 확률표로 목표 옵션이 나올 확률과 평균 횟수를 계산해요. 부위·장비 레벨에 맞는 표를 써요." />
       <div className="field-grid">
+      <label className="field">종류
+        <select value={f.pot} onChange={(e) => set("pot")(e.target.value)}>
+          <option value="잠재">잠재능력</option>
+          <option value="에디">에디셔널 잠재능력</option>
+        </select>
+      </label>
       <label className="field">부위
         <select value={f.part} onChange={(e) => set("part")(e.target.value)}>
           {CUBE_PARTS.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -142,7 +150,8 @@ export function CubePanel({ onResult }) {
       </label>
       <Num label="값" value={f.value} onChange={set("value")} />
       </div>
-      <p className="field-hint muted small">줄 수 이상: 옵션이 몇 줄 이상 · % 합 이상: 같은 옵션 % 합계가 얼마 이상</p>
+      <p className="field-hint muted small">줄 수 이상: 옵션이 % 줄로 몇 줄 이상(공격력 +32 같은 고정 수치 줄은 세지 않아요) · % 합 이상: 같은 옵션 % 합계가 얼마 이상</p>
+      <p className="field-hint muted small">확률은 공식 확률 페이지 · 1회 비용은 메소 재설정 기준({f.pot === "에디" ? "화이트 에디셔널 큐브와 같은 기능, 나무위키 2026-10-04 조회" : "블랙 큐브와 같은 기능, 나무위키 2026-09-29 편집본"}) — 바뀌었을 수 있어요.</p>
       <button type="submit" className="block">큐브 계산</button>
       <Alert error={error} />
       {result && (

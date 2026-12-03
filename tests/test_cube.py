@@ -48,7 +48,7 @@ def test_other_parts_use_official_part_tables():
     from engine.enhance.cube import CubeTable, band_of, lines_at_least, success_probability, table_lines
     from engine.enhance import cube as cube_mod
     # 무기 200은 두 표가 줄마다 같다(같은 출처) — 새 경로가 기존 숫자를 바꾸지 않는다
-    assert table_lines("레전드리/무기/200") == cube_mod._PARTS["레전드리"]["무기"]["200"]
+    assert table_lines("레전드리/무기/200") == cube_mod._TABLES["잠재"]["레전드리"]["무기"]["200"]
     gloves = CubeTable.load("레전드리/장갑/200")
     assert len(gloves.lines) == 3
     assert success_probability(gloves, lines_at_least("CD", 1)) > 0     # 장갑엔 크리티컬 데미지 줄이 있다
@@ -58,3 +58,33 @@ def test_other_parts_use_official_part_tables():
         with pytest.raises(KeyError):
             CubeTable.load(bad)
 
+
+
+def test_additional_potential_tables():
+    """2026-12-03 화면 평가 32회차: 에디셔널도 같은 공식 확률 페이지의 표('에디/등급/부위/구간')로 계산한다."""
+    from engine.enhance import cube as cube_mod
+    from engine.enhance.cube import kind_of, table_lines
+    assert table_lines("에디/레전드리/무기/200") == cube_mod._TABLES["에디"]["레전드리"]["무기"]["200"]
+    edi = CubeTable.load("에디/레전드리/무기/200")
+    assert len(edi.lines) == 3
+    assert success_probability(edi, lines_at_least("ATK", 1)) > 0
+    # 에디 보공 줄은 최대 18%라 세 줄 합 54가 한계 — 윗잠(30·35·40%)과 다른 표를 읽는지
+    assert success_probability(edi, stat_sum_at_least("BOSS", True, 55)) == 0.0
+    assert success_probability(T, stat_sum_at_least("BOSS", True, 55)) > 0
+    assert success_probability(edi, stat_sum_at_least("BOSS", True, 40)) < success_probability(T, stat_sum_at_least("BOSS", True, 40))
+    assert kind_of("에디/레전드리/무기/200") == "에디" and kind_of("레전드리/무기/200") == "잠재"
+    with pytest.raises(KeyError):
+        CubeTable.load("에디/레전드리/없는부위/200")
+
+
+def test_line_count_ignores_flat_lines():
+    """2026-12-03 화면 평가 32회차: '공격력% 2줄'이 고정 수치 줄(공격력 +32)까지 세고 있었다.
+    % 줄만 세면 줄마다 '공격력 N%' 확률의 곱이 3줄 확률과 같다."""
+    def atk_pct(line):
+        return sum(p for opt, p in line if any(l.key == "ATK" and l.percent for l in opt))
+
+    def any_atk(line):
+        return sum(p for opt, p in line if any(l.key == "ATK" for l in opt))
+    assert success_probability(T, lines_at_least("ATK", 3)) == pytest.approx(math.prod(atk_pct(x) for x in T.lines))
+    # 표에 공격력 +32(고정) 줄이 있으니, 예전 방식(모든 공격력 줄)보다 확률이 작아야 한다
+    assert math.prod(atk_pct(x) for x in T.lines) < math.prod(any_atk(x) for x in T.lines)

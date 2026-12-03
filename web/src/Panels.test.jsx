@@ -56,6 +56,18 @@ describe("cube panel", () => {
     expect(sent(f)).toMatchObject({ table: "레전드리/장갑/250", level: 250, lines_at_least: { CD: 2 } });
   });
 
+  it("에디셔널을 고르면 에디 표로 보내고 비용 출처를 적는다(2026-12-03 화면 평가 32회차)", async () => {
+    const f = mockFetch({ probability: 0.01, cost_per_reset: 88_000_000, kind: "에디", cubes: { mean: 100, median: 69, p75: 138, p90: 230 }, meso: { mean: 1, median: 1, p75: 1, p90: 1 } });
+    render(<CubePanel />);
+    expect(screen.getByText(/나무위키 2026-09-29/)).toBeTruthy();
+    set("종류", "에디"); set("옵션", "ATK"); set("조건", "lines"); set("값", "2");
+    expect(screen.getByText(/나무위키 2026-10-04/)).toBeTruthy();
+    expect(screen.queryByText(/2026-09-29/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "큐브 계산" }));
+    await screen.findByText(/1\.000%/);
+    expect(sent(f)).toMatchObject({ table: "에디/레전드리/무기/200", level: 200, lines_at_least: { ATK: 2 } });
+  });
+
   it("장비 레벨 200 이하는 200 구간 표", async () => {
     const f = mockFetch({ probability: 0.01, cost_per_reset: 45_000_000, cubes: { mean: 100, median: 69, p75: 138, p90: 230 }, meso: { mean: 1, median: 1, p75: 1, p90: 1 } });
     render(<CubePanel />);

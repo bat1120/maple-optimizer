@@ -207,6 +207,18 @@ def test_cube_other_part_and_missing_band(tmp_path, clock):
     assert r.status_code == 404 and r.json()["code"] == "NO_TABLE"
 
 
+def test_cube_additional_uses_additional_cost(tmp_path, clock):
+    """에디셔널(2026-12-03): 에디 표로 계산하고 1회 비용은 에디셔널 비용표(200제 레전드리 8,800만)."""
+    c = make(tmp_path, clock)
+    r = c.post("/api/enhance/cube", json={"table": "에디/레전드리/무기/200", "level": 200, "grade": "레전드리",
+                                          "lines_at_least": {"ATK": 1}})
+    assert r.status_code == 200
+    assert r.json()["kind"] == "에디" and r.json()["cost_per_reset"] == 88_000_000 and r.json()["probability"] > 0
+    r = c.post("/api/enhance/cube", json={"table": "레전드리/무기/200", "level": 200, "grade": "레전드리",
+                                          "lines_at_least": {"ATK": 1}})
+    assert r.json()["kind"] == "잠재" and r.json()["cost_per_reset"] != 88_000_000
+
+
 def test_cube_without_target_is_422(tmp_path, clock):
     r = make(tmp_path, clock).post("/api/enhance/cube", json={"table": "레전드리/무기/200", "level": 200, "grade": "레전드리"})
     assert r.status_code == 422

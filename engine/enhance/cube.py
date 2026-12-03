@@ -17,15 +17,23 @@ from engine.options import StatLine, parse_option
 _DATA = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "cube_black.json").read_text(encoding="utf-8"))
 # 부위·장비 레벨별 잠재 확률표(같은 공식 확률 페이지, engine/data/cube_tables.json — '레전드리/무기/200'은 위 표와 줄마다 같다).
 # 계산기에서 무기 말고 다른 부위도 고르게(2026-12-03 화면 평가 31회차)
-_PARTS = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "cube_tables.json").read_text(encoding="utf-8"))["tables"]["잠재"]
+# 에디셔널도 같은 페이지의 표('에디/등급/부위/구간', 2026-12-03 화면 평가 32회차)
+_TABLES = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "cube_tables.json").read_text(encoding="utf-8"))["tables"]
 
 
 def table_lines(name: str) -> list[dict[str, float]]:
-    """'등급/부위/구간'(구간 200 = 장비 레벨 200 이하, 250 = 201 이상) → 줄마다 {옵션 글: 확률%}. 없으면 KeyError."""
+    """'등급/부위/구간'(잠재) 또는 '에디/등급/부위/구간'(에디셔널) — 구간 200 = 장비 레벨 200 이하, 250 = 201 이상
+    → 줄마다 {옵션 글: 확률%}. 없으면 KeyError."""
     if name in _DATA["tables"]:
         return _DATA["tables"][name]["lines"]
-    grade, part, band = name.split("/")
-    return _PARTS[grade][part][band]
+    kind, rest = ("에디", name[3:]) if name.startswith("에디/") else ("잠재", name)
+    grade, part, band = rest.split("/")
+    return _TABLES[kind][grade][part][band]
+
+
+def kind_of(name: str) -> str:
+    """표 이름 → '잠재' | '에디' (재설정 비용표를 고를 때)."""
+    return "에디" if name.startswith("에디/") else "잠재"
 
 
 def band_of(level: int) -> str:
@@ -54,7 +62,9 @@ class CubeTable:
 
 
 def lines_at_least(key: str, n: int) -> Predicate:
-    return lambda options: sum(any(l.key == key for l in opt) for opt in options) >= n
+    """% 줄만 센다: '공격력 2줄'에 고정 수치 줄(공격력 +32, 9레벨 당 STR +2)은 들어가지 않는다
+    (2026-12-03 화면 평가 32회차 — 화면 옵션 이름이 '공격력%'인데 +32 줄까지 세고 있었다)."""
+    return lambda options: sum(any(l.key == key and l.percent for l in opt) for opt in options) >= n
 
 
 def stat_sum_at_least(key: str, percent: bool, value: float) -> Predicate:

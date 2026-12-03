@@ -265,16 +265,18 @@ def starforce(body) -> dict:
 
 
 def cube(body) -> dict:
-    from engine.enhance.cube import CubeTable, cubes_needed, lines_at_least, reset_cost, stat_sum_at_least, \
+    from engine.enhance.cube import CubeTable, cubes_needed, kind_of, lines_at_least, stat_sum_at_least, \
         success_probability
+    from engine.market.cube_value import reset_cost_for
     preds = [lines_at_least(k, n) for k, n in body.lines_at_least.items()]
     preds += [stat_sum_at_least(t.key, t.percent, t.value) for t in body.sum_at_least]
     if not preds:
         raise ValueError("목표 조건(lines_at_least 또는 sum_at_least)을 하나 이상 넣어 주세요")
     table = CubeTable.load(body.table)
     p = success_probability(table, lambda opts: all(f(opts) for f in preds))
-    cost = reset_cost(body.level, body.grade)
-    out = {"probability": p, "cost_per_reset": cost}
+    kind = kind_of(body.table)  # 에디셔널은 재설정 비용표가 다르다(engine/data/cube_additional_cost.json)
+    cost = reset_cost_for(kind, body.level, body.grade)
+    out = {"probability": p, "cost_per_reset": cost, "kind": kind}
     if p > 0:
         d = cubes_needed(p)
         out["cubes"] = _dist(d)
