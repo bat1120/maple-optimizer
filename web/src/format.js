@@ -5,6 +5,8 @@ export const SCOUTER_DIFF_NOTE = "환산 주스탯은 이 사이트 기준(보�
 
 export function formatMeso(meso) {
   // 1조부터는 조 단위로 끊는다(2026-11-29: "30000억" → "3조")
+  // 음수는 부호를 떼고 끊은 뒤 앞에 '-'(2026-12-03 리뷰: Math.floor가 음수를 한 칸 더 내려 -1.5억이 "-1조 9998억…"이 됐다)
+  if (meso < 0) return `-${formatMeso(-meso)}`;
   const jo = Math.floor(meso / 1_000_000_000_000);
   const eok = Math.floor((meso % 1_000_000_000_000) / 100_000_000);
   const man = Math.floor((meso % 100_000_000) / 10_000);
@@ -20,6 +22,7 @@ export function formatBig(n) {
   if (n == null || Number.isNaN(Number(n))) return "—";
   const v = Math.round(Number(n));
   if (Math.abs(v) < 10_000) return v.toLocaleString("ko-KR");
+  if (v < 0) return `-${formatBig(-v)}`;
   const eok = Math.floor(v / 100_000_000);
   const man = Math.floor((v % 100_000_000) / 10_000);
   return [eok ? `${eok.toLocaleString("ko-KR")}억` : "", man ? `${man.toLocaleString("ko-KR")}만` : ""].filter(Boolean).join(" ");

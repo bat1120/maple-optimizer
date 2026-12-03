@@ -14,7 +14,8 @@ import { EmptyState, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 const QUICK = ["10억", "50억", "100억", "300억"];
 const MIN = 10_000;
 const FIRST = 6; // 처음에 보이는 줄 수
-const pct = (x, d = 2) => `+${Number(x).toFixed(d)}%`;
+// 음수에 를 붙이면 "+-0.12%"가 된다(2026-12-03 리뷰) — 0 이상만 
+const pct = (x, d = 2) => `${Number(x) >= 0 ? "+" : ""}${Number(x).toFixed(d)}%`;
 // 1억 메소당 효율: 값이 클수록 소수 자리를 줄인다 — 값싼 강화가 큰 캐릭터는 '+218.635%'처럼 길어져 %가 다음 줄로 넘어갔다(2026-11-25 운영)
 export const effPct = (x) => pct(x, Math.abs(x) >= 100 ? 0 : Math.abs(x) >= 10 ? 1 : 3);
 

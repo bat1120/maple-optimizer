@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bossBasis, formatMeso, formatPct, parsePrice, parsePotentials } from "./format.js";
+import { bossBasis, formatBig, formatMeso, formatPct, parsePrice, parsePotentials } from "./format.js";
 
 describe("formatMeso", () => {
   it("억·만 단위로 표시", () => {
@@ -9,6 +9,12 @@ describe("formatMeso", () => {
     expect(formatMeso(1_234_567_890_000)).toBe("1조 2345억 6789만");
     expect(parsePrice(formatMeso(1_234_567_890_000))).toBe(1_234_567_890_000);
     expect(formatMeso(25_000_000)).toBe("2500만");
+  });
+  it("음수는 부호만 앞에 붙이고 같은 단위로 끊는다", () => {
+    expect(formatMeso(-150_000_000)).toBe("-1억 5000만");
+    expect(formatMeso(-3_000_000_000_000)).toBe("-3조");
+    expect(formatBig(-123_456_789_012)).toBe("-1,234억 5,678만");
+    expect(formatBig(-9_999)).toBe("-9,999");
   });
 });
 
