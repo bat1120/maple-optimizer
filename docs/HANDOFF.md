@@ -1,4 +1,4 @@
-# 인수인계 (2026-11-11 갱신) — 클라우드 세션에서 이어서 작업할 때 먼저 읽기
+# 인수인계 (2026-11-11 갱신, 2026-12-03 보안·한도 보충) — 클라우드 세션에서 이어서 작업할 때 먼저 읽기
 
 ## 지금 상태
 - 운영: https://www.maple-optimizer.com (2026-12-02 가비아 도메인, 예전 https://52-79-34-11.sslip.io 는 www로 넘김 · AWS Lightsail 서울, docker compose api+caddy). 자동 배포는 `DEPLOY_ENABLED=true`(2026-11-11 사용자 결정) — main에 push하면 테스트·스모크·이미지 뒤 바로 운영 갱신
@@ -24,6 +24,12 @@
 | 지금 시세 = DB 30일 | 경로 비교·로드맵·AI 상담·관리자 목록·경매장 검색 갱신이 관측 기록(Neon)의 최근 30일을 읽는다(같은 매물·가격은 한 번) — Render 재시작해도 남음. 보조무기 판정 칸 equip_type·job_groups 추가(기존 표에 자동으로 칸 더함). 읽기도 트랜잭션을 닫는다(Postgres 잠금 대기 방지) | `server/observations.py`, `server/app.py` |
 | 경로 비교 | 구매·직작·큐브·스타포스·추옵·HEXA·심볼을 억당으로, 종류별 상위 묶음 | `engine/market/paths.py`, `web/src/PathsPanel.jsx` |
 
+## 2026-12-03 보안 점검 반영(운영 중)
+- 관리자 로그인: 실패만 센다. IP별 한도 + 전체 한도, 단 한 번이라도 성공한 IP(30일)는 전체 한도에 막히지 않는다 — 남이 실패를 쌓아 관리자를 잠그지 못하게
+- 넥슨 키 하루 호출 상한 `NEXON_DAILY_LIMIT`(기본 1000, KST 자정 초기화): 기준값·전투력 찾기 같은 백그라운드 호출은 그 60%까지만 —
+  나머지는 사람이 하는 조회 몫(`nexon/client.py` `DailyBudget`). 캐시에 없는 새 캐릭터 조회는 IP당 하루 30명
+- 웹: 캐릭터·계산기·관리자 화면은 들어갈 때 코드를 받는다(홈 첫 JS 355KB → 170KB)
+
 ## 다음 할 일 후보 (사용자와 정해서 진행)
 - (2026-10-11 끝남: 썬데이 이벤트 개별 선택, 부위별 스페어, 화면 분석 한도 DB, 테스트 템 제거, HEXA 3rd·강화 코어, 추옵 경로)
 - HEXA 강화 코어: 최종 데미지가 아닌 줄(예: 맹약 실체화 중 데미지)은 `unvalued`로만 남음 — 화면 표시 없음, 버프 유지율 출처 필요.
@@ -34,7 +40,8 @@
   남은 것: 11레벨 지역 보스 데미지 +20%(최종뎀/데미지% 출처 없음 — 미반영), 발드릭스(나무 방어율 칸 비어 있음 — 목록에 없음),
   칭호 포스의 장비 프리셋별 차이(미반영), 어센틱 격차표 행 사이 값(바로 아래 행으로 봄)
 - AI 상담: 캐릭터 화면 맨 위에 모두에게(2026-10-17 공개). 일반 사용자는 IP당 하루 AGENT_PUBLIC_DAILY(기본 5)번,
-  refresh_market 없음. 하루 토큰 한도(AGENT_DAILY_TOKEN_BUDGET, 기본 20만)는 관리자와 같이 쓴다 — 일반 사용자가 다 쓰면 관리자도 막힌다.
+  refresh_market 없음. 하루 토큰 한도(AGENT_DAILY_TOKEN_BUDGET, 기본 20만): 일반 사용자는 그 80%(PUBLIC_TOKEN_SHARE)에서 멈추고
+  나머지 20%는 관리자 몫이다(2026-12-03, `server/app.py` `_ai_budget_left` — 화면 분석 allow_ai도 같은 판정).
   AI가 request_auction_screen을 부르면 채팅 안 [화면 연결] → [매물 N개 AI에게 보내기]
 - AI 추적(2026-10-17, `agent/tracing.py`): LANGFUSE_PUBLIC_KEY·LANGFUSE_SECRET_KEY(·LANGFUSE_BASE_URL)가 있으면 Langfuse로
   대화(agent)·모델 호출(generation)·도구(tool)를 보낸다. user_id는 'admin' 또는 날짜별 해시. 키가 없으면 아무것도 안 한다
