@@ -17,7 +17,10 @@ export default function Home() {
   useEffect(() => { getMarketStats().then(setStats).catch(() => {}); }, []);
   useEffect(() => {
     const on = (e) => {
-      if (e.key === "/" && document.activeElement !== box.current) { e.preventDefault(); box.current?.focus(); }
+      // 다른 입력 칸(의견 보내기 글 칸 등)에 '/'를 칠 때는 가로채지 않는다(2026-12-03 프론트 리뷰: '1/2' 같은 글자가 안 써지고 검색 칸으로 튀었다)
+      const t = e.target;
+      const typing = t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); box.current?.focus(); }
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);

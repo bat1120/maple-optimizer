@@ -43,6 +43,7 @@ describe("cube panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "큐브 계산" }));
     expect(await screen.findByText(/2\.765%/)).toBeInTheDocument();
     expect(screen.getByText(/평균 36\.2회/)).toBeInTheDocument();
+    expect(screen.getByText(/재설정 1번에 4500만/)).toBeInTheDocument();   // '1회 4500만'은 확률인지 비용인지 모호했다(2026-12-03)
     expect(sent(f)).toMatchObject({ table: "레전드리/무기/200", lines_at_least: { BOSS: 2 } });
     expect(onResult).toHaveBeenCalledWith({ probability: 0.02765, cost: 45_000_000 });
   });
@@ -113,6 +114,7 @@ describe("craft panel", () => {
     expect(await screen.findByText(/직작 평균의 92\.6%/)).toBeInTheDocument();
     expect(screen.getByText(/49\.9% 확률로 이 가격보다 더/)).toBeInTheDocument();
     expect(screen.getByText(/추옵\(환불\) 비용 미포함/)).toBeInTheDocument();
+    expect(screen.queryByText(/베이스 템 가격을 비워/)).toBeNull();      // 넣었으면 안 붙는다
     expect(sent(f)).toMatchObject({ price: 2e10, base_price: 2e9, cube_p: 0.02765, cube_cost: 45_000_000, target_star: 22 });
   });
 
@@ -125,6 +127,8 @@ describe("craft panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "직작 비교" }));
     await screen.findByText(/직작 평균의 100\.0%/);
     expect(sent(f)).toMatchObject({ cube_p: 0, cube_cost: 0 });
+    // 2026-12-03 현실 검증: 베이스 템 가격을 비우면 0으로 계산한다는 말이 없었다
+    expect(screen.getByRole("note")).toHaveTextContent("베이스 템 가격을 비워 0으로 계산했어요");
   });
 });
 

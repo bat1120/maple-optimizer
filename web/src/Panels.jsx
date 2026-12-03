@@ -156,7 +156,7 @@ export function CubePanel({ onResult }) {
       <Alert error={error} />
       {result && (
         <div className="result">
-          <p className="result-kpi"><strong>1회 성공 확률 {(result.probability * 100).toFixed(3)}%</strong> · 1회 {formatMeso(result.cost_per_reset)}</p>
+          <p className="result-kpi"><strong>1회 성공 확률 {(result.probability * 100).toFixed(3)}%</strong> · 재설정 1번에 {formatMeso(result.cost_per_reset)}</p>
           {result.cubes ? (
             <>
               <p>평균 {result.cubes.mean.toFixed(1)}회 ({formatMeso(result.meso.mean)})</p>
@@ -212,6 +212,8 @@ export function CraftPanel({ initialCube }) {
           <p className="result-kpi"><strong>매물은 직작 평균의 {(result.ratio_to_mean * 100).toFixed(1)}%</strong> (직작 평균 {formatMeso(result.craft_mean)})</p>
           <p>직작하면 {(result.prob_craft_costs_more * 100).toFixed(1)}% 확률로 이 가격보다 더 듭니다.</p>
           <Dist d={result.distribution} />
+          {/* 베이스 템 가격을 비우면 0으로 계산한다 — 그만큼 직작이 싸 보인다(2026-12-03 현실 검증: 그 말이 화면에 없었다) */}
+          {!parsePrice(f.base) && <p className="muted small" role="note">베이스 템 가격을 비워 0으로 계산했어요 — 직작 평균에 노작 시세만큼 더해서 보세요.</p>}
           <p className="muted">{result.note}</p>
         </div>
       )}

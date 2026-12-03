@@ -23,6 +23,15 @@ describe("home page", () => {
     fireEvent.keyDown(window, { key: "/" });
     expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "캐릭터 닉네임" }));
   });
+  // 2026-12-03 프론트 리뷰: 의견 보내기 글 칸에서 '/'를 치면 글자가 안 써지고 검색 칸으로 튀었다
+  it("다른 입력 칸에서 친 / 는 가로채지 않는다", () => {
+    render(<><Home /><textarea aria-label="의견" /></>);
+    const note = screen.getByRole("textbox", { name: "의견" });
+    note.focus();
+    const notPrevented = fireEvent.keyDown(note, { key: "/" });
+    expect(notPrevented).toBe(true);
+    expect(document.activeElement).toBe(note);
+  });
   it("계산 기준에 버프 기준을 밝힌다(설정할 것 없음, 2026-12-02)", () => {
     render(<Home />);
     expect(screen.getByText("늘 켜는 버프는 켬 · 도핑은 뺌(설정할 것 없음)")).toBeInTheDocument();
