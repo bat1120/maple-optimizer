@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import pathlib
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +13,8 @@ from server.app import create_app
 
 VERIFY = pathlib.Path(__file__).resolve().parent.parent / "tools" / "verify_ui"
 MAP = json.loads((VERIFY / "features.json").read_text(encoding="utf-8"))
+# 찍을 기기 이름은 run.mjs의 DEVICES가 정본(2026-12-03: 중간 폭 768·640을 더했다)
+DEVICE_IDS = set(re.findall(r'\{ id: "([a-z]+)", label:', (VERIFY / "run.mjs").read_text(encoding="utf-8")))
 
 
 def _serve_module():
@@ -22,6 +25,7 @@ def _serve_module():
 
 
 def test_feature_map_is_well_formed():
+    assert DEVICE_IDS >= {"pc", "mobile", "tablet", "narrow"}
     ids = [f["id"] for f in MAP["features"]]
     assert len(ids) == len(set(ids)) and ids
     assert MAP["character"] in classes()
@@ -33,7 +37,7 @@ def test_feature_map_is_well_formed():
         for step in feature.get("steps", []):
             assert set(step) <= {"js", "type", "press", "wait", "timeout"}, feature["id"]
         assert feature.get("requires") in (None, "ai"), feature["id"]
-        assert set(feature.get("devices", [])) <= {"pc", "mobile"}, feature["id"]
+        assert set(feature.get("devices", [])) <= DEVICE_IDS, feature["id"]
     assert any(f.get("requires") == "ai" for f in MAP["features"]), "AI 상담 화면도 기능 지도에 있어야 한다"
 
 

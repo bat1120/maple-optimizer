@@ -80,6 +80,30 @@
       ]
     },
     {
+      "id": "summary-picks-widths",
+      "title": "요약 추천 상자 — 중간 폭(768·640px)에서도 문장이 눌리지 않는다",
+      "url": "/c/{character}?tab=summary",
+      "devices": [
+        "tablet",
+        "narrow"
+      ],
+      "ready": "!!document.querySelector('.picks .free-switch') && !document.querySelector('.top-pick[aria-busy=true]')",
+      "expect": [
+        {
+          "what": "'보스 세팅 기준' 두 문장이 각각 160px 이상 폭을 가진다(글자가 세로로 쌓이지 않는다)",
+          "js": "[...document.querySelectorAll('.free-switch > span:not(.pick-label)')].every((s) => s.getBoundingClientRect().width >= 160)"
+        },
+        {
+          "what": "배지(보스 세팅 기준·1순위)는 글자 폭만큼만(200px 이하)",
+          "js": "[...document.querySelectorAll('.picks .pick-label')].every((l) => l.getBoundingClientRect().width <= 200)"
+        },
+        {
+          "what": "추천 상자 높이가 화면을 차지하지 않는다(320px 이하)",
+          "js": "document.querySelector('.picks').getBoundingClientRect().height <= 320"
+        }
+      ]
+    },
+    {
       "id": "summary-tooltip",
       "title": "장비 칸을 누르면 툴팁이 뜬다",
       "url": "/c/{character}?tab=summary",

@@ -28,6 +28,9 @@ const MAX_H = 3200;
 const DEVICES = [
   { id: "pc", label: "PC 1366px", width: 1366, height: 900, mobile: false },
   { id: "mobile", label: "휴대폰 375px", width: 375, height: 812, mobile: true },
+  // 중간 폭은 그 기기를 적은 기능만 찍는다(2026-12-03 현실 검증: 768px 요약 배너가 무너졌는데 PC·휴대폰만 찍어 몰랐다)
+  { id: "tablet", label: "태블릿 768px", width: 768, height: 1024, mobile: true, opt_in: true },
+  { id: "narrow", label: "좁은 창 640px", width: 640, height: 900, mobile: false, opt_in: true },
 ];
 
 const map = JSON.parse(fs.readFileSync(arg("features", path.join(HERE, "features.json")), "utf-8"));
@@ -165,7 +168,7 @@ async function main() {
     const wanted = map.features.filter((f) => (!ONLY || ONLY.split(",").includes(f.id)) && (f.requires !== "ai" || WITH_AI));
     for (const feature of wanted) {
       const runs = [];
-      for (const device of DEVICES.filter((d) => !feature.devices || feature.devices.includes(d.id))) {
+      for (const device of DEVICES.filter((d) => (feature.devices ? feature.devices.includes(d.id) : !d.opt_in))) {
         const { png, ...run } = await runFeature(chrome.cdp, feature, device);
         run.file = `${feature.id}__${device.id}.png`;
         fs.writeFileSync(path.join(dir, run.file), png);

@@ -501,7 +501,9 @@ td.eff .bar, .eff .bar { display: block; height: 6px; border-radius: 999px; back
 .free-switch { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: var(--sp-3) 0 0; padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface); }
 .free-switch-label { flex: none; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--text); font-size: var(--fs-xs); font-weight: 800; }
-.free-switch-body { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); }
+/* 두 문장은 각자 최소 폭을 갖고, 모자라면 줄을 바꾼다(2026-12-03 현실 검증: flex: 1의 기준 폭 0 때문에 768px에서 왼쪽 문장이 12px로 눌려 한 글자씩 세로로 쌓였다) */
+.free-switch-body { flex: 1 1 16rem; min-width: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.free-switch > .muted { flex: 1 1 18rem; min-width: 0; }
 .free-switch-body strong { color: var(--text); }
 .free-switch-gain { margin-left: var(--sp-2); font-size: var(--fs-md); font-weight: 800; color: var(--up); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* 축별 상승폭: 띠 아래 줄 전체, 칩처럼 줄바꿈 */
@@ -707,7 +709,7 @@ form > [role="alert"] { margin-top: var(--sp-3); padding: 8px 12px; border-radiu
   button.small { min-height: 40px; }
   fieldset.events .chip { min-height: 40px; }
   .top-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); }
-  .top-pick-label { justify-self: start; }
+  .top-pick-label, .top-pick > .pick-label { justify-self: start; }   /* 1순위 배지는 pick-label — 이 줄이 없어 640px에서 가로 전체로 늘어났다(2026-12-03) */
   .top-pick-go { grid-row: 1; grid-column: 2; min-height: 44px; }
   .top-pick-body { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--sp-3); align-items: baseline; }
   .top-pick-body > strong { font-size: var(--fs-lg); }
