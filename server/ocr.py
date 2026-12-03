@@ -178,6 +178,24 @@ def warm_up(engine) -> bool:
     return bool(engine(np.asarray(im)[..., ::-1].copy()).txts)
 
 
+# OCR은 한 번에 한 장(CPU를 다 쓴다). 2026-12-03 보안 점검: 툴팁 화면을 빠르게 계속 보내면 요청들이 이 자물쇠 앞에 줄을 서
+# 서버 작업 칸(약 40개)을 다 붙잡아 다른 모든 요청이 멈췄다 — 이만큼만 기다리고, 못 잡으면 그 화면은 건너뛴다(OcrBusy)
+OCR_WAIT_S = 2.0
+
+
+class OcrBusy(Exception):
+    """다른 화면을 읽는 중이라 OCR 자물쇠를 OCR_WAIT_S 안에 잡지 못했다."""
+
+
+def run_locked(lock, fn, wait: float = OCR_WAIT_S):
+    if not lock.acquire(timeout=wait):
+        raise OcrBusy
+    try:
+        return fn()
+    finally:
+        lock.release()
+
+
 def reader():
     """툴팁 이미지 → [(x, y, 글자)]를 돌려주는 함수. VISION_OCR=0이거나 OCR 패키지가 없으면 None(AI만 쓴다)."""
     if os.environ.get("VISION_OCR", "1").lower() in ("0", "false", "off"):
@@ -201,11 +219,14 @@ def reader():
     _log.info("툴팁 OCR 켜짐(PP-OCRv5 한국어)")
     lock = threading.Lock()  # CPU를 다 쓰는 작업이라 한 번에 한 장
 
+    def one(tip):
+        t0 = time.monotonic()
+        r = engine(np.asarray(tip.convert("RGB"))[..., ::-1].copy())  # OpenCV 순서(BGR)
+        _log.info("툴팁 OCR %.1f초 · 글자 상자 %d개", time.monotonic() - t0, len(r.txts or ()))
+        return r
+
     def read(tip) -> list[tuple[int, int, str]]:
-        with lock:
-            t0 = time.monotonic()
-            r = engine(np.asarray(tip.convert("RGB"))[..., ::-1].copy())  # OpenCV 순서(BGR)
-            _log.info("툴팁 OCR %.1f초 · 글자 상자 %d개", time.monotonic() - t0, len(r.txts or ()))
+        r = run_locked(lock, lambda: one(tip))
         if r.txts is None:
             return []
         return [(int(b[0][0]), int(b[0][1]), t) for b, t in zip(r.boxes, r.txts)]

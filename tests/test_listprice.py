@@ -119,6 +119,9 @@ def test_tooltip_item_gets_the_price_read_from_the_list_frame(tmp_path):
     c = TestClient(create_app(lambda n, d: bundle("레테"), str(tmp_path / "c.sqlite3"), agent_client=Fake()))
     lst = c.post("/api/vision/listings", json={"image": _data_url(Image.open(FIX / "p1.png"))})
     assert lst.status_code == 200  # 목록 줄 읽기는 로컬(툴팁 찾기가 목록 줄을 툴팁으로 볼 때만 AI가 따로 불린다)
+    # 화면 평가는 캐릭터 화면 안에서만 연다 — 그 캐릭터는 이미 조회돼 있다. 2026-12-03부터 일반 사용자 화면 평가는
+    # 받아 둔 캐릭터 데이터만 쓰므로(넥슨 호출 우회 차단) 실제 흐름대로 먼저 조회한다
+    assert c.get("/api/character/x").status_code == 200
     r = c.post("/api/vision/listings", json={"image": "data:image/jpeg;base64,AAAA", "name": "x"})
     read = r.json()["items"][0]["read"]
     assert (read["price"], read["price_source"]) == (8_079_999_999, "목록")

@@ -185,7 +185,9 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
                     del fetch_locks[k]
             return fetch_locks.setdefault((name.casefold(), day), threading.Lock())
 
-    def load(name: str, date: str | None):
+    def load(name: str, date: str | None, fetch: bool = True):
+        """fetch=False: 받아 둔 데이터(만료된 것 포함)만 쓰고 넥슨은 부르지 않는다 — 없으면 None.
+        공개 화면 평가가 쓴다(2026-12-03 보안 점검: 툴팁 없는 1×1 화면 + 이름으로 분당 240번 넥슨 조회를 일으킬 수 있었다)"""
         day = None
         if date:
             try:
@@ -193,6 +195,11 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             except ValueError:
                 raise ApiError(400, "BAD_DATE", "날짜 형식은 YYYY-MM-DD 입니다.") from None
         body = cache.get(name, day)
+        if body is None and not fetch:
+            old = cache.stale(name, day)
+            if old is None:
+                return None
+            body = old[0]
         if body is None:
             # 같은 캐릭터를 동시에 여러 요청이 찾으면 한 번만 넥슨을 부른다. 2026-11-25 운영: 화면이 요약·세팅·계획을 한꺼번에 불러
             # 캐시가 빈 첫 조회에서 넥슨을 3번씩(각 13회) 겹쳐 불렀고, 초당 한도에 걸려 '호출 한도를 넘었습니다'가 나왔다
@@ -228,7 +235,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             # 2026-11-24 직업별 측정: 무기를 뺀 채 접속을 끝낸 캐릭터는 모든 조회가 500이었다(스탯공격력 1)
             raise ApiError(422, "NO_WEAPON", "무기를 끼지 않은 상태로 저장된 캐릭터예요. 무기를 끼고 게임에 접속했다 나온 뒤 다시 조회해 주세요.")
         if day is None and baseline_dates > 0:
-            snap = dataclasses.replace(snap, floors=_floors(name, snap))
+            snap = dataclasses.replace(snap, floors=_floors(name, snap, fetch))
         return snap
 
     def _anchors() -> list:
@@ -255,7 +262,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
                 # 60초 동안은 기준 없이 계산한 옛 답이 돌아왔다 — 화면은 그 뒤 다시 묻지 않아 옛 숫자가 그대로 남는다)
                 baseline_gen[name.casefold()] = baseline_gen.get(name.casefold(), 0) + 1
 
-    def _floors(name: str, now) -> dict:
+    def _floors(name: str, now, fetch: bool = True) -> dict:
         """버프 없는 기준: 지금 + 과거 기준일들의 잔차 중 항목별 최저(engine/stats/residual.py clean_floors).
         넥슨 스탯창은 접속 종료 시점 값이라 그때 켜져 있던 버프가 섞인다(2026-11-23 실측: 같은 장비·세팅인데 데미지 91→209%).
         과거 날짜는 뒤에서 불러온다(2026-11-23 사용자 결정) — 첫 조회는 지금처럼 바로 답하고 pending 표시만 붙인다. 불러오는 동안·실패해도
@@ -265,7 +272,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         bodies = [cache.get(name, d) for d in days]
         missing = [d for d, body in zip(days, bodies) if body is None]
         key = name.casefold()
-        if missing and clock() >= baseline_retry.get(key, 0):
+        if missing and fetch and clock() >= baseline_retry.get(key, 0):
             if not baseline_background:
                 baseline_busy.add(key)
                 _fetch_anchors(name, missing)
@@ -863,7 +870,8 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
 
     @app.post("/api/vision/listings")
     def vision_listings(body: VisionIn, request: Request):
-        """공유된 경매장 탭 캡처 → 매물 추출·평가. 넥슨 서버에는 요청하지 않는다(화면 픽셀만 읽는다).
+        """공유된 경매장 탭 캡처 → 매물 추출·평가. 일반 사용자 요청은 넥슨 서버를 부르지 않는다(화면 픽셀 + 받아 둔 캐릭터 데이터만).
+        관리자만 캐릭터 데이터가 없을 때 넥슨에서 받는다.
         일반 유저도 쓴다(AI 판독 IP당 하루 상한). 학습 데이터 저장·장비창 채점 기록은 관리자 화면만."""
         is_admin = bool(session_secret) and admin.valid_session(request.cookies.get(admin.COOKIE), session_secret, clock())
         if len(body.image) > 6_000_000:
@@ -900,7 +908,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             raise ApiError(429, "VISION_QUOTA", f"오늘 화면 평가 한도({vision_public_daily}회)를 다 썼어요. 내일 다시 써 주세요.", extra) from None
         except VisionError as e:
             raise ApiError(422, "VISION_PARSE", str(e)) from None
-        snap, vb = pick(load(body.name, None) if body.name else None, body.boss_defense, body.boss)
+        snap, vb = pick(load(body.name, None, fetch=is_admin) if body.name else None, body.boss_defense, body.boss)
         setting = Setting(**body.setting) if body.setting else None
         from server.vision import normalize_fee, power_of
         # 툴팁이 목록의 가격 칸을 가린다(2026-11-13) — 툴팁이 뜨기 전 목록 화면에서 읽어 둔 줄 중

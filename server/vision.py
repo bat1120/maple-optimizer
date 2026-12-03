@@ -658,8 +658,14 @@ def analyze_frame(client, image_data_url: str, model: str | None = None, on_usag
     data = None
     try:
         if ocr is not None and listing_only:
+            from server.ocr import OcrBusy
             why: list = []
-            data = _ocr_frame(ocr, tips, stars, why)
+            try:
+                data = _ocr_frame(ocr, tips, stars, why)
+            except OcrBusy:
+                # 다른 화면을 읽는 중 — 줄 서지 않고, AI로 넘기지도 않는다(한도·토큰을 쓰지 않게). 다음 화면에서 다시 읽힌다(2026-12-03)
+                return {"tooltip_visible": True, "fee_rate": None, "listings": [], "equipped": [], "equipped_items": [],
+                        "tooltips_found": len(tips), "skipped": "판독 대기 많음", **extra}
             if data is None:
                 extra.setdefault("diag", {})["ocr_fail"] = why[:3]
         if data is None:
@@ -707,7 +713,7 @@ def power_of(item: dict) -> int | None:
 
 def _ocr_frame(ocr, tips, stars, why: list | None = None) -> dict | None:
     """툴팁을 전부 로컬 OCR로 읽는다. 하나라도 확인되지 않으면(별을 못 셈·모르는 이름·괄호 합 불일치 등) None — AI가 읽는다."""
-    from server.ocr import parse_tooltip
+    from server.ocr import OcrBusy, parse_tooltip
     items = []
     for i, tip in enumerate(tips):
         if stars[i] is None:
@@ -716,6 +722,8 @@ def _ocr_frame(ocr, tips, stars, why: list | None = None) -> dict | None:
             return None
         try:
             item = parse_tooltip(ocr(tip), why=why)
+        except OcrBusy:
+            raise
         except Exception as e:  # noqa: BLE001 — OCR 오류가 화면 평가를 막으면 안 된다
             if why is not None:
                 why.append(f"OCR 오류: {type(e).__name__}")

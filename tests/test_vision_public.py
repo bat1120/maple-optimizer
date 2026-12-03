@@ -143,3 +143,28 @@ def test_token_budget_only_blocks_frames_that_need_ai(tmp_path):
     assert skip.status_code == 200 and skip.json()["diag"]["kind"] == "건너뜀(툴팁 없음)"
     r = c.post("/api/vision/listings", json={"image": AI_FRAME})
     assert r.status_code == 429 and r.json()["code"] == "TOKEN_BUDGET" and r.json()["diag"]["kind"] == "AI 한도" and fake.calls == 1
+
+
+def test_public_frames_never_fetch_from_nexon(tmp_path):
+    """2026-12-03 보안 점검: 툴팁 없는 화면 + 캐릭터 이름으로 일반 제한(분당 30)을 피해 넥슨 조회를 분당 240번 일으킬 수 있었다.
+    일반 사용자 화면은 받아 둔 캐릭터 데이터만 쓴다(기준일 불러오기도 시작하지 않는다). 관리자는 그대로 받아 온다."""
+    calls = []
+
+    def fetcher(name, day):
+        calls.append((name, day))
+        return bundle("레테")
+    c = TestClient(create_app(fetcher, str(tmp_path / "c.sqlite3"), agent_client=Fake(),
+                              admin_password_hash=make_password_hash("pw", 1000), session_secret="s" * 32,
+                              vision_dataset_dir=str(tmp_path / "ds"), baseline_dates=2, baseline_background=False))
+    for _ in range(3):
+        r = c.post("/api/vision/listings", json={"image": _plain_frame(), "name": "처음보는이름"})
+        assert r.status_code == 200
+    assert calls == []                                           # 캐시에 없는 이름 — 넥슨을 한 번도 부르지 않았다
+    assert c.get("/api/character/레테").status_code == 200       # 보통 조회는 받아 온다(본 조회 + 기준일 2개)
+    seen = len(calls)
+    assert seen == 3
+    assert c.post("/api/vision/listings", json={"image": _plain_frame(), "name": "레테"}).status_code == 200
+    assert len(calls) == seen                                    # 받아 둔 캐릭터는 그대로 쓴다
+    c.post("/api/admin/login", json={"password": "pw"})
+    assert c.post("/api/vision/listings", json={"image": _plain_frame(), "name": "관리자가본이름"}).status_code == 200
+    assert ("관리자가본이름", None) in calls                       # 관리자는 예전처럼 받아 온다

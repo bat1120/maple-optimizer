@@ -463,3 +463,32 @@ def test_tip_boxes_give_the_tooltip_position_in_reading_order():
     x0, y0, x1, y1 = data["tip_boxes"][0]
     assert 500 <= x0 <= 540 and 100 <= y0 <= 140 and x1 > x0 + 100 and y1 > y0 + 100   # 툴팁을 (520, 120)에 그렸다
     assert analyze_frame(FakeClient([]), _url(_frame([])))["tip_boxes"] == []
+
+
+def test_busy_ocr_skips_the_frame_without_ai():
+    """2026-12-03 보안 점검: 툴팁 화면을 빠르게 보내면 OCR 자물쇠 앞에 줄이 서 서버 작업 칸이 다 막혔다.
+    자물쇠를 못 잡으면 그 화면은 건너뛴다 — AI로 넘기지 않아 한도·토큰도 쓰지 않는다."""
+    from server.ocr import OcrBusy
+
+    def busy(tip):
+        raise OcrBusy
+    fake, asked = FakeClient([]), []
+    data = analyze_frame(fake, _url(_frame([((520, 120), _tip_power("-1162430"))])), tooltips_only=True,
+                         allow_ai=lambda: asked.append(1) or True, ocr=busy)
+    assert data["skipped"] == "판독 대기 많음" and data["listings"] == [] and data["tooltips_found"] == 1
+    assert fake.calls == [] and asked == []
+
+
+def test_ocr_lock_waits_only_briefly():
+    import threading
+
+    from server.ocr import OcrBusy, run_locked
+    lock = threading.Lock()
+    assert run_locked(lock, lambda: 7, wait=0.05) == 7 and not lock.locked()   # 비어 있으면 바로 읽고 놓는다
+    lock.acquire()
+    try:
+        import pytest
+        with pytest.raises(OcrBusy):
+            run_locked(lock, lambda: 7, wait=0.05)
+    finally:
+        lock.release()
