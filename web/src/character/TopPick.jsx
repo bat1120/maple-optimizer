@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getBudgetRoadmap } from "../api.js";
-import { formatPct } from "../format.js";
+import { bossBasis, formatPct } from "../format.js";
 import { hrefFor } from "../router.js";
 import { HOW, stepLabel } from "../PlanPanel.jsx";
 import { WithIcon, iconOf, useIcons } from "../icons.jsx";
@@ -12,11 +12,12 @@ import Icon from "../ui/icons.jsx";
 export default function TopPick({ name, defense, after = false }) {
   const icons = useIcons();
   const [top, setTop] = useState(undefined); // undefined = 계산 중, null = 없음
+  const [boss, setBoss] = useState(null);
   useEffect(() => {
     let alive = true;
     setTop(undefined);
     // 계획표(PlanPanel)와 똑같은 요청을 보낸다 — 서버가 한 번 계산한 답을 같이 쓴다(1단계만 달라고 해도 계산 시간은 같았다. 2026-11-25)
-    getBudgetRoadmap(name, defense).then((d) => alive && setTop(d?.steps?.[0] || null)).catch(() => alive && setTop(null));
+    getBudgetRoadmap(name, defense).then((d) => { if (alive) { setTop(d?.steps?.[0] || null); setBoss(d?.boss || null); } }).catch(() => alive && setTop(null));
     return () => { alive = false; };
   }, [name, defense]);
   if (top === null) return null;
@@ -32,8 +33,9 @@ export default function TopPick({ name, defense, after = false }) {
           <strong><WithIcon icons={[iconOf(icons, top.name)]}>{stepLabel(top)}</WithIcon></strong>
           <span className="muted">{where}</span>
           {/* 강조는 하나: 순서의 기준인 1억 메소당 효율만 주황 큰 숫자 */}
-          <span className="top-pick-eff">1억 메소당 <strong className="num">{formatPct(top.per_100m)}</strong>
-            <span className="muted"> · 평균 {top.cost_text} · 실딜 {formatPct(top.delta_pct)}</span></span>
+          {/* 단위와 기준(2026-12-03 디자인 심사): 무엇이(보스 실딜) 어느 보스 기준으로 오르는지 숫자 옆에 */}
+          <span className="top-pick-eff">1억 메소당 보스 실딜 <strong className="num">{formatPct(top.per_100m)}</strong>
+            <span className="muted"> · 평균 {top.cost_text} · 한 번에 {formatPct(top.delta_pct)}{bossBasis(boss) ? ` · ${bossBasis(boss)} 기준` : ""}</span></span>
         </span>
       )}
       <a className="top-pick-go" href={hrefFor({ page: "character", name, tab: "upgrade" })}>갈아타기·업그레이드 계획 보기<Icon name="chevron" size={14} /></a>

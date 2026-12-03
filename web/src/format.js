@@ -59,3 +59,10 @@ export function settingLabel(s) {
   const withUnion = s.union ? `${base} · 유니온 ${s.union}` : base;
   return s.link ? `${withUnion} · 링크 ${s.link}` : withUnion;
 }
+
+// 효율 숫자의 기준 보스(2026-12-03 디자인 심사: '+0.354%'만 있어 무엇이 얼마 오르는지, 어느 보스 기준인지 알 수 없었다).
+// 서버 응답의 boss(BossProfile) 그대로 — 목록에서 고른 보스면 이름(방어율), 직접 넣은 방어율이면 '방어율 N% 보스'
+export function bossBasis(b) {
+  if (!b || b.defense == null) return "";
+  return b.id ? `${b.name}(방어율 ${b.defense}%)` : `방어율 ${b.defense}% 보스`;
+}

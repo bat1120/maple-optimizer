@@ -27,7 +27,7 @@ const SETTINGS = { ranking: [
 // 업그레이드 계획(2026-11-23 계획 하나): 추옵 1줄 + 경매장에서 살 수 있는 큐브 1줄
 const CUBE = { slot: "엠블렘", path: "큐브", kind: "에디", name: "골드 서버너 엠블렘", grade: "레전드리", lines_good: 2, route: "경매장",
   target: ["마력 +12%", "마력 +9%"], delta_pct: 5.55, per_100m: 0.022, cost_text: "253억 8269만", total_cost_text: "254억 2664만", gain_pct_after: 5.7 };
-const PLAN = { evaluation_setting: { equipment: 2, hyper: 3, ability: 2 }, budget_text: null, spent_text: "254억 2664만", left_text: null, gain_pct: 5.7,
+const PLAN = { evaluation_setting: { equipment: 2, hyper: 3, ability: 2 }, boss: { name: "방어율 300%", defense: 300, id: null }, budget_text: null, spent_text: "254억 2664만", left_text: null, gain_pct: 5.7,
   next_step: null, note: "비용은 평균 기대값이에요.", steps: [
     { slot: "귀고리", path: "추옵", name: "에스텔라 이어링", delta_pct: 0.156, per_100m: 0.354, cost_text: "4395만", total_cost_text: "4395만", gain_pct_after: 0.156 },
     CUBE] };
@@ -201,7 +201,9 @@ describe("character page", () => {
     render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
     const pick = await screen.findByRole("region", { name: "업그레이드 1순위" });
     await within(pick).findByText("에스텔라 이어링 추옵 재설정");
-    expect(pick).toHaveTextContent("1억 메소당 +0.354%");
+    // 2026-12-03 디자인 심사: 숫자에 단위(보스 실딜)와 기준 보스를 붙인다
+    expect(pick).toHaveTextContent("1억 메소당 보스 실딜 +0.354%");
+    expect(pick).toHaveTextContent("방어율 300% 보스 기준");
     expect(pick).toHaveTextContent("평균 4395만");
     // 2026-11-25: 계획표와 똑같은 요청을 보낸다(steps 없음) — 서버가 한 번 계산한 답을 같이 쓴다. 전에는 steps=1로 따로 계산했다
     const planCalls = f.mock.calls.map((c) => String(c[0])).filter((u) => u.includes("/budget-roadmap"));
@@ -287,6 +289,8 @@ describe("character page", () => {
     expect(within(screen.getByRole("list", { name: "이렇게 진행해요" })).getAllByRole("listitem")).toHaveLength(4);
     expect(screen.getByLabelText("가진 메소")).toBeInTheDocument();
     expect(screen.queryByText("고급 도구")).toBeNull();
+    // 2026-12-03: 계획의 큰 숫자가 무엇(보스 실딜)이고 어느 보스 기준인지 부제목에 적는다
+    expect(screen.getByText(/큰 숫자는 1억 메소당 보스 실딜\(방어율 300% 보스 기준\)/)).toBeInTheDocument();
   });
 
   // 2026-12-03 디자인 심사(사용자 승인): 요약 탭의 4단계 띠는 '사용 방법' 안으로, 밖에는 시작 버튼 하나

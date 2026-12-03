@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMeso, formatPct, parsePrice, parsePotentials } from "./format.js";
+import { bossBasis, formatMeso, formatPct, parsePrice, parsePotentials } from "./format.js";
 
 describe("formatMeso", () => {
   it("억·만 단위로 표시", () => {
@@ -62,5 +62,13 @@ describe("formatBig", () => {
     expect(formatBig(98_765_432)).toBe("9,876만");
     expect(formatBig(9_999)).toBe("9,999");
     expect(formatBig(null)).toBe("—");
+  });
+});
+
+describe("bossBasis — 효율 숫자의 기준 보스(2026-12-03)", () => {
+  it("목록 보스는 이름(방어율), 직접 넣은 방어율은 '방어율 N% 보스', 없으면 빈 글자", () => {
+    expect(bossBasis({ id: "seren-hard", name: "선택받은 세렌 하드 1페이즈", defense: 380 })).toBe("선택받은 세렌 하드 1페이즈(방어율 380%)");
+    expect(bossBasis({ id: null, name: "방어율 300%", defense: 300 })).toBe("방어율 300% 보스");
+    expect(bossBasis(null)).toBe("");
   });
 });

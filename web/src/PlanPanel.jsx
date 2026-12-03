@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getBudgetRoadmap, getSwaps, SF_EVENTS, SHINING } from "./api.js";
 import { useAbbr } from "./abbr.js";
 import { WithIcon, iconOf, useIcons } from "./icons.jsx";
-import { formatMeso, parsePrice } from "./format.js";
+import { bossBasis, formatMeso, parsePrice } from "./format.js";
 import { hrefFor } from "./router.js";
 import { stepName } from "./flow.js";
 import { EmptyState, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
@@ -181,7 +181,8 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
   return (
     <section className="panel plan-panel" aria-label="내 업그레이드 계획">
       <PanelHead title="내 업그레이드 계획" icon="trend"
-                 subtitle="지금 템을 그대로 두고(강화·큐브·심볼) 같은 메소로 보스 실딜이 많이 오르는 순서예요. 템을 바꾸는 선택은 아래에 따로 있어요." />
+                 /* 숫자의 단위와 기준 보스(2026-12-03 디자인 심사)는 이 부제목에 — 따로 한 줄을 두면 계획 첫 줄이 첫 화면 밖으로 밀렸다(화면 검증 PC 1050px) */
+                 subtitle={`지금 템 그대로(강화·큐브·심볼) 같은 메소로 보스 실딜이 많이 오르는 순서예요 — 큰 숫자는 1억 메소당 보스 실딜${bossBasis(data?.boss) ? `(${bossBasis(data.boss)} 기준)` : ""}. 템을 바꾸는 선택은 아래에 따로 있어요.`} />
       <form className="budget-form" onSubmit={submit}>
         {linked ? (
           <p className="budget-label budget-linked">{budget
@@ -252,7 +253,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
           )}
           {steps.length > 0 && (
             <>
-              <p className="plan-cols muted small" aria-hidden="true"><span>순서 · 무엇을</span><span>1억 메소당</span><span>평균 비용</span><span>여기까지 · 누적 실딜</span></p>
+              <p className="plan-cols muted small" aria-hidden="true"><span>순서 · 무엇을</span><span>1억 메소당 보스 실딜</span><span>평균 비용</span><span>여기까지 · 누적 실딜</span></p>
               <ol className="plan-steps" aria-label="할 순서">
                 {shown.map(({ s, i }, n) => (
                   <li key={i} className={`plan-row${open === i ? " is-open" : ""}${(n > 0 && shown[n - 1].i !== i - 1) || s.isPick ? " after-gap" : ""}`}
