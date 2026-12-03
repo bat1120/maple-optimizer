@@ -168,7 +168,9 @@ export default function PathsPanel({ name, defense, autoLoad = false, showRefres
                     {p.path === "추옵" ? <><br /><span className="muted">{flameDetail(p)}</span></> : null}
                     {p.path === "HEXA 스탯" ? <><br /><span className="muted">조각 평균 {Math.round(p.fragments).toLocaleString("ko-KR")}개(초기화 메소 포함)</span></> : null}
                     {p.path === "심볼" ? <><br /><span className="muted">{symbolDetail(p)}</span></> : null}
-                    {p.path === "심볼" && p.max_effect ? <><br /><span className="muted small">{p.max_effect} (실딜 미반영)</span></> : null}</td>
+                    {p.path === "심볼" && p.max_effect ? <><br /><span className="muted small">{p.max_effect}
+                      {/* 2026-12-04: 데미지% 합에 +20으로 넣는다 — 고른 보스가 그 지역 보스일 때만 */}
+                      {p.region_bonus_pct > 0 ? " — 고른 보스라 실딜에 넣었어요" : " — 고른 보스가 이 지역 보스가 아니라 실딜엔 없어요"}</span></> : null}</td>
                   <td className="num" data-label="실딜">{formatPct(p.delta_pct)}</td><td className="num" data-label="비용">{p.cost_text}</td><td className="num eff-col" data-label="억당">{formatPct(p.per_100m)}</td>
                   {hasSet && <td className="muted" data-label="세트 변화">{p.set_change?.map((c) => `${c.set} ${c.before}→${c.after}`).join(", ") || "—"}</td>}
                 </tr>

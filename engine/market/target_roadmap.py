@@ -65,8 +65,14 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
     hexa = {"pct": StatBlock(), "nopct": StatBlock()}  # 고른 HEXA 스탯 초기화로 바뀐 스탯(처음 대비)
     fixed = [1.0]  # 상태로 나타낼 수 없는 배율(HEXA 코어 = 스킬 최종뎀, HEXA 스탯 '강화 계속' = 분포 평균)
 
-    def index_of(items=None, stat=None, force=None, hx=None):
+    def region_levels(override=None):
+        """지역 → 지금까지 올린 심볼 레벨(11레벨이면 그 지역 보스 데미지 +20 — engine/stats/force.region_damage)."""
+        lv = {sym["region"]: sym_level[sym["name"]] for sym in snap.symbol_items}
+        return {**lv, **(override or {})}
+
+    def index_of(items=None, stat=None, force=None, hx=None, levels=None):
         e = extra_of(sym_stat if stat is None else stat, sym_force if force is None else force)
+        e["symbol_level"] = region_levels(levels)
         h = hexa if hx is None else hx
         e["pct"] = e.get("pct", StatBlock()) + h["pct"]
         e["nopct"] = e.get("nopct", StatBlock()) + h["nopct"]
@@ -154,7 +160,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             stat[k] = stat.get(k, 0.0) + v
         for k, v in st["force_gain"].items():
             force[k] = force.get(k, 0) + v
-        d = (index_of(raw, stat, force) / index_of() - 1) * 100
+        d = (index_of(raw, stat, force, levels={sym["region"]: lv + 1}) / index_of() - 1) * 100
         if d <= 0 or st["meso"] <= 0:
             return None
         return {"slot": "심볼", "path": "심볼", "name": sym["name"], "kind": sym["kind"], "region": sym["region"],

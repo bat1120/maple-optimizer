@@ -98,7 +98,7 @@ def test_symbol_paths_for_lete():
     two = ser[1]
     assert two["cost"] == 709_000_000 + 792_000_000 and two["need_symbols"] == 909 + 1100
     assert two["delta_pct"] > one["delta_pct"]
-    assert "선택받은 세렌" in two["max_effect"] and one["max_effect"] is None  # 11레벨 효과는 표시만(실딜 미반영)
+    assert "선택받은 세렌" in two["max_effect"] and one["max_effect"] is None  # 이 보스(방어율만)는 지역이 없어 +20은 안 붙는다 — test_region_damage
     # 아르테리아 7레벨: 성장치 583 ≥ 581 → 다음 레벨은 메소만
     art = next(p for p in ps if p["region"] == "아르테리아" and p["to_level"] == 8)
     assert art["remaining_symbols"] == 0 and art["days"] == 0

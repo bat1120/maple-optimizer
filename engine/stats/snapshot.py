@@ -83,6 +83,7 @@ class CharacterSnapshot:
     arcane_force: int | None = None
     authentic_force: int | None = None
     hyper_force: dict = field(default_factory=dict)
+    title_force: dict = field(default_factory=dict)   # 장비 프리셋 → 칭호의 {'아케인': n, '어센틱': n}(2026-12-04)
 
     @property
     def active_setting(self) -> Setting:

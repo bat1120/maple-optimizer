@@ -214,6 +214,27 @@ def _force(stat_json: dict, name: str) -> int | None:
     return None if v in (None, "") else int(num(v))
 
 
+def _title_force(eq: dict, active_eq: int) -> dict[int, dict]:
+    """장비 프리셋별 칭호의 포스(2026-12-04): 칭호 설명문의 '아케인포스 +50'·'어센틱포스 +N' 줄. 칭호는 장비 프리셋마다 따로 낄 수 있다
+    (넥슨 공지 — 프리셋 변경 시 칭호도 함께, 2·3번에 칭호가 없으면 1번 칭호). 옵션 기간이 끝난 칭호는 0."""
+    def one(t):
+        out = {"아케인": 0, "어센틱": 0}
+        if not t or t.get("date_option_expire") == "expired":
+            return out
+        for line in (t.get("title_description") or "").splitlines():
+            m = re.search(r"(아케인|어센틱)\s*포스\s*\+\s*(\d+)", line)
+            if m:
+                out[m.group(1)] += int(m.group(2))
+        return out
+    raw = {n: eq.get(f"title_preset{n}") for n in (1, 2, 3)}
+    if not (raw[active_eq] or {}).get("title_name") and eq.get("title"):
+        raw[active_eq] = eq.get("title")
+    for n in (2, 3):                                      # 2·3번에 칭호가 없으면 1번 칭호가 적용된다(넥슨 공지)
+        if not (raw[n] or {}).get("title_name"):
+            raw[n] = raw[1]
+    return {n: one(raw[n]) for n in (1, 2, 3)}
+
+
 def _hyper_force(hy: dict) -> dict[int, int]:
     """하이퍼 프리셋별 아케인포스: stat_increase '아케인포스 35 증가'의 숫자(레벨 0이면 0)."""
     out = {}
@@ -363,6 +384,7 @@ def snapshot(bundle: dict[str, dict]) -> CharacterSnapshot:
         arcane_force=_force(bundle["character/stat"], "아케인포스"),
         authentic_force=_force(bundle["character/stat"], "어센틱포스"),
         hyper_force=_hyper_force(hy),
+        title_force=_title_force(eq, active_eq),
         union=union,
         union_states=union_states,
         union_raiders=list(ur.get("union_raider_stat") or []),

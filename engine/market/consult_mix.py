@@ -234,6 +234,7 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
                 options.setdefault((sym["name"], "심볼"), []).append(
                     {"label": f"{sym['level']}→{target}레벨", "target": [], "cost": float(st["meso"]), "gain_pct": 0.0, "name": sym["name"],
                      "group": "심볼", "kept": True, "stat_gain": st["stat_gain"], "force_gain": st["force_gain"],
+                     "region": sym["region"], "to_level": target,
                      "remaining_symbols": st["remaining_symbols"], "days": st["days"]})
     # HEXA 코어(2026-11-27): 직업별 스킬 딜 지분(내 연무장 기록, 없으면 직업 기준값)으로 코어마다 '지금 → n레벨'(30레벨까지)이 선택지 —
     # 경로 비교의 HEXA 코어와 같은 계산(engine/market/hexa_core_paths). 비용 = 그 사이 레벨의 조각 합 × 조각 값(fragment_price, 0이면 넣지 않는다).
@@ -281,7 +282,8 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
                 o["gain_pct"] = o["hexa_pct"] * base_index / sw.pl.base
                 continue
             if kind == "심볼":
-                o["gain_pct"] = (sw.pl.ev.index(base_items, extra_of(o["stat_gain"], o["force_gain"])) - base_index) / sw.pl.base * 100
+                o["gain_pct"] = (sw.pl.ev.index(base_items, extra_of(o["stat_gain"], o["force_gain"], o["region"], o["to_level"]))
+                                 - base_index) / sw.pl.base * 100
                 continue
             trial = dict(base_items)
             new = flamed[s] if kind == "추옵" else SWAP[kind](raw[s], o["target"], snap.level)
@@ -290,7 +292,7 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
     def measure(chosen: dict) -> float:
         """고른 조합을 실제로 낀 세팅의 보스 실딜(%)."""
         worn_raw = dict(raw)
-        stat, force, hexa, hexa_stats = {}, {}, 0.0, []
+        stat, force, hexa, hexa_stats, levels = {}, {}, 0.0, [], {}
         for (s, kind) in chosen:                                # 추옵을 맞추는 살 템은 그 템에서 시작한다(그 위에 잠재·에디)
             if kind == "추옵":
                 worn_raw[s] = flamed[s]
@@ -308,6 +310,7 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
                     stat[k] = stat.get(k, 0.0) + v
                 for k, v in o["force_gain"].items():
                     force[k] = force.get(k, 0) + v
+                levels[o["region"]] = o["to_level"]           # 11레벨이면 그 지역 보스 데미지 +20(engine/stats/force.region_damage)
                 continue
             worn_raw[s] = SWAP[kind](worn_raw[s], o["target"], snap.level)
         worn = dict(sw.pl.items)
@@ -315,6 +318,8 @@ def mix(snap, setting, boss, catalog, star: int, budget: float, cooldown_main_pc
         # 코어마다 올리는 스킬이 달라 코어끼리는 더하고(지분 × 배율 증가), 장비·심볼로 오른 지수에는 곱한다
         # HEXA 스탯은 고른 조합(템 + 심볼) 위에서 코어마다 다시 잰 평균 비율을 곱한다 — 코어끼리 겹치는 몫만 근사다
         sym_extra = extra_of(stat, force) if (stat or force) else None
+        if sym_extra is not None and levels:
+            sym_extra["symbol_level"] = levels
         worn_index = sw.pl.ev.index(worn, sym_extra)
         stat_mult = 1.0
         if hexa_stats:

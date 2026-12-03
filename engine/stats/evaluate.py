@@ -1,7 +1,7 @@
 """세팅·교체 평가: 스냅샷을 활성 세팅으로 보정하고, 다른 세팅·교체를 보스 실딜 지수로 비교한다."""
 import itertools
 
-from engine.stats.force import character_force, force_mult
+from engine.stats.force import character_force, force_mult, region_damage
 from engine.stats.jobs import job_profile
 from engine.stats.metrics import BossProfile, boss_index
 from engine.stats.model import StatBlock
@@ -25,7 +25,7 @@ def _index(snap: CharacterSnapshot, setting: Setting, items: dict[str, Item], bo
     # (기준을 지금 착용 세팅으로 하면 크확을 덜 찍은 보스 하이퍼 프리셋이 밀려 실제 보스 세팅이 1등에서 빠졌다)
     base_cr = predict(cal, sources_for(snap, setting, catalog, preset_items(snap, setting.equipment))).cr
     return boss_index(pred, job_profile(snap.character_class), items["무기"].part, boss, effective_crit(pred.cr, base_cr),
-                      force_mult(boss, character_force(snap, setting)))
+                      force_mult(boss, character_force(snap, setting)), region_damage(boss, snap))
 
 
 def predict_setting(snap: CharacterSnapshot, setting: Setting, catalog: SetCatalog,
@@ -92,7 +92,9 @@ class Evaluator:
             self._base_cr = predict(self._cal, sources_for(self.snap, self.setting, self.catalog, self.base_items())).cr
         crit_rate = effective_crit(pred.cr, self._base_cr)
         fm = force_mult(self.boss, character_force(self.snap, self.setting, (extra or {}).get("force")))
-        idx = boss_index(pred, self._job, items["무기"].part, self.boss, crit_rate, fm)
+        # 지역 보스 데미지(2026-12-04): 그 지역 어센틱심볼 11레벨이면 +20(심볼 강화 단계는 extra['symbol_level']로 올린 뒤 레벨)
+        rd = region_damage(self.boss, self.snap, (extra or {}).get("symbol_level"))
+        idx = boss_index(pred, self._job, items["무기"].part, self.boss, crit_rate, fm, rd)
         # 스킬별 방무(2026-11-29): 방무가 지금 세팅과 달라지면, 자체 방무가 있는 스킬은 덜 오르내린다 — 딜 지분으로 가중한 배율로 바로잡는다
         # (잠재능력의 방무 줄·HEXA 스탯 방무·세트 효과 방무 모두 같은 식. 지금 세팅에서는 1이라 기준 지수는 그대로다)
         if self._armor is False:
@@ -106,7 +108,7 @@ class Evaluator:
             from engine.market.skill_ied import damage_model
             self._damage = damage_model(self.snap, self.boss.defense)
             base = predict(self._cal, sources_for(self.snap, self.setting, self.catalog, self.base_items()))
-            self._base_dmg = base.dmg + base.boss
-        if self._damage is not None and pred.dmg + pred.boss != self._base_dmg:
-            idx *= self._damage(self._base_dmg, pred.dmg + pred.boss)
+            self._base_dmg = base.dmg + base.boss + region_damage(self.boss, self.snap)
+        if self._damage is not None and pred.dmg + pred.boss + rd != self._base_dmg:
+            idx *= self._damage(self._base_dmg, pred.dmg + pred.boss + rd)
         return idx

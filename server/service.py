@@ -72,7 +72,7 @@ def with_basis(fn):
 def choose(snap: CharacterSnapshot | None, defense: float, boss_id: str | None = None,
            arcane_force: int | None = None, authentic_force: int | None = None):
     """(스냅샷, 보스). boss_id가 있으면 보스 목록(engine/data/bosses.json)의 방어율·요구 포스, 없으면 방어율 숫자만.
-    arcane_force·authentic_force: 사용자가 넣은 총 포스(보스 세팅 기준) — 넣으면 API 값 대신 쓴다(하이퍼 프리셋 보정 없이).
+    arcane_force·authentic_force: 사용자가 넣은 총 포스(보스 세팅 기준) — 넣으면 API 값 대신 쓴다(하이퍼·칭호 프리셋 보정 없이).
     없는 보스 id면 KeyError."""
     import dataclasses
     from engine.stats.force import boss as listed
@@ -81,7 +81,11 @@ def choose(snap: CharacterSnapshot | None, defense: float, boss_id: str | None =
         snap = dataclasses.replace(
             snap, arcane_force=snap.arcane_force if arcane_force is None else arcane_force,
             authentic_force=snap.authentic_force if authentic_force is None else authentic_force,
-            hyper_force=snap.hyper_force if arcane_force is None else {})
+            hyper_force=snap.hyper_force if arcane_force is None else {},
+            # 칭호 프리셋 차이도 사용자가 넣은 종류에는 안 붙인다(그 값이 이미 보스 세팅 기준)
+            title_force={n: {"아케인": 0 if arcane_force is not None else v.get("아케인", 0),
+                             "어센틱": 0 if authentic_force is not None else v.get("어센틱", 0)}
+                         for n, v in (snap.title_force or {}).items()})
     return snap, b
 
 
