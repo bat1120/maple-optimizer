@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); resetIconsForTest(); });
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 const DATA = {
   raiders: 49, known: 34, note: "나무위키 표",
-  links: [{ name: "퍼미에이트", level: 2, to_level: 3, max: 3, now: "방어율 무시 6% 증가", after: "방어율 무시 9% 증가", delta_pct: 3.11 }],
+  links: [{ name: "퍼미에이트", jobs: ["루미너스"], level: 2, to_level: 3, max: 3, now: "방어율 무시 6% 증가", after: "방어율 무시 9% 증가", delta_pct: 3.11 }],
   rows: [
     { kind: "raise", id: "IED", label: "방어율 무시", jobs: ["블래스터"], from_rank: "SS", to_rank: "SSS", level: 250, count: 1,
       now: "방어율 무시 5% 증가", after: "방어율 무시 6% 증가", delta_pct: 0.36, delta_all_pct: 0.36 },
@@ -70,5 +70,16 @@ describe("다음에 키울 유니온 공격대원", () => {
     expect(perm.textContent).toContain("퍼미에이트");
     expect(noble.querySelector("img")).toBeNull();
     expect(noble.textContent).toContain("노블레스");
+  });
+
+  it("링크를 주는 직업을 적고, 여러 직업이면 셋까지만 보여 준다(2026-12-03 화면 평가 30회차)", async () => {
+    const cyg = { ...DATA.links[0], name: "시그너스 블레스", jobs: ["나이트워커", "소울마스터", "스트라이커", "윈드브레이커", "플레임위자드"] };
+    const none = { ...DATA.links[0], name: "모르는 링크", jobs: [] };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...DATA, links: [DATA.links[0], cyg, none] }));
+    render(<UnionRaidersPanel name="x" defense={300} autoLoad />);
+    const [perm, c, n] = (await screen.findByRole("list", { name: "링크 스킬 다음 레벨" })).querySelectorAll("li");
+    expect(perm.textContent).toContain("링크를 주는 직업: 루미너스");
+    expect(c.textContent).toContain("링크를 주는 직업: 나이트워커·소울마스터·스트라이커 등 5개");
+    expect(n.textContent).not.toContain("링크를 주는 직업");   // 표에 없으면 줄을 만들지 않는다
   });
 });

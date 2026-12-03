@@ -4,10 +4,17 @@
 - 실딜: 지금·다음 효과를 스탯으로 읽어(engine.options.link_block — 스탯창 상시 효과만, 조건부 문장은 뺌) 늘어난 몫만 extra pct로 넣어
   보스 지수를 다시 잰다. 방무는 곱연산이라 남는 방어율의 비율로 바꿔 넣는다.
 - 빠지는 것: 조건부 효과(무아의 전투 상태 데미지, 임피리컬 널리지 중첩, 시프 커닝 등)는 지금 계산과 같이 넣지 않는다.
-  다음 레벨로 올리는 방법(링크를 주는 캐릭터 레벨 등)과 아직 끼지 않은 링크로 바꾸기는 다루지 않는다.
+  키울 직업(jobs)은 넥슨 응답에서 모은 표로 알려 준다(2026-12-03). 그 캐릭터를 몇 레벨까지 키워야 하는지와
+  아직 끼지 않은 링크로 바꾸기는 다루지 않는다(공식 출처를 확인하지 않았다).
 """
+import json
+import pathlib
+
 from engine.stats.model import StatBlock
 from engine.options import link_block
+
+# 링크 → 그 링크를 주는 직업(넥슨 응답 character_owned_link_skill로 만든 표, tools/derive_link_jobs.py). 표에 없으면 빈 목록
+LINK_JOBS = json.loads((pathlib.Path(__file__).parents[1] / "data" / "link_jobs.json").read_text(encoding="utf-8"))["jobs"]
 
 
 def _remain(ied: list[float]) -> float:
@@ -50,6 +57,7 @@ def link_paths(pl, min_gain: float = 0.005) -> list[dict]:
         if gain < min_gain:
             continue
         rows.append({"name": s["name"], "level": s["level"], "to_level": s["level"] + 1, "max": s["max"],
+                     "jobs": LINK_JOBS.get(s["name"], []),
                      "now": s["effect"], "after": s["next"], "delta_pct": gain})
     rows.sort(key=lambda r: -r["delta_pct"])
     return rows

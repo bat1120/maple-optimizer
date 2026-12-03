@@ -13,6 +13,10 @@ function who(r) {
   return r.jobs.length > 1 ? `${r.label} 직업 하나 (${jobs})` : `${jobs} (${r.label})`;
 }
 
+function linkWho(jobs) {
+  return jobs.length > 3 ? `${jobs.slice(0, 3).join("·")} 등 ${jobs.length}개` : jobs.join("·");
+}
+
 function what(r) {
   if (r.kind === "new") return `새로 ${r.level}레벨(${r.to_rank})까지 키워 배치`;
   const many = r.count > 1 ? ` · 지금 ${r.from_rank} ${r.count}명` : "";
@@ -102,6 +106,8 @@ export default function UnionRaidersPanel({ name, defense, autoLoad = false }) {
                       <span className="num pos">{formatPct(r.delta_pct)}</span>
                     </div>
                     <div className="small">{r.level} → {r.to_level}레벨{r.max ? ` (최고 ${r.max})` : ""}</div>
+                    {/* 어느 직업 캐릭터의 링크인지(2026-12-03 화면 평가 30회차). 여러 직업이 합쳐지는 링크의 레벨 규칙은 확인하지 않아 직업만 적는다 */}
+                    {r.jobs?.length > 0 && <div className="small">링크를 주는 직업: {linkWho(r.jobs)}</div>}
                     <div className="small muted">{r.now} → {r.after}</div>
                   </li>
                 ))}

@@ -95,6 +95,7 @@ def test_link_next_level_uses_official_next_text_and_unconditional_lines_only():
     pl = _Planner(snap, setting, BOSS, CAT, None)
     got = link_paths(pl)
     assert [r["name"] for r in got] == ["자신감"]          # 무아(전투 상태 돌입 시)는 조건부라 빠진다
+    assert got[0]["jobs"] == ["호영"]                     # 링크를 주는 직업(넥슨 owned_link_skill로 만든 표, 2026-12-03)
     ied = StatBlock(ied=[(1 - 0.85 / 0.90) * 100])
     assert got[0]["delta_pct"] == pytest.approx((pl.ev.index(pl.items, {"pct": ied}) / pl.base - 1) * 100, rel=1e-9)
 
@@ -106,3 +107,17 @@ def test_no_raider_data_gives_no_raider_rows():
     snap = snapshot(raw)
     pl = _Planner(snap, rank_settings(snap, BOSS, CAT)[0][0], BOSS, CAT, None)
     assert union_paths(pl) == []
+
+
+def test_link_jobs_table_from_owned_link_skill():
+    """링크 → 직업 표(2026-12-03): 넥슨 응답의 character_owned_link_skill·character_class만 쓴다. 괄호 붙은 링크는 괄호 앞 이름으로 묶는다."""
+    from engine.market.link_paths import LINK_JOBS
+    from tools.derive_link_jobs import collect
+    def b(cls, name):
+        return {"character/link-skill": {"character_class": cls, "character_owned_link_skill": {"skill_name": name}}}
+    assert collect([b("윈드브레이커", "시그너스 블레스(궁수)"), b("소울마스터", "시그너스 블레스(전사)"), b("호영", "자신감"),
+                    {"character/link-skill": {"character_class": "x", "character_owned_link_skill": None}}]) == {
+        "시그너스 블레스": ["소울마스터", "윈드브레이커"], "자신감": ["호영"]}
+    assert LINK_JOBS["데몬스 퓨리"] == ["데몬슬레이어"] and LINK_JOBS["와일드 레이지"] == ["데몬어벤져"]
+    assert len(LINK_JOBS["시그너스 블레스"]) == 5
+
