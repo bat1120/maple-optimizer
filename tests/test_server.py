@@ -198,6 +198,15 @@ def test_cube_unknown_table_is_404(tmp_path, clock):
     assert r.status_code == 404 and r.json()["code"] == "NO_TABLE"
 
 
+def test_cube_other_part_and_missing_band(tmp_path, clock):
+    """부위·구간 표(2026-12-03): 장갑 250은 계산되고, 표가 없는 벨트 250은 404 NO_TABLE."""
+    c = make(tmp_path, clock)
+    r = c.post("/api/enhance/cube", json={"table": "레전드리/장갑/250", "level": 250, "grade": "레전드리", "lines_at_least": {"CD": 1}})
+    assert r.status_code == 200 and r.json()["probability"] > 0 and r.json()["cost_per_reset"] == 50_000_000
+    r = c.post("/api/enhance/cube", json={"table": "레전드리/벨트/250", "level": 250, "grade": "레전드리", "lines_at_least": {"CD": 1}})
+    assert r.status_code == 404 and r.json()["code"] == "NO_TABLE"
+
+
 def test_cube_without_target_is_422(tmp_path, clock):
     r = make(tmp_path, clock).post("/api/enhance/cube", json={"table": "레전드리/무기/200", "level": 200, "grade": "레전드리"})
     assert r.status_code == 422

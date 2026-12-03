@@ -94,17 +94,23 @@ export function StarforcePanel() {
 }
 
 const OPTIONS = [["BOSS", "보공"], ["IED", "방무"], ["MATK", "마력%"], ["ATK", "공격력%"], ["INT", "INT%"], ["STR", "STR%"],
-                 ["DEX", "DEX%"], ["LUK", "LUK%"], ["DMG", "데미지%"], ["CR", "크리티컬 확률%"]];
+                 ["DEX", "DEX%"], ["LUK", "LUK%"], ["DMG", "데미지%"], ["CD", "크리티컬 데미지%"], ["CR", "크리티컬 확률%"]];
+// 부위(2026-12-03 화면 평가 31회차: 무기 200제만 계산돼 장갑·모자 잠재는 못 봤다). 공식 확률표가 있는 레전드리 부위 — engine/data/cube_tables.json
+export const CUBE_PARTS = ["무기", "보조무기", "엠블렘", "모자", "상의", "하의", "신발", "장갑", "망토", "벨트", "어깨장식",
+                           "얼굴장식", "눈장식", "귀고리", "반지", "펜던트"];
 
 export function CubePanel({ onResult }) {
-  const [f, setF] = useState({ key: "BOSS", kind: "lines", value: "2" });
+  const [f, setF] = useState({ part: "무기", level: "200", key: "BOSS", kind: "lines", value: "2" });
   const { error, setError, result, run } = useAsync();
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const submit = async (e) => {
     e.preventDefault();
     const value = Number(f.value);
     if (!(value > 0)) return setError({ message: "목표 값을 입력해 주세요." });
-    const body = { table: "레전드리/무기/200", level: 200, grade: "레전드리",
+    const level = Number(f.level);
+    if (!(level >= 1 && level <= 300)) return setError({ message: "장비 레벨을 1~300으로 넣어 주세요." });
+    // 공식 확률표 구간: 200 = 장비 레벨 200 이하, 250 = 201 이상. 재설정 비용도 이 레벨로 정해진다
+    const body = { table: `레전드리/${f.part}/${level <= 200 ? 200 : 250}`, level, grade: "레전드리",
                    ...(f.kind === "lines" ? { lines_at_least: { [f.key]: value } }
                                           : { sum_at_least: [{ key: f.key, percent: true, value }] }) };
     await run(async () => {
@@ -115,8 +121,14 @@ export function CubePanel({ onResult }) {
   };
   return (
     <form onSubmit={submit} className="panel">
-      <PanelHead title="잠재 재설정" icon="spark" subtitle="레전드리 · 무기 · 200제 공식 확률표로 목표 옵션이 나올 확률과 평균 횟수를 계산해요." />
+      <PanelHead title="잠재 재설정" icon="spark" subtitle="레전드리 잠재 공식 확률표로 목표 옵션이 나올 확률과 평균 횟수를 계산해요. 부위·장비 레벨에 맞는 표를 써요." />
       <div className="field-grid">
+      <label className="field">부위
+        <select value={f.part} onChange={(e) => set("part")(e.target.value)}>
+          {CUBE_PARTS.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </label>
+      <Num label="장비 레벨" value={f.level} onChange={set("level")} />
       <label className="field">옵션
         <select value={f.key} onChange={(e) => set("key")(e.target.value)}>
           {OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -148,10 +160,14 @@ export function CubePanel({ onResult }) {
   );
 }
 
+// 잠재 재설정 결과를 칸에 옮길 때 읽을 수 있게(2026-12-03 화면 평가 31회차: '0.25799957132470…'이 그대로 들어갔다).
+// 칸을 고치지 않으면 계산에는 원래 값을 그대로 쓴다 — 보여 주기만 줄인다
+const shownCubeP = (c) => (c ? String(Number((c.probability * 100).toPrecision(4))) : "");
+const shownCubeCost = (c) => (c ? formatMeso(c.cost) : "");
+
 export function CraftPanel({ initialCube }) {
   const [f, setF] = useState({ price: "", base: "", level: "200", start: "0", target: "22", destroy: "30억",
-                               cubeP: initialCube ? String(initialCube.probability * 100) : "",
-                               cubeCost: initialCube ? String(initialCube.cost) : "" });
+                               cubeP: shownCubeP(initialCube), cubeCost: shownCubeCost(initialCube) });
   const { error, setError, result, run } = useAsync();
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
   const submit = (e) => {
@@ -160,7 +176,10 @@ export function CraftPanel({ initialCube }) {
     if (!price) return setError({ message: "매물 가격을 입력해 주세요 (예: 200억)." });
     run(() => postCraft({ price, base_price: base, level: Number(f.level), start_star: Number(f.start),
                           target_star: Number(f.target), destroy_cost: parsePrice(f.destroy) ?? 0,
-                          cube_p: f.cubeP ? Number(f.cubeP) / 100 : 0, cube_cost: parsePrice(f.cubeCost) ?? 0 }));
+                          cube_p: initialCube && f.cubeP === shownCubeP(initialCube) ? initialCube.probability
+                            : f.cubeP ? Number(f.cubeP) / 100 : 0,
+                          cube_cost: initialCube && f.cubeCost === shownCubeCost(initialCube) ? initialCube.cost
+                            : parsePrice(f.cubeCost) ?? 0 }));
   };
   return (
     <form onSubmit={submit} className="panel">

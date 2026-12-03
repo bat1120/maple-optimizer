@@ -488,7 +488,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         try:
             return service.cube(body)
         except KeyError:
-            raise ApiError(404, "NO_TABLE", f"확률표가 없습니다: {body.table}") from None
+            raise ApiError(404, "NO_TABLE", f"이 부위·장비 레벨 구간의 공식 확률표가 없어요({body.table})") from None
         except ValueError as e:
             raise ApiError(422, "INVALID_INPUT", str(e)) from None
 

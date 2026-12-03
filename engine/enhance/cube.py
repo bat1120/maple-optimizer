@@ -15,6 +15,21 @@ from engine.enhance.stats import Distribution
 from engine.options import StatLine, parse_option
 
 _DATA = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "cube_black.json").read_text(encoding="utf-8"))
+# 부위·장비 레벨별 잠재 확률표(같은 공식 확률 페이지, engine/data/cube_tables.json — '레전드리/무기/200'은 위 표와 줄마다 같다).
+# 계산기에서 무기 말고 다른 부위도 고르게(2026-12-03 화면 평가 31회차)
+_PARTS = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "cube_tables.json").read_text(encoding="utf-8"))["tables"]["잠재"]
+
+
+def table_lines(name: str) -> list[dict[str, float]]:
+    """'등급/부위/구간'(구간 200 = 장비 레벨 200 이하, 250 = 201 이상) → 줄마다 {옵션 글: 확률%}. 없으면 KeyError."""
+    if name in _DATA["tables"]:
+        return _DATA["tables"][name]["lines"]
+    grade, part, band = name.split("/")
+    return _PARTS[grade][part][band]
+
+
+def band_of(level: int) -> str:
+    return "200" if level <= 200 else "250"
 
 Option = tuple[StatLine, ...]
 Predicate = Callable[[list[Option]], bool]
@@ -27,7 +42,10 @@ class CubeTable:
 
     @classmethod
     def load(cls, name: str) -> "CubeTable":
-        raw = _DATA["tables"][name]["lines"]
+        try:
+            raw = table_lines(name)
+        except ValueError:          # '/'로 세 조각이 아닌 이름
+            raise KeyError(name) from None
         lines = []
         for line in raw:
             total = sum(line.values())

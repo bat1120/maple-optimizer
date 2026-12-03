@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CraftPanel, CubePanel, OptimizePanel, StarforcePanel } from "./Panels.jsx";
 
 function mockFetch(body, status = 200) {
@@ -47,6 +47,24 @@ describe("cube panel", () => {
     expect(onResult).toHaveBeenCalledWith({ probability: 0.02765, cost: 45_000_000 });
   });
 
+  it("부위·장비 레벨로 확률표와 레벨을 고른다(2026-12-03 화면 평가 31회차: 무기 200제만 됐다)", async () => {
+    const f = mockFetch({ probability: 0.01, cost_per_reset: 50_000_000, cubes: { mean: 100, median: 69, p75: 138, p90: 230 }, meso: { mean: 1, median: 1, p75: 1, p90: 1 } });
+    render(<CubePanel />);
+    set("부위", "장갑"); set("장비 레벨", "250"); set("옵션", "CD"); set("조건", "lines"); set("값", "2");
+    fireEvent.click(screen.getByRole("button", { name: "큐브 계산" }));
+    await screen.findByText(/1\.000%/);
+    expect(sent(f)).toMatchObject({ table: "레전드리/장갑/250", level: 250, lines_at_least: { CD: 2 } });
+  });
+
+  it("장비 레벨 200 이하는 200 구간 표", async () => {
+    const f = mockFetch({ probability: 0.01, cost_per_reset: 45_000_000, cubes: { mean: 100, median: 69, p75: 138, p90: 230 }, meso: { mean: 1, median: 1, p75: 1, p90: 1 } });
+    render(<CubePanel />);
+    set("부위", "모자"); set("장비 레벨", "160");
+    fireEvent.click(screen.getByRole("button", { name: "큐브 계산" }));
+    await screen.findByText(/1\.000%/);
+    expect(sent(f)).toMatchObject({ table: "레전드리/모자/200", level: 160 });
+  });
+
   it("합 조건은 sum_at_least로 보낸다", async () => {
     const f = mockFetch({ probability: 0.007, cost_per_reset: 45_000_000, cubes: { mean: 140, median: 99, p75: 198, p90: 328 }, meso: { mean: 1, median: 1, p75: 1, p90: 1 } });
     render(<CubePanel />);
@@ -58,6 +76,22 @@ describe("cube panel", () => {
 });
 
 describe("craft panel", () => {
+  it("잠재 결과를 옮긴 칸은 읽기 좋게 줄여 보이고, 계산에는 원래 값을 쓴다(2026-12-03 화면 평가 31회차)", async () => {
+    const f = mockFetch({ price: 2e10, craft_mean: 2e10, distribution: { mean: 2e10, median: 2e10, p75: 2e10, p90: 2e10 },
+                          ratio_to_mean: 1, prob_craft_costs_more: 0.5, note: "n" });
+    render(<CraftPanel initialCube={{ probability: 0.0025799957132470, cost: 50_000_000 }} />);
+    expect(screen.getByLabelText("목표 잠재 1회 확률(%)")).toHaveValue("0.258");
+    expect(screen.getByLabelText("재설정 1회 가격")).toHaveValue("5000만");
+    set("매물 가격", "200억");
+    fireEvent.click(screen.getByRole("button", { name: "직작 비교" }));
+    await screen.findByText(/직작 평균의 100\.0%/);
+    expect(sent(f)).toMatchObject({ cube_p: 0.0025799957132470, cube_cost: 50_000_000 });
+    set("목표 잠재 1회 확률(%)", "1");                      // 고치면 고친 값
+    fireEvent.click(screen.getByRole("button", { name: "직작 비교" }));
+    await waitFor(() => expect(f.mock.calls).toHaveLength(2));
+    expect(JSON.parse(f.mock.calls[1][1].body).cube_p).toBe(0.01);
+  });
+
   it("매물 가격의 직작 대비 위치를 보여준다", async () => {
     const f = mockFetch({ price: 2e10, craft_mean: 2.16e10, distribution: { mean: 2.16e10, median: 2.0e10, p75: 2.7e10, p90: 3.4e10 },
                           ratio_to_mean: 0.926, prob_craft_costs_more: 0.499, note: "추옵(환불) 비용 미포함" });
