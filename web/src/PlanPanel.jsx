@@ -182,7 +182,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
     <section className="panel plan-panel" aria-label="내 업그레이드 계획">
       <PanelHead title="내 업그레이드 계획" icon="trend"
                  /* 숫자의 단위와 기준 보스(2026-12-03 디자인 심사)는 이 부제목에 — 따로 한 줄을 두면 계획 첫 줄이 첫 화면 밖으로 밀렸다(화면 검증 PC 1050px) */
-                 subtitle={`지금 템 그대로(강화·큐브·심볼) 같은 메소로 보스 실딜이 많이 오르는 순서예요 — 큰 숫자는 1억 메소당 보스 실딜${bossBasis(data?.boss) ? `(${bossBasis(data.boss)} 기준)` : ""}. 템을 바꾸는 선택은 아래에 따로 있어요.`} />
+                 subtitle={`지금 템 그대로(강화·큐브·심볼) 같은 메소로 보스 실딜이 많이 오르는 순서예요 — 큰 숫자는 1억 메소당 보스 실딜${bossBasis(data?.boss) ? `, ${bossBasis(data.boss)} 기준` : ""}. 템을 바꾸는 선택은 아래에 따로 있어요.`} />
       <form className="budget-form" onSubmit={submit}>
         {linked ? (
           <p className="budget-label budget-linked">{budget

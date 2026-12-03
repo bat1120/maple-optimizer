@@ -927,9 +927,10 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .top1 .rank-cond .cond-grade { display: flex; }
 .top1 .rank-cond .cond-grade::before { position: absolute; margin: 22px 0 0 -2px; display: none; }
 /* 요약 탭: 안내 줄 오른쪽의 시작 버튼(4단계 띠 대신, 2026-12-03) */
-.tab-go { flex: none; display: inline-flex; align-items: center; white-space: nowrap; min-height: 44px; }
+/* '사용 방법'을 펼쳐도 버튼은 위 줄에 붙어 있게(가운데로 내려가지 않게) */
+.tab-go { flex: none; align-self: flex-start; display: inline-flex; align-items: center; white-space: nowrap; min-height: 44px; }
 .howto-flow-title { margin: var(--sp-3) 0 var(--sp-1); font-weight: 700; font-size: var(--fs-sm); color: var(--text); }
-@media (max-width: 720px) { .tab-go { justify-content: center; } }
+@media (max-width: 720px) { .tab-go { justify-content: center; align-self: stretch; } }
 @media (max-width: 720px) {
   .rank-watch { display: none; }
 }

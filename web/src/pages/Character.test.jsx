@@ -290,7 +290,7 @@ describe("character page", () => {
     expect(screen.getByLabelText("가진 메소")).toBeInTheDocument();
     expect(screen.queryByText("고급 도구")).toBeNull();
     // 2026-12-03: 계획의 큰 숫자가 무엇(보스 실딜)이고 어느 보스 기준인지 부제목에 적는다
-    expect(screen.getByText(/큰 숫자는 1억 메소당 보스 실딜\(방어율 300% 보스 기준\)/)).toBeInTheDocument();
+    expect(screen.getByText(/큰 숫자는 1억 메소당 보스 실딜, 방어율 300% 보스 기준\./)).toBeInTheDocument();
   });
 
   // 2026-12-03 디자인 심사(사용자 승인): 요약 탭의 4단계 띠는 '사용 방법' 안으로, 밖에는 시작 버튼 하나
