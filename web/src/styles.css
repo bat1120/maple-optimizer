@@ -926,15 +926,12 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .top1 .rank-cond li .cond-k { margin: 0; font-size: var(--fs-xs); }
 .top1 .rank-cond .cond-grade { display: flex; }
 .top1 .rank-cond .cond-grade::before { position: absolute; margin: 22px 0 0 -2px; display: none; }
-/* 요약 탭: 단계 줄 끝의 시작 버튼 */
-.flow-steps.with-go { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; margin-top: var(--sp-3); }
-.flow-steps li.flow-go { border: 0; background: none; padding: 0; align-items: stretch; }
-.flow-steps li.flow-go::after, .flow-steps.with-go li:nth-child(4)::after { content: none; }
-.flow-go .button-link { display: inline-flex; align-items: center; white-space: nowrap; min-height: 44px; }
-@media (max-width: 1000px) { .flow-steps.with-go { grid-template-columns: repeat(2, minmax(0, 1fr)); } .flow-steps li.flow-go { grid-column: 1 / -1; } .flow-go .button-link { width: 100%; justify-content: center; } }
+/* 요약 탭: 안내 줄 오른쪽의 시작 버튼(4단계 띠 대신, 2026-12-03) */
+.tab-go { flex: none; display: inline-flex; align-items: center; white-space: nowrap; min-height: 44px; }
+.howto-flow-title { margin: var(--sp-3) 0 var(--sp-1); font-weight: 700; font-size: var(--fs-sm); color: var(--text); }
+@media (max-width: 720px) { .tab-go { justify-content: center; } }
 @media (max-width: 720px) {
   .rank-watch { display: none; }
-  .flow-steps li.flow-go { border-top: 1px solid var(--line); padding: var(--sp-2); }
 }
 
 /* ── 계획 하나(2026-11-23 사용자 결정): 내 업그레이드 계획 — 줄마다 큰 숫자는 1억 메소당 ── */

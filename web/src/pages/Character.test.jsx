@@ -289,6 +289,20 @@ describe("character page", () => {
     expect(screen.queryByText("고급 도구")).toBeNull();
   });
 
+  // 2026-12-03 디자인 심사(사용자 승인): 요약 탭의 4단계 띠는 '사용 방법' 안으로, 밖에는 시작 버튼 하나
+  it("요약 탭은 4단계 띠 대신 사용 방법 안에 진행 순서를 두고 시작 버튼 하나만 보인다", async () => {
+    mockApi();
+    render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);
+    await screen.findByRole("heading", { name: "내신부레테" });
+    expect(screen.queryByRole("list", { name: "이렇게 진행해요" })).toBeNull();
+    const flow = screen.getByRole("list", { name: "업그레이드 진행 순서", hidden: true });
+    expect(flow.closest("details")).not.toHaveAttribute("open");
+    expect(within(flow).getAllByRole("listitem", { hidden: true }).map((li) => li.textContent.split(" — ")[0]))
+      .toEqual(["추천 확인", "경매장에서 검색", "검색 화면 공유", "실딜 확인"]);
+    const go = screen.getByRole("link", { name: "업그레이드 순서 보기" });
+    expect(go.getAttribute("href")).toContain("upgrade");
+  });
+
   it("탭마다 할 수 있는 것 한 줄과 사용 방법이 붙는다", async () => {
     mockApi();
     const { rerender } = render(<Character route={{ page: "character", name: "내신부레테", tab: "summary" }} />);

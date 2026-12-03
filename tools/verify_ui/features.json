@@ -74,8 +74,8 @@
           "js": "document.querySelector('.agent-fold').getBoundingClientRect().height <= 64"
         },
         {
-          "what": "요약 탭에 진행 순서와 '업그레이드 순서 보기' 버튼이 있다",
-          "js": "document.querySelectorAll('.flow-steps li:not(.flow-go)').length === 4 && !!document.querySelector('.flow-go a')"
+          "what": "요약 탭은 4단계 띠 없이 '업그레이드 순서 보기' 버튼 하나, 진행 순서는 사용 방법 안에 있다",
+          "js": "!document.querySelector('.flow-steps') && document.querySelectorAll('.tab-howto .howto-flow li').length === 4 && !!document.querySelector('.tab-intro a.tab-go')"
         }
       ]
     },

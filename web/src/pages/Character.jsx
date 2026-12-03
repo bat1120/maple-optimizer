@@ -54,14 +54,25 @@ export const TAB_GUIDE = {
 
 // 2026-10-11 심사 3회차: 안내 한 줄과 '사용 방법' 막대가 같은 말을 두 번 했다 → 한 줄(누르면 사용 방법)로 합치고,
 // 계산 설정(보스 방어율)은 프로필이 아니라 이 줄 오른쪽에 작게 둔다(자주 안 바꾸는 값이 핵심 숫자 자리를 차지했다).
-export function TabIntro({ tab, defense, onDefense }) {
+// 2026-12-03 디자인 심사(사용자 승인): 캐릭터 화면마다 4단계 띠가 반복됐다 → 요약 탭은 '사용 방법' 안에 넣고 시작 버튼 하나만 남긴다.
+// 홈의 4단계 안내와 업그레이드 탭의 단계 줄(지금 단계를 표시)은 그대로.
+export function TabIntro({ tab, defense, onDefense, go = null }) {
   const g = TAB_GUIDE[tab];
   return (
     <div className="tab-intro">
       <details className="howto guide tab-howto">
         <summary><Icon name={TAB_ICON[tab]} size={16} /><span className="tab-lead">{g.lead}</span><span className="howto-more">사용 방법</span></summary>
         <ol className="steps">{g.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+        {go && (
+          <>
+            <p className="howto-flow-title">업그레이드는 이렇게 진행해요</p>
+            <ol className="steps howto-flow" aria-label="업그레이드 진행 순서">
+              {FLOW.map((s) => <li key={s.title}><strong>{s.title}</strong> — {s.text}</li>)}
+            </ol>
+          </>
+        )}
       </details>
+      {go && <a className="button-link tab-go" href={go}>업그레이드 순서 보기</a>}
       {onDefense && (
         <label className="defense-field">보스 방어율
           <input type="number" inputMode="numeric" value={defense} onChange={(e) => onDefense(Number(e.target.value) || 0)} />%
@@ -73,15 +84,13 @@ export function TabIntro({ tab, defense, onDefense }) {
 
 // 이 서비스의 흐름을 순서로 보여 준다(2026-11-23 심사 3명 공통: 추천 → 경매장 검색 → 화면 공유 → 딜 계산이 화면에 순서로 안 보였다)
 // current: 지금 단계(1 = 추천을 보는 중, 3 = 화면 공유 칸을 연 상태). 지난 단계는 흐리게, 지금 단계는 주황 테두리
-// go: 요약 탭에서는 단계 줄 끝에 '업그레이드 탭에서 시작하기' 버튼을 단다
-export function FlowSteps({ current = 1, go = null }) {
+export function FlowSteps({ current = 1 }) {
   return (
-    <ol className={`flow-steps${go ? " with-go" : ""}`} aria-label="이렇게 진행해요">
+    <ol className="flow-steps" aria-label="이렇게 진행해요">
       {FLOW.map((s, i) => (
         <li key={s.title} className={i + 1 === current ? "is-now" : i + 1 < current ? "is-done" : undefined}
             aria-current={i + 1 === current ? "step" : undefined}><span className="flow-no">{i + 1}</span><span className="flow-text"><strong>{s.title}</strong><span className="muted">{s.text}</span></span></li>
       ))}
-      {go && <li className="flow-go"><a className="button-link" href={go}>업그레이드 순서 보기</a></li>}
     </ol>
   );
 }
@@ -348,8 +357,7 @@ export default function Character({ route }) {
               </a>
             ))}
           </nav>
-          {tab === "summary" && <FlowSteps current={0} go={hrefFor({ page: "character", name, tab: "upgrade" })} />}
-          {tab !== "upgrade" && <TabIntro tab={tab} />}
+          {tab !== "upgrade" && <TabIntro tab={tab} go={tab === "summary" ? hrefFor({ page: "character", name, tab: "upgrade" }) : null} />}
           {tab === "summary" && (
             <div className="summary-grid">
               <div className="stack summary-side">
