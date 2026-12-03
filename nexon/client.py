@@ -2,6 +2,8 @@
 
 오류 판정은 HTTP 상태가 아니라 본문의 `error` 키로 한다. 재시도하지 않는다 — 호출량 초과는 호출자에게 그대로 알린다.
 """
+import contextlib
+import contextvars
 import datetime as dt
 import os
 import pathlib
@@ -43,6 +45,52 @@ class RateLimited(NexonError):
     """API 호출량 초과 (OPENAPI00007)."""
 
 
+class DailyCapReached(RateLimited):
+    """이 서버가 정한 하루 호출 몫을 다 썼다(2026-12-03 보안 점검: 새 캐릭터 첫 조회가 뒤에서 110번쯤 불러 키의 하루 호출량을
+    몇 번 만에 다 쓸 수 있었다). 넥슨 쪽 초과(RateLimited)와 같게 다룬다 — 받아 둔 값이 있으면 그걸로 답한다."""
+
+
+# 뒤에서 도는 작업(과거 기준일·세팅 전투력 찾기)이 부르는 호출인지. 스레드를 새로 띄우면 기본값(False)이라 작업 안에서 켠다
+_BACKGROUND = contextvars.ContextVar("nexon_background", default=False)
+
+
+@contextlib.contextmanager
+def background_calls():
+    """이 안의 넥슨 호출은 '뒤에서 도는 작업' 몫으로 센다(하루 몫의 background_share까지만)."""
+    token = _BACKGROUND.set(True)
+    try:
+        yield
+    finally:
+        _BACKGROUND.reset(token)
+
+
+class DailyBudget:
+    """하루(한국 시간) 넥슨 호출 수. 뒤에서 도는 작업은 limit × background_share까지만 — 나머지는 사람이 직접 하는 조회 몫.
+    서버 메모리에만 센다(재시작하면 0부터)."""
+
+    def __init__(self, limit: int, background_share: float = 0.6, clock=time.time):
+        self.limit, self.background_share, self._clock = limit, background_share, clock
+        self._lock = threading.Lock()
+        self._day, self._used = None, 0
+
+    def _today(self):
+        return dt.datetime.fromtimestamp(self._clock(), dt.timezone(dt.timedelta(hours=9))).date()
+
+    def take(self) -> None:
+        cap = self.limit * self.background_share if _BACKGROUND.get() else self.limit
+        with self._lock:
+            today = self._today()
+            if today != self._day:
+                self._day, self._used = today, 0
+            if self._used >= cap:
+                raise DailyCapReached("DAILY_CAP", f"오늘 넥슨 호출 몫({int(cap)}회)을 다 썼습니다.", 429)
+            self._used += 1
+
+    def used(self) -> int:
+        with self._lock:
+            return self._used if self._day == self._today() else 0
+
+
 class Unavailable(NexonError):
     """데이터 준비 중·게임 점검·API 점검 (OPENAPI00009/00010/00011)."""
 
@@ -66,15 +114,19 @@ def _is_empty(body: dict) -> bool:
 
 
 class NexonClient:
-    def __init__(self, api_key: str, *, transport: httpx.BaseTransport | None = None, min_interval: float = 0.25):
+    def __init__(self, api_key: str, *, transport: httpx.BaseTransport | None = None, min_interval: float = 0.25,
+                 budget: DailyBudget | None = None):
         self._http = httpx.Client(
             base_url=BASE_URL, headers={"x-nxopen-api-key": api_key}, transport=transport, timeout=10.0,
         )
         self._min_interval = min_interval
         self._last = 0.0
         self._pace = threading.Lock()  # 요청 간격은 스레드가 여럿이어도 지킨다(서버는 작업 스레드 여러 개가 같은 클라이언트를 쓴다)
+        self.budget = budget  # None이면 하루 몫을 세지 않는다(도구 스크립트·테스트)
 
     def _request(self, path: str, params: dict) -> dict:
+        if self.budget is not None:
+            self.budget.take()
         with self._pace:
             wait = self._min_interval - (time.monotonic() - self._last)
             if wait > 0:

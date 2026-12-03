@@ -178,3 +178,26 @@ def test_find_setting_power_returns_the_latest_days_record_worn_with_that_settin
         return httpx.Response(200, json={"ocid": "abc"}) if req.url.path.endswith("/id") else err(429, "OPENAPI00007")
     with pytest.raises(RateLimited):                                                                # 한도는 '없음'이 아니다
         find_setting_power(make_client(limited), "x", 2, 3, 2, today)
+
+
+# ── 2026-12-03 보안 점검: 하루 넥슨 호출 몫. 뒤에서 도는 작업은 60%까지, 나머지는 사람이 직접 하는 조회 몫 ──
+def test_daily_budget_keeps_a_share_for_people():
+    from nexon.client import DailyBudget, DailyCapReached, RateLimited, background_calls
+    now = [1_800_000_000.0]
+    calls = []
+    b = DailyBudget(10, 0.6, clock=lambda: now[0])
+    c = NexonClient("test-key", transport=httpx.MockTransport(lambda r: calls.append(r) or httpx.Response(200, json={"ocid": "o"})),
+                    min_interval=0, budget=b)
+    with background_calls():
+        for _ in range(6):
+            c.get_ocid("레테")
+        with pytest.raises(DailyCapReached):                        # 뒤 작업은 10 × 0.6 = 6번에서 멈춘다
+            c.get_ocid("레테")
+    for _ in range(4):
+        c.get_ocid("레테")                                          # 사람이 하는 조회는 남은 4번을 쓴다
+    with pytest.raises(RateLimited):                                # 넥슨 초과와 같게 다룬다(받아 둔 값으로 답하는 경로)
+        c.get_ocid("레테")
+    assert len(calls) == 10 and b.used() == 10                      # 막힌 호출은 넥슨에 나가지 않았다
+    now[0] += 86400
+    c.get_ocid("레테")                                              # 다음 날(한국 시간)엔 다시 0부터
+    assert b.used() == 1

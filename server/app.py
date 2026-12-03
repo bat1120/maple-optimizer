@@ -1,4 +1,5 @@
 """FastAPI 앱. 넥슨 오류·엔진 오류를 구분된 HTTP 상태와 한국어 메시지로 돌려준다 (스펙 §12)."""
+import contextvars
 import dataclasses
 import datetime as dt
 import threading
@@ -19,7 +20,7 @@ from engine.market.listing import InvalidPrice, NoDamage
 from engine.stats.jobs import UnsupportedJob
 from engine.stats.snapshot import Setting
 from engine.stats.weapons import UnknownWeapon
-from nexon.client import ENDPOINTS, CharacterNotFound, InvalidKey, NexonError, RateLimited, Unavailable
+from nexon.client import ENDPOINTS, CharacterNotFound, InvalidKey, NexonError, RateLimited, Unavailable, background_calls
 from nexon.convert import snapshot
 from server import service
 from server.cache import BundleCache
@@ -81,7 +82,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
                agent_daily_token_budget: int = 200_000, auction_mcp_command=None,
                vision_dataset_dir: str | None = None, vision_public_daily: int = 20, agent_ping_seconds: float = 10.0, agent_public_daily: int = 5, agent_public_request_tokens: int = 60000, agent_tracer=None,
                vision_frames_per_min: int = 240, ocr=None, baseline_dates: int = 0, baseline_background: bool = True,
-               power_finder=None, power_background: bool = True) -> FastAPI:
+               power_finder=None, power_background: bool = True, new_characters_per_ip: int = 30) -> FastAPI:
     # power_finder(name, equipment, hyper, ability, today) → {"value", "date"} | None: 그 세팅을 끼고 있던 날의 인게임 전투력 찾기
     # (nexon.client.find_setting_power). None이면 그 기능을 끈다. power_background=False면 요청 안에서 찾는다(테스트용)
     # baseline_dates: 버프 없는 기준을 뽑으려고 같이 보는 과거 날짜 수(0 = 끔). 날짜 하나에 넥슨 호출 13번쯤.
@@ -147,9 +148,32 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             _log.warning("한도 조회 실패: %s", type(e).__name__)
             return 0
 
+    # 새 캐릭터를 넥슨에서 처음 불러오는 것은 IP당 하루 new_characters_per_ip명까지(2026-12-03 보안 점검: 새 이름 하나가 넥슨 호출
+    # 110번쯤이라 낯선 이름 몇 개로 키의 하루 호출량을 다 쓸 수 있었다). 받아 둔 캐릭터를 다시 보는 것은 세지 않는다. 관리자는 제한 없음.
+    # 요청한 IP는 미들웨어가 contextvar로 넘긴다(load가 여러 API에서 불려서 인자로 넘기기 어렵다). 서버 메모리에만 센다
+    req_who: contextvars.ContextVar = contextvars.ContextVar("req_who", default=None)
+    new_names: dict = {}
+    new_names_lock = threading.Lock()
+
+    def _count_new_character(name: str) -> None:
+        who = req_who.get()
+        if who is None or who[1]:                                  # 요청 밖(뒤 작업·테스트 직접 호출) 또는 관리자
+            return
+        today = dt.datetime.fromtimestamp(clock(), dt.timezone(dt.timedelta(hours=9))).date()
+        with new_names_lock:
+            for k in [k for k in new_names if k[0] != today]:
+                del new_names[k]
+            seen = new_names.setdefault((today, who[0]), set())
+            if name.casefold() not in seen and len(seen) >= new_characters_per_ip:
+                raise ApiError(429, "NEW_CHARACTER_LIMIT", f"오늘은 새 캐릭터를 {new_characters_per_ip}명까지 불러올 수 있어요. "
+                               "이미 불러온 캐릭터는 계속 볼 수 있어요.")
+            seen.add(name.casefold())
+
     @app.middleware("http")
     async def limit(request: Request, call_next):
         path = request.url.path
+        req_who.set((request.client.host if request.client else "unknown",
+                     bool(session_secret) and admin.valid_session(request.cookies.get(admin.COOKIE), session_secret, clock())))
         # 관리자 화면 분석은 0.5초마다 들어온다 — IP당 제한 대신 하루 토큰 한도로 묶는다(2026-10-05: 23번 중 5번 거절)
         admin_vision = path.startswith("/api/vision/") and bool(session_secret) and admin.valid_session(
             request.cookies.get(admin.COOKIE), session_secret, clock())
@@ -217,6 +241,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
                     old = cache.stale(name, day)
                     body = old[0] if old else None
                 if body is None:
+                    _count_new_character(name)
                     try:
                         body = fetcher(name, day)
                     except ValueError as e:  # 클라이언트의 날짜 하한 검사
@@ -257,7 +282,8 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         try:
             for day in days:
                 try:
-                    body = fetcher(name, day)
+                    with background_calls():                       # 뒤 작업 몫(하루 호출의 60%)으로 센다
+                        body = fetcher(name, day)
                 except (NexonError, ValueError):
                     baseline_retry[name.casefold()] = clock() + BASELINE_RETRY
                     return
@@ -392,7 +418,8 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     def _find_power(key, name, eq, hy, ab):
         try:
             today = dt.datetime.fromtimestamp(clock(), dt.timezone(dt.timedelta(hours=9))).date()
-            found = power_finder(name, eq, hy, ab, today)
+            with background_calls():                               # 뒤 작업 몫(하루 호출의 60%)으로 센다
+                found = power_finder(name, eq, hy, ab, today)
             out = {"status": "found", **found} if found else {"status": "none"}
             ttl = POWER_TTL
         except Exception as e:  # noqa: BLE001 — 한도·점검 등: 잠깐 뒤 다시 찾을 수 있게 짧게만 기억한다
@@ -1067,9 +1094,10 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
 
 def default_app() -> FastAPI:
     """실서버용: .env의 넥슨 키, 저장소의 .cache/ SQLite."""
-    from nexon.client import NexonClient, load_api_key
+    from nexon.client import DailyBudget, NexonClient, load_api_key
     from server import ocr as _ocr
-    client = NexonClient(load_api_key(ROOT))
+    # 하루 넥슨 호출 몫(2026-12-03 보안 점검): 개발 단계 키는 하루 1,000회 — 뒤에서 도는 작업은 그 60%까지, 나머지는 사람이 직접 하는 조회 몫
+    client = NexonClient(load_api_key(ROOT), budget=DailyBudget(int(_env("NEXON_DAILY_LIMIT") or 1000), 0.6))
     admin_hash, secret = _env("ADMIN_PASSWORD_HASH"), _env("SESSION_SECRET")
     agent_client = None
     if admin_hash and secret and _env("OPENAI_API_KEY"):

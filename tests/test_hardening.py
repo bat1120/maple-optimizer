@@ -225,3 +225,37 @@ def test_successful_logins_do_not_count_toward_the_limits(tmp_path):
     for n in range(30):
         assert at(f"10.1.0.{n}").post("/api/admin/login", json={"password": "pw"}).status_code == 200
     assert at("10.2.0.1").post("/api/admin/login", json={"password": "x"}).status_code == 401   # 전체 한도도 성공은 안 센다
+
+
+# ── 2026-12-03 보안 점검 확정 1번: 새 이름 하나가 넥슨 호출 110번쯤 — IP당 하루에 새로 불러오는 캐릭터 수를 묶는다 ──
+def test_new_characters_per_ip_are_limited_but_cached_ones_are_not(tmp_path):
+    fetched = []
+
+    def fetcher(name, day):
+        fetched.append(name)
+        return bundle("레테")
+    app = create_app(fetcher, str(tmp_path / "c.sqlite3"), agent_client=Fake(),
+                     admin_password_hash=make_password_hash("pw", iterations=1000), session_secret="s" * 32,
+                     new_characters_per_ip=2)
+    a, b = TestClient(app, client=("203.0.113.1", 1)), TestClient(app, client=("203.0.113.2", 1))
+    assert a.get("/api/character/가").status_code == 200
+    assert a.get("/api/character/나").status_code == 200
+    r = a.get("/api/character/다")
+    assert r.status_code == 429 and r.json()["code"] == "NEW_CHARACTER_LIMIT" and "다" not in fetched
+    assert a.get("/api/character/가").status_code == 200              # 받아 둔 캐릭터는 그대로 본다
+    assert b.get("/api/character/다").status_code == 200              # 다른 IP는 따로 센다
+    assert a.post("/api/admin/login", json={"password": "pw"}).status_code == 200
+    assert a.get("/api/character/라").status_code == 200              # 관리자는 제한 없음
+
+
+def test_baseline_dates_are_fetched_as_background_calls(tmp_path):
+    """과거 기준일 불러오기는 하루 넥슨 호출의 '뒤 작업 몫'으로 센다 — 본 조회는 사람 몫."""
+    from nexon.client import _BACKGROUND
+    seen = []
+
+    def fetcher(name, day):
+        seen.append((day is None, _BACKGROUND.get()))
+        return bundle("레테")
+    c = TestClient(create_app(fetcher, str(tmp_path / "c.sqlite3"), agent_client=Fake(), baseline_dates=2, baseline_background=False))
+    assert c.get("/api/character/레테").status_code == 200
+    assert seen == [(True, False), (False, True), (False, True)]
