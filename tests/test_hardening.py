@@ -197,3 +197,31 @@ def test_observation_log_falls_back_to_sqlite_when_postgres_is_unreachable(tmp_p
 def test_app_starts_when_cache_folder_does_not_exist_yet(tmp_path):
     """새로 받은 저장소에는 .cache가 없다 — 사용량 저장소가 폴더 없이 DB를 열다 서버가 못 뜨던 것(2026-11-05)."""
     create_app(lambda n, d: bundle("레테"), str(tmp_path / "new" / "c.sqlite3"))
+
+
+# ── 2026-12-03 보안 점검 확정 5번: IP 두세 개로 틀린 비밀번호를 넣어 사이트 전체 잠금(1시간 30번)을 걸면
+#    관리자도 맞는 비밀번호로 못 들어왔다. 전체 한도는 틀린 시도만 세고, 최근에 로그인에 성공한 IP는 전체 잠금에서 뺀다 ──
+def _app_for_ips(tmp_path):
+    app = create_app(lambda n, d: bundle("레테"), str(tmp_path / "c.sqlite3"), agent_client=Fake(),
+                     admin_password_hash=make_password_hash("pw", iterations=1000), session_secret="s" * 32)
+    return lambda ip: TestClient(app, client=(ip, 50000))
+
+
+def test_attackers_cannot_lock_the_admin_out(tmp_path):
+    at = _app_for_ips(tmp_path)
+    assert at("10.0.0.1").post("/api/admin/login", json={"password": "pw"}).status_code == 200   # 관리자가 평소 쓰는 IP
+    for n in range(7):                                                                             # 공격 IP 7개 × 5번 = 35번 틀림
+        c = at(f"203.0.113.{n}")
+        codes = [c.post("/api/admin/login", json={"password": "x"}).status_code for _ in range(5)]
+        assert codes == ([401] * 5 if n < 6 else [429] * 5)                                       # 30번째 실패부터 전체 잠금
+    assert at("198.51.100.9").post("/api/admin/login", json={"password": "pw"}).status_code == 429   # 모르는 IP는 전체 잠금 그대로
+    assert at("10.0.0.1").post("/api/admin/login", json={"password": "pw"}).status_code == 200       # 관리자 IP는 들어온다
+
+
+def test_successful_logins_do_not_count_toward_the_limits(tmp_path):
+    at = _app_for_ips(tmp_path)
+    me = at("10.0.0.1")
+    assert [me.post("/api/admin/login", json={"password": "pw"}).status_code for _ in range(6)] == [200] * 6   # 성공은 IP 한도에 안 센다
+    for n in range(30):
+        assert at(f"10.1.0.{n}").post("/api/admin/login", json={"password": "pw"}).status_code == 200
+    assert at("10.2.0.1").post("/api/admin/login", json={"password": "x"}).status_code == 401   # 전체 한도도 성공은 안 센다

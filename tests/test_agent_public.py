@@ -1,6 +1,6 @@
 """AI 상담을 모두에게(2026-10-17 사용자: 모두 쓸 수 있게, 일반 사용자는 제한).
 - 로그인 없이 채팅 가능. 일반 사용자는 IP당 하루 agent_public_daily번(관측 DB에 날짜별 HMAC 해시로 센다 — IP 원문 저장 없음)
-- 관리자는 횟수 제한 없음. 하루 토큰 한도(agent_daily_token_budget)는 모두에게 그대로
+- 관리자는 횟수 제한 없음. 하루 토큰 한도(agent_daily_token_budget) 중 일반 사용자는 80%까지(2026-12-03), 나머지는 관리자 몫
 - 일반 사용자는 refresh_market(웹 경매장 검색 — 일일 검색 한도 소진) 도구를 못 쓴다
 - GET /api/agent/quota: 화면이 남은 횟수를 보여 준다"""
 import json
@@ -69,3 +69,17 @@ def test_public_user_cannot_refresh_market(tmp_path):
     c.post("/api/admin/login", json={"password": "pw"})
     c.post("/api/agent/chat", json=BODY)
     assert "refresh_market" in {t["name"] for t in fake.calls[1]["tools"]}
+
+
+def test_public_users_stop_at_80_percent_of_the_daily_token_budget(tmp_path):
+    """2026-12-03 보안 점검 확정 4번: IP 몇 개로 하루 토큰 한도를 다 쓰면 관리자도 AI를 못 썼다.
+    일반 사용자는 한도의 80%에서 멈추고, 남은 20%는 관리자 몫이다(한 번에 2토큰씩 쓰는 가짜 AI, 한도 10 → 일반 8까지)."""
+    fake = Fake()
+    c = _app(tmp_path, fake, agent_public_daily=100, agent_daily_token_budget=10)
+    for _ in range(4):
+        assert _types(c.post("/api/agent/chat", json=BODY))[-1] == "done"
+    r = c.post("/api/agent/chat", json=BODY)                      # 8토큰 사용 = 일반 한도
+    assert _types(r)[0] == "error" and "한도" in r.text and len(fake.calls) == 4
+    assert c.post("/api/admin/login", json={"password": "pw"}).status_code == 200
+    r = c.post("/api/agent/chat", json=BODY)
+    assert _types(r)[-1] == "done" and "error" not in _types(r) and len(fake.calls) == 5   # 관리자는 남은 20%로 쓴다

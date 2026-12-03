@@ -110,6 +110,13 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             raise ApiError(401, "UNAUTHORIZED", "관리자 로그인이 필요합니다.")
     limiter = SlidingWindow(rate_limit, window, clock)
     # 일반 유저 화면 분석(2026-10-07 공개): 화면은 0.5초마다 오니 분당 상한을 따로 두고(툴팁 찾기는 AI 비용 0),
+    # 하루 AI 토큰 한도 중 일반 사용자 몫은 80%(2026-12-03 보안 점검: IP 몇 개로 한도를 다 쓰면 관리자도 AI를 못 썼다).
+    # 남은 20%는 관리자만 쓴다. 80%는 이 점검에서 정한 기본값이다(바꾸려면 이 숫자 하나)
+    PUBLIC_TOKEN_SHARE = 0.8
+
+    def _ai_budget_left(is_admin: bool) -> bool:
+        return usage.used() < (agent_daily_token_budget if is_admin else agent_daily_token_budget * PUBLIC_TOKEN_SHARE)
+
     # AI를 실제로 부른 판독만 IP당 하루 vision_public_daily회로 센다. 횟수는 관측 DB에 둔다(재시작해도 이어서) —
     # IP 대신 날짜별 HMAC 해시만 저장한다(2026-10-11 사용자). 비밀값은 session_secret, 없으면 프로세스마다 새로
     vision_limiter = SlidingWindow(vision_frames_per_min, 60.0, clock)
@@ -582,20 +589,33 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         """관리자 로그인 상태(쿠키) — 캐릭터 화면이 관리자에게만 AI 상담을 보인다(2026-10-12)."""
         return {"admin": bool(session_secret) and admin.valid_session(request.cookies.get(admin.COOKIE), session_secret, clock())}
 
-    # 로그인 무차별 대입 방어(2026-10-17): IP당 15분에 5번, 사이트 전체 1시간에 30번. 잠긴 동안은 맞는 비밀번호도 막는다
+    # 로그인 무차별 대입 방어(2026-10-17): IP당 15분에 5번, 사이트 전체 1시간에 30번. 잠긴 동안은 맞는 비밀번호도 막는다.
+    # 2026-12-03 보안 점검: IP 두세 개로 틀린 비밀번호를 넣어 전체 잠금을 걸면 관리자도 못 들어왔다 →
+    # 두 한도 모두 틀린 시도만 세고(성공은 안 센다), 최근 30일 안에 로그인에 성공한 IP는 전체 잠금에서 뺀다(IP 한도는 그대로).
+    # 성공한 IP 기억은 서버 메모리에만 둔다 — 재시작하면 지워지고, 그때는 전처럼 전체 잠금을 받는다
     login_ip_limiter = SlidingWindow(5, 900.0, clock)
     login_all_limiter = SlidingWindow(30, 3600.0, clock)
+    login_known_ips: dict[str, float] = {}
+    KNOWN_IP_TTL = 30 * 86400.0
 
     @app.post("/api/admin/login")
     def login(body: LoginIn, request: Request):
         if not (admin_password_hash and session_secret):
             raise ApiError(503, "ADMIN_DISABLED", "관리자 기능이 설정되지 않았습니다(ADMIN_PASSWORD_HASH·SESSION_SECRET).")
         ip = request.client.host if request.client else "unknown"
-        if not (login_ip_limiter.allow(ip) and login_all_limiter.allow("all")):
+        now = clock()
+        known = now - login_known_ips.get(ip, -KNOWN_IP_TTL) < KNOWN_IP_TTL
+        if login_ip_limiter.full(ip) or (not known and login_all_limiter.full("all")):
             raise ApiError(429, "LOGIN_LOCKED", "로그인 시도가 너무 많아요. 15분 뒤 다시 시도해 주세요.")
         if not admin.check_password(body.password, admin_password_hash):
+            login_ip_limiter.allow(ip)                    # 틀린 시도만 센다
+            login_all_limiter.allow("all")
             _log.warning("관리자 로그인 실패")
             raise ApiError(401, "BAD_PASSWORD", "비밀번호가 틀렸습니다.")
+        login_known_ips[ip] = now
+        if len(login_known_ips) > 1000:                   # 메모리 상한 — 오래된 것부터 버린다
+            for k in sorted(login_known_ips, key=login_known_ips.get)[:500]:
+                login_known_ips.pop(k, None)
         r = JSONResponse({"status": "ok"})
         r.set_cookie(admin.COOKIE, admin.sign_session(session_secret, clock()), max_age=admin.SESSION_TTL,
                      httponly=True, samesite="strict", secure=request.url.scheme == "https")  # 운영은 HTTPS(프록시 헤더)
@@ -638,8 +658,8 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         messages = [m.model_dump() for m in body.messages]
 
         def events():
-            if usage.used() >= agent_daily_token_budget:
-                yield {"type": "error", "message": f"오늘 에이전트 토큰 한도({agent_daily_token_budget:,})를 다 썼어요. 내일 다시 이용해 주세요."}
+            if not _ai_budget_left(is_admin):
+                yield {"type": "error", "message": "오늘 AI 상담에 쓸 수 있는 토큰 한도를 다 썼어요. 내일 다시 이용해 주세요."}
                 yield {"type": "done", "unverified_numbers": []}
                 return
             yield from run_agent(agent_client, ToolBox(lambda name, date=None: load(name, date), market=prices.rows,
@@ -888,7 +908,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         blocked = []
 
         def allow_ai() -> bool:
-            if usage.used() >= agent_daily_token_budget:
+            if not _ai_budget_left(is_admin):
                 blocked.append("budget")
                 return False
             return is_admin or _quota_take(who) <= vision_public_daily  # 일반 사용자는 AI 판독 횟수를 차감
@@ -903,7 +923,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         except VisionQuota as e:
             extra = {"diag": {**e.diag, "kind": "AI 한도"}}  # 한도에 막혀도 진단은 돌려준다
             if blocked:
-                raise ApiError(429, "TOKEN_BUDGET", f"오늘 AI 토큰 한도({agent_daily_token_budget:,})를 다 썼어요. "
+                raise ApiError(429, "TOKEN_BUDGET", "오늘 AI 판독에 쓸 수 있는 토큰 한도를 다 썼어요. "
                                "이미 읽은 매물과 AI 없이 읽히는 매물은 계속 평가돼요.", extra) from None
             raise ApiError(429, "VISION_QUOTA", f"오늘 화면 평가 한도({vision_public_daily}회)를 다 썼어요. 내일 다시 써 주세요.", extra) from None
         except VisionError as e:
