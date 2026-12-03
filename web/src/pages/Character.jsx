@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBosses, getCharacter, getSettingPower, getSettings } from "../api.js";
+import { useLatest } from "../ui/useLatest.js";
 import AgentPanel from "../AgentPanel.jsx";
 import { hrefFor, navigate } from "../router.js";
 import { addRecent, rememberVisit, visitChanges } from "../recent.js";
@@ -186,6 +187,8 @@ export default function Character({ route }) {
   const [settingsFailed, setSettingsFailed] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const beginCharacter = useLatest();  // 다른 캐릭터로 빨리 넘어가면 이전 캐릭터 응답은 버린다
+  const beginSettings = useLatest();   // 보스·방어율을 빨리 바꾸면 이전 보스의 세팅 순위는 버린다(2026-12-03 점검)
   const [bosses, setBosses] = useState(null);
   // 보스 세팅 전투력(2026-11-30): 지금 낀 세팅이 보스 세팅과 다르면, 보스 세팅을 끼고 있던 날의 게임 기록을 서버가 찾는다(뒤에서 — 될 때까지 다시 묻는다)
   const [power, setPower] = useState(null);
@@ -223,29 +226,33 @@ export default function Character({ route }) {
       if (next != null) { setLowered(next); setDefense(next); setCalcDefense(next); }
       return next != null;
     };
+    const current = beginSettings();
     try {
       const got = await getSettings(name, calcDefense);
+      if (!current()) return;
       const none = got?.ranking?.length && got.ranking[0].index === 0;
       const tiny = !none && typeof got?.armor === "number" && got.armor < MIN_ARMOR;
       if ((none || tiny) && lower()) { setBarely(tiny); return; }
       setSettings(got);
     } catch (e) {
-      if (!(e.code === "NO_DAMAGE" && lower())) { setError(e); setSettingsFailed(true); }
+      if (current() && !(e.code === "NO_DAMAGE" && lower())) { setError(e); setSettingsFailed(true); }
     }
-  }, [name, calcDefense]);
+  }, [name, calcDefense, beginSettings]);
   const load = useCallback(async () => {
+    const current = beginCharacter();
     setBusy(true);
     setError(null);
     try {
       const s = await getCharacter(name);
+      if (!current()) return;
       setSummary(s);
       addRecent(name);
     } catch (e) {
-      setError(e);
+      if (current()) setError(e);
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
-  }, [name]);
+  }, [name, beginCharacter]);
 
   useEffect(() => {
     setSummary(null); setSettings(null); setSettingsFailed(false);

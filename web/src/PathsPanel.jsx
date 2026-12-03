@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { SHINING, bossBody, getPaths, postMarketRefresh } from "./api.js";
+import { useLatest } from "./ui/useLatest.js";
 import { formatPct, settingLabel } from "./format.js";
 import { EmptyState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 import { ItemIcon, iconOf, useIcons } from "./icons.jsx";
@@ -42,19 +43,21 @@ export default function PathsPanel({ name, defense, autoLoad = false, showRefres
   const [refresh, setRefresh] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const begin = useLatest();
   const [showAllRows, setShowAllRows] = useState(false);
   const ROWS = 5; // 경로 표는 처음 5줄만(2026-10-11 심사: 15줄 두 줄 셀이 1000px 넘게 늘어났다)
   const hasSet = (data?.all || []).some((p) => p.set_change?.length); // 세트 변화가 하나도 없으면 빈 열을 숨긴다
 
   const run = async (fn) => {
+    const current = begin();
     setBusy(true);
     setError(null);
     try {
-      await fn();
+      await fn(current);
     } catch (e) {
-      setError(e);
+      if (current()) setError(e);
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
   const [events, setEvents] = useState({ discount30: false, destroy_down30: false, guarantee_5_10_15: false, restore_discount20: false,
@@ -64,10 +67,15 @@ export default function PathsPanel({ name, defense, autoLoad = false, showRefres
   const sfSlots = [...new Set((data?.all || []).filter((p) => p.path === "스타포스").map((p) => p.slot))];
   const toggleShining = () => setEvents((e) => ({ ...e, ...Object.fromEntries(SHINING.map((k) => [k, !shining])) }));
   const toggle = (k) => setEvents((e) => ({ ...e, [k]: !e[k] }));
-  const load = () => run(async () => setData(await getPaths(name, defense, events)));
-  const update = () => run(async () => {
-    setRefresh(await postMarketRefresh({ name, ...bossBody(defense), max_searches: 15 }));
-    setData(await getPaths(name, defense, events));
+  const load = () => run(async (current) => {
+    const got = await getPaths(name, defense, events);
+    if (current()) setData(got);
+  });
+  const update = () => run(async (current) => {
+    const refreshed = await postMarketRefresh({ name, ...bossBody(defense), max_searches: 15 });
+    if (current()) setRefresh(refreshed);
+    const got = await getPaths(name, defense, events);
+    if (current()) setData(got);
   });
 
   useEffect(() => { if (autoLoad && name) load(); }, [autoLoad, name, defense]); // eslint-disable-line react-hooks/exhaustive-deps

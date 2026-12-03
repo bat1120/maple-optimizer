@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getSwaps } from "./api.js";
+import { useLatest } from "./ui/useLatest.js";
 import { formatPct } from "./format.js";
 import { EmptyState, ErrorState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 import { ItemIcon, iconOf, useIcons } from "./icons.jsx";
@@ -41,20 +42,23 @@ export default function SwapsPanel({ name, defense, autoLoad = false, stars = nu
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const begin = useLatest();
   const [showLoss, setShowLoss] = useState(false);
   const options = stars?.length ? stars : STARS;
   // 처음 고른 성: 목록에 18성이 있으면 18성(전과 같다), 없으면 둘째 칸(낮은 구간 12성 · 높은 구간 그 캐릭터의 지금 성 근처)
   const [star, setStar] = useState(() => (options.includes(18) ? 18 : options[Math.min(1, options.length - 1)]));
 
   const load = async (s = star) => {
+    const current = begin();
     setBusy(true);
     setError(null);
     try {
-      setData(await getSwaps(name, defense, s));
+      const got = await getSwaps(name, defense, s);
+      if (current()) setData(got);
     } catch (e) {
-      setError(e);
+      if (current()) setError(e);
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
   useEffect(() => { if (autoLoad && name) load(); }, [autoLoad, name, defense]); // eslint-disable-line react-hooks/exhaustive-deps

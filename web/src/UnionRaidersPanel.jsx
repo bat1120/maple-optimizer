@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getUnionRaiders } from "./api.js";
+import { useLatest } from "./ui/useLatest.js";
 import { formatPct } from "./format.js";
 import { WithIcon, useIcons } from "./icons.jsx";
 import { ErrorState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
@@ -27,18 +28,21 @@ export default function UnionRaidersPanel({ name, defense, autoLoad = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const begin = useLatest();
   const icons = useIcons();
   const [more, setMore] = useState(false);
 
   const load = async () => {
+    const current = begin();
     setBusy(true);
     setError(null);
     try {
-      setData(await getUnionRaiders(name, defense));
+      const got = await getUnionRaiders(name, defense);
+      if (current()) setData(got);
     } catch (e) {
-      setError(e);
+      if (current()) setError(e);
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
   useEffect(() => { if (autoLoad && name) load(); }, [autoLoad, name, defense]); // eslint-disable-line react-hooks/exhaustive-deps

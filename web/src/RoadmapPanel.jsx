@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getRoadmap } from "./api.js";
+import { useLatest } from "./ui/useLatest.js";
 import { formatMeso, formatPct, settingLabel } from "./format.js";
 import { EmptyState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 import { gradeClass } from "./character/grades.js";
@@ -26,17 +27,20 @@ export default function RoadmapPanel({ name, defense, autoLoad = false, active =
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const begin = useLatest();
   const [showAll, setShowAll] = useState(false);
 
   const load = async () => {
+    const current = begin();
     setBusy(true);
     setError(null);
     try {
-      setData(await getRoadmap(name, defense));
+      const got = await getRoadmap(name, defense);
+      if (current()) setData(got);
     } catch (e) {
-      setError(e);
+      if (current()) setError(e);
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
 

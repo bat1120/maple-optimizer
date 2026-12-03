@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getRecommend } from "./api.js";
+import { useLatest } from "./ui/useLatest.js";
 import { formatPct, settingLabel } from "./format.js";
 import { EmptyState, HowTo, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
 import { WithIcon, iconOf, useIcons } from "./icons.jsx";
@@ -11,17 +12,20 @@ export default function RecommendPanel({ name, defense, autoLoad = false }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const begin = useLatest();
   const [cooldown, setCooldown] = useState(""); // 쿨감 1초 = 주스탯 N% (비우면 쿨감은 실딜에 넣지 않는다)
 
   const load = async () => {
+    const current = begin();
     setBusy(true);
     setError(null);
     try {
-      setData(await getRecommend(name, defense, 5, Number(cooldown) > 0 ? Number(cooldown) : null));
+      const got = await getRecommend(name, defense, 5, Number(cooldown) > 0 ? Number(cooldown) : null);
+      if (current()) setData(got);
     } catch (e) {
-      setError(e);
+      if (current()) setError(e);
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
 

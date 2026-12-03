@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import UnionRaidersPanel from "./UnionRaidersPanel.jsx";
 import { resetIconsForTest } from "./icons.jsx";
 
@@ -81,5 +81,23 @@ describe("다음에 키울 유니온 공격대원", () => {
     expect(perm.textContent).toContain("링크를 주는 직업: 루미너스");
     expect(c.textContent).toContain("링크를 주는 직업: 나이트워커·소울마스터·스트라이커 등 5개");
     expect(n.textContent).not.toContain("링크를 주는 직업");   // 표에 없으면 줄을 만들지 않는다
+  });
+
+  it("보스를 빨리 바꾸면 늦게 온 이전 보스 결과가 새 결과를 덮지 않는다(2026-12-03 프론트엔드 점검)", async () => {
+    const OLD = { ...DATA, rows: [{ ...DATA.rows[0], jobs: ["이전보스직업"] }] };
+    let releaseOld;
+    vi.spyOn(globalThis, "fetch").mockImplementation((u) => {
+      const url = String(u);
+      if (url.includes("boss_defense=300")) return new Promise((res) => { releaseOld = () => res(ok(OLD)); });
+      if (url.includes("boss_defense=380")) return Promise.resolve(ok(DATA));
+      return Promise.resolve(ok({}));
+    });
+    const view = render(<UnionRaidersPanel name="행복누림공익" defense={300} autoLoad />);
+    view.rerender(<UnionRaidersPanel name="행복누림공익" defense={380} autoLoad />);
+    const list = await screen.findByRole("list", { name: "다음에 키울 유니온 공격대원" });
+    expect(list.textContent).toContain("블래스터 (방어율 무시)");
+    await act(async () => { releaseOld(); });
+    expect(screen.getByRole("list", { name: "다음에 키울 유니온 공격대원" }).textContent).not.toContain("이전보스직업");
+    expect(screen.getByRole("button", { name: "다시 계산" })).toBeTruthy();   // 옛 요청이 끝나도 '계산 중'이 꼬이지 않는다
   });
 });
