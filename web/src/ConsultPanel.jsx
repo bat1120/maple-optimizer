@@ -18,7 +18,9 @@ const SHORT = (s) => (s || "").replace("의 보스 세트", "").replace(" 세트
 // 가진 메소 빠른 선택(2026-12-01): 유저가 묻는 모양이 "300억으로 어디까지?"다(인벤 제목 조사) — 구간이 다른 금액 넷
 export const CONSULT_QUICK = ["100억", "500억", "3000억", "1조"];
 
-export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
+// have·onHave(2026-12-03 디자인 심사): 캐릭터 화면 업그레이드 탭은 '가진 메소'를 페이지가 들고 이 칸 하나로 컨설팅과 아래 계획에 같이 쓴다.
+// 안 넘기면(단독으로 쓸 때) 예전처럼 이 패널이 들고 기억한다
+export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: haveProp, onHave }) {
   const icons = useIcons();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -49,8 +51,11 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
   const setErda = (v) => { setErdaRaw(v); try { localStorage.setItem(erdaKey, v); } catch { /* 저장 못 해도 화면은 된다 */ } };
   const erdaHave = erdaText.trim() === "" ? null : Number(erdaText);
   const haveKey = `consult-have:${name}`;
-  const [have, setHaveRaw] = useState(() => { try { return localStorage.getItem(haveKey) || ""; } catch { return ""; } });
-  const setHave = (v) => { setHaveRaw(v); try { if (v) localStorage.setItem(haveKey, v); else localStorage.removeItem(haveKey); } catch { /* 저장 못 해도 화면은 된다 */ } }; // 가진 메소(글자)
+  const [haveOwn, setHaveRaw] = useState(() => { try { return localStorage.getItem(haveKey) || ""; } catch { return ""; } });
+  const linked = haveProp !== undefined;
+  const have = linked ? haveProp : haveOwn;
+  const setHave = linked ? (v) => onHave?.(v)
+    : (v) => { setHaveRaw(v); try { if (v) localStorage.setItem(haveKey, v); else localStorage.removeItem(haveKey); } catch { /* 저장 못 해도 화면은 된다 */ } }; // 가진 메소(글자)
   const seq = useRef(0);
 
   useEffect(() => {
@@ -314,6 +319,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
 
           {/* 가진 메소는 처음 온 사람도 보이게 펼침 버튼 옆에 늘 둔다(전에는 접힌 목록 안에 있었다 — 2026-11-27) */}
           <div className="consult-actions">
+            {!linked && (
             <div className="consult-budget">
               <label htmlFor="consult-have">가진 메소</label>
               <input id="consult-have" aria-label="컨설팅에 쓸 메소" inputMode="text" autoComplete="off" placeholder="예: 3000억" value={have}
@@ -328,6 +334,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest }) {
                       {CONSULT_QUICK.map((q) => <button key={q} type="button" className="pill" onClick={() => setHave(q)}>{q}</button>)}
                     </span>}
             </div>
+            )}
             <button type="button" className="ghost more-ranks" aria-expanded={open} onClick={() => setOpen(!open)}>
               {open ? "접기" : `살 템 ${build.buy.length}개 · 강화할 템 ${build.raise.length}개${cubes.length ? ` · 잠재 올릴 템 ${cubes.length}개` : ""}${addis.length ? ` · 에디 올릴 템 ${addis.length}개` : ""} 보기`}
             </button>

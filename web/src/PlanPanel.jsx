@@ -84,7 +84,10 @@ export function SwapChoices({ swaps, steps }) {
 // 다시 만들지 않고, CSS order로 고른 줄 바로 아래에 보이게만 한다). onStage(n): 지금 단계(1 추천 · 2 검색 조건 · 3 화면 공유)
 // compare: 위 '목표 세팅 컨설팅'의 추천 조합 { budget, star, delta_pct } — 같은 메소를 템 갈아타기에 쓰면 얼마인지 견준다(2026-11-27:
 // 운영 레테 3000억 — 이 계획 +41.9%, 컨설팅 21성 +64.0%로 한 화면에서 답이 엇갈렸다. 둘은 다른 질문의 답이라 무엇이 다른지 적는다)
-export default function PlanPanel({ name, defense, onEvaluate = null, watch = null, onStage = null, compare = null }) {
+// budget(2026-12-03 디자인 심사: '가진 메소' 칸이 두 개라 서로 다른 값을 넣을 수 있었다): 넘기면 위 컨설팅의 '가진 메소' 하나를 따라가고
+// 이 패널의 금액 칸은 숨긴다(null = 메소를 안 넣은 상태). 안 넘기면(undefined) 예전처럼 이 패널에 금액 칸이 있다
+export default function PlanPanel({ name, defense, onEvaluate = null, watch = null, onStage = null, compare = null, budget }) {
+  const linked = budget !== undefined;
   const icons = useIcons();
   const [text, setText] = useState("");
   const [data, setData] = useState(null);
@@ -131,7 +134,12 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
       if (mine === seq.current) setBusy(false);
     }
   };
-  useEffect(() => { if (name) load(null); }, [name, defense]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (name) load(linked ? budget : null); }, [name, defense]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstBudget = useRef(true);
+  useEffect(() => {                                          // 위 '가진 메소'를 바꾸면 그 메소로 다시 계산한다
+    if (firstBudget.current) { firstBudget.current = false; return; }
+    if (linked && name) load(budget);
+  }, [budget]); // eslint-disable-line react-hooks/exhaustive-deps
   const firstSf = useRef(true);
   useEffect(() => {                                          // 이벤트를 켜고 끄면 같은 메소로 다시 계산한다
     if (firstSf.current) { firstSf.current = false; return; }
@@ -175,13 +183,21 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
       <PanelHead title="내 업그레이드 계획" icon="trend"
                  subtitle="지금 템을 그대로 두고(강화·큐브·심볼) 같은 메소로 보스 실딜이 많이 오르는 순서예요. 템을 바꾸는 선택은 아래에 따로 있어요." />
       <form className="budget-form" onSubmit={submit}>
-        <label className="budget-label" htmlFor="plan-budget">가진 메소를 넣으면 그 안에서 끊어 드려요</label>
-        <input id="plan-budget" aria-label="가진 메소" inputMode="text" autoComplete="off" placeholder="예: 50억" value={text}
-               onChange={(e) => setText(e.target.value)} />
-        <button type="submit" disabled={busy}>{busy ? "계산 중…" : "계산하기"}</button>
-        <span className="budget-quick" aria-label="자주 쓰는 금액">
-          {QUICK.map((q) => <button key={q} type="button" className="pill" disabled={busy} onClick={() => pick(q)}>{q}</button>)}
-        </span>
+        {linked ? (
+          <p className="budget-label budget-linked">{budget
+            ? <>위 '가진 메소' <strong>{formatMeso(budget)}</strong> 안에서 끊었어요{busy ? " — 계산 중…" : ""}</>
+            : "위 '가진 메소'에 넣으면 그 안에서 끊어 드려요"}</p>
+        ) : (
+          <>
+            <label className="budget-label" htmlFor="plan-budget">가진 메소를 넣으면 그 안에서 끊어 드려요</label>
+            <input id="plan-budget" aria-label="가진 메소" inputMode="text" autoComplete="off" placeholder="예: 50억" value={text}
+                   onChange={(e) => setText(e.target.value)} />
+            <button type="submit" disabled={busy}>{busy ? "계산 중…" : "계산하기"}</button>
+            <span className="budget-quick" aria-label="자주 쓰는 금액">
+              {QUICK.map((q) => <button key={q} type="button" className="pill" disabled={busy} onClick={() => pick(q)}>{q}</button>)}
+            </span>
+          </>
+        )}
         {/* 스타포스 이벤트는 금액 줄 끝에 둔다 — 따로 한 칸을 차지하면 계획 첫 줄이 화면 아래로 밀린다(화면 검증: PC 1050px 안에서 시작) */}
         <span className="budget-quick budget-events" aria-label="강화 비용에 넣을 스타포스 이벤트">
           <button type="button" className={shining ? "pill is-on" : "pill"} aria-pressed={shining} disabled={busy} title="비용 30% 할인 + 21성 이하 파괴 30% 감소"
@@ -222,7 +238,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
               )}
             </p>
           )}
-          {compare?.budget && compare.budget !== data.budget && (
+          {!linked && compare?.budget && compare.budget !== data.budget && (
             <p className="muted small plan-compare">
               <button type="button" className="link-button" onClick={() => { setText(formatMeso(compare.budget)); load(compare.budget); }}>
                 위 컨설팅에 넣은 {formatMeso(compare.budget)}으로 이 계획도 보기</button>

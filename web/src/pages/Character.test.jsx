@@ -371,9 +371,23 @@ describe("character page", () => {
     expect(note).toHaveTextContent("부위엠블렘");
     expect(note).toHaveTextContent("1줄마력 +12% 이상");
     // 2026-11-23 운영에서 발견: 계획을 다시 계산해도 진행 순서가 3단계에 머물렀다 → 다시 계산하면 공유 칸을 접고 1단계로
-    fireEvent.click(screen.getByRole("button", { name: "50억" }));
+    fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });   // 2026-12-03: 금액 칸은 위 하나뿐
     await waitFor(() => expect(flow()).toHaveTextContent("추천 확인"));
     expect(watch).not.toHaveAttribute("open");
+  });
+
+  // 2026-12-03 디자인 심사: 컨설팅과 계획에 '가진 메소' 칸이 따로 있어 서로 다른 값을 넣을 수 있었다 → 위 칸 하나를 둘이 같이 쓴다
+  it("업그레이드 탭의 가진 메소 칸은 하나이고, 계획도 그 메소로 다시 계산한다", async () => {
+    const fetchSpy = mockApi();
+    render(<Character route={{ page: "character", name: "내신부레테", tab: "upgrade" }} />);
+    await screen.findByRole("heading", { name: "내 업그레이드 계획" });
+    expect(screen.getAllByLabelText("가진 메소")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "계산하기" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });
+    const roadmapUrls = () => fetchSpy.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/budget-roadmap"));
+    await waitFor(() => expect(roadmapUrls().some((u) => u.includes("budget=5000000000"))).toBe(true));
+    expect(localStorage.getItem("consult-have:내신부레테")).toBe("50억");   // 다음에 와도 그대로(브라우저에만)
+    expect(screen.getByText(/위 '가진 메소'/)).toHaveTextContent("50억");
   });
 
   it("장비가 없으면 빈 상태 안내", async () => {

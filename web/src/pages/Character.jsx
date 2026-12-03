@@ -12,7 +12,8 @@ import FreeSwitch from "../character/FreeSwitch.jsx";
 import StatSummary from "../character/StatSummary.jsx";
 import SettingsRanking from "../character/SettingsRanking.jsx";
 import RoadmapPanel from "../RoadmapPanel.jsx";
-import ConsultPanel from "../ConsultPanel.jsx";
+import ConsultPanel, { CONSULT_QUICK } from "../ConsultPanel.jsx";
+import { parsePrice } from "../format.js";
 import PlanPanel from "../PlanPanel.jsx";
 import { FLOW, WATCH_TITLE } from "../flow.js";
 import PathsPanel from "../PathsPanel.jsx";
@@ -79,6 +80,27 @@ export function TabIntro({ tab, defense, onDefense, go = null }) {
         </label>
       )}
     </div>
+  );
+}
+
+// 업그레이드 탭 맨 위의 '가진 메소' 하나(2026-12-03 디자인 심사: 컨설팅·계획에 칸이 따로 있었고, 계획 칸은 화면 아래쪽이었다).
+// 목표 세팅 컨설팅과 내 업그레이드 계획이 같이 쓴다. 컨설팅 결과가 늦거나 실패해도 칸은 늘 보인다
+const PLAN_QUICK = ["10억", "50억", "300억"];
+export function BudgetBar({ have, onHave }) {
+  const meso = parsePrice(have);
+  const bad = have.trim() && !(meso >= 10_000);
+  const quick = [...new Set([...PLAN_QUICK, ...CONSULT_QUICK])].sort((a, b) => parsePrice(a) - parsePrice(b));
+  return (
+    <section className="budget-bar" aria-label="메소 입력" title="목표 세팅 컨설팅과 내 업그레이드 계획이 둘 다 이 메소로 계산해요. 이 브라우저에만 기억해요.">
+      <label htmlFor="have-meso" className="budget-bar-label">가진 메소</label>
+      <input id="have-meso" aria-label="가진 메소" inputMode="text" autoComplete="off" placeholder="예: 300억" value={have}
+             onChange={(e) => onHave(e.target.value)} />
+      <span className="budget-quick" aria-label="자주 쓰는 금액">
+        {quick.map((q) => <button key={q} type="button" className={q === have ? "pill is-on" : "pill"} aria-pressed={q === have} onClick={() => onHave(q)}>{q}</button>)}
+      </span>
+      {/* 무엇에 쓰이는지는 아래 두 패널이 말한다(계획: "위 '가진 메소' N 안에서") — 여기는 칸과 금액만 둬서 탭 줄 한 줄에 들어가게 */}
+      {bad && <p className="small consult-have-bad" role="alert">읽지 못했어요 — "300억", "1조 2000억", "450억 5000만"처럼 적어 주세요</p>}
+    </section>
   );
 }
 
@@ -183,6 +205,24 @@ export default function Character({ route }) {
   const [watchTarget, setWatchTarget] = useState(null);
   // 컨설팅 추천 조합(템을 갈아타는 답)을 아래 계획(지금 템을 그대로 두고 올리는 답)과 견주려고 페이지가 들고 있는다(2026-11-27)
   const [consultBest, setConsultBest] = useState(null);
+  // 가진 메소 하나(2026-12-03 디자인 심사: 컨설팅과 계획에 칸이 따로 있어 다른 값이 들어갔다). 캐릭터별로 이 브라우저에만 기억한다
+  // (예전 컨설팅 칸과 같은 이름으로 저장해 넣어 둔 값이 그대로 이어진다). 계획은 치는 동안 매 글자마다 다시 계산하지 않게 0.4초 뒤에 따라간다
+  const haveKey = `consult-have:${name}`;
+  const toBudget = (t) => { const n = parsePrice(t); return n && n >= 10_000 ? n : null; };   // 계획 패널과 같은 하한(1만 메소)
+  const readHave = () => { try { return localStorage.getItem(haveKey) || ""; } catch { return ""; } };
+  const [have, setHaveRaw] = useState(readHave);
+  const [planBudget, setPlanBudget] = useState(() => toBudget(readHave()));
+  const lastHaveName = useRef(name);
+  useEffect(() => {
+    if (lastHaveName.current === name) return;
+    lastHaveName.current = name;
+    const v = readHave(); setHaveRaw(v); setPlanBudget(toBudget(v));
+  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setHave = (v) => { setHaveRaw(v); try { if (v) localStorage.setItem(haveKey, v); else localStorage.removeItem(haveKey); } catch { /* 저장 못 해도 화면은 된다 */ } };
+  useEffect(() => {
+    const t = setTimeout(() => setPlanBudget((b) => { const n = toBudget(have); return n === b ? b : n; }), 400);
+    return () => clearTimeout(t);
+  }, [have]);
   const watchRef = useRef(null);
   const evaluate = (v) => {
     setWatchTarget(v);
@@ -350,13 +390,17 @@ export default function Character({ route }) {
             <AgentPanel key={name} name={name} initialAuthed title="AI에게 물어보기" showQuota
                         watchProps={{ job: summary.character_class, level: summary.level, defense: calcDefense }} />
           </details>
-          <nav className="tabs" role="tablist" aria-label="캐릭터 화면 탭">
-            {Object.entries(TAB_LABEL).map(([t, label]) => (
-              <a key={t} role="tab" aria-selected={tab === t} href={hrefFor({ page: "character", name, tab: t })}>
-                <Icon name={TAB_ICON[t]} size={16} />{label}
-              </a>
-            ))}
-          </nav>
+          {/* 업그레이드 탭의 '가진 메소'는 PC에서 탭 줄 오른쪽에 둔다 — 따로 한 줄을 차지하면 계획 첫 줄이 첫 화면 밖으로 밀렸다(화면 검증 PC 1050px) */}
+          <div className={tab === "upgrade" ? "tabs-row has-budget" : "tabs-row"}>
+            <nav className="tabs" role="tablist" aria-label="캐릭터 화면 탭">
+              {Object.entries(TAB_LABEL).map(([t, label]) => (
+                <a key={t} role="tab" aria-selected={tab === t} href={hrefFor({ page: "character", name, tab: t })}>
+                  <Icon name={TAB_ICON[t]} size={16} />{label}
+                </a>
+              ))}
+            </nav>
+            {tab === "upgrade" && <BudgetBar have={have} onHave={setHave} />}
+          </div>
           {tab !== "upgrade" && <TabIntro tab={tab} go={tab === "summary" ? hrefFor({ page: "character", name, tab: "upgrade" }) : null} />}
           {tab === "summary" && (
             <div className="summary-grid">
@@ -394,9 +438,10 @@ export default function Character({ route }) {
               {/* 2026-11-23 사용자: 계획 하나로 합친다 — 흐름 4단계 → 내 업그레이드 계획(추천 1 · 검색 조건 2 · 화면 공유와 결과 3·4)
                   → 다른 기준(잠재·에디만 본 순위 포함). 화면 공유 칸은 계획에서 고른 줄 바로 아래에 온다 */}
               {/* 2026-11-26 사용자: 템 세팅은 메소를 모아 한 번에 갈아타는 것 — 그 답(목표 세팅)을 맨 위에, 지금 템 강화 순서는 그 아래 */}
-              <ConsultPanel key={`consult-${calcKey}`} name={name} defense={calcDefense} onEvaluate={evaluate} onBest={setConsultBest} />
+              <ConsultPanel key={`consult-${calcKey}`} name={name} defense={calcDefense} onEvaluate={evaluate} onBest={setConsultBest}
+                            have={have} onHave={setHave} />
               <FlowSteps current={watchOpen ? 3 : stage} />
-              <PlanPanel key={calcKey} name={name} defense={calcDefense} onEvaluate={evaluate} compare={consultBest}
+              <PlanPanel key={calcKey} name={name} defense={calcDefense} onEvaluate={evaluate} compare={consultBest} budget={planBudget}
                          onStage={(n) => { setStage(n); if (n < 3) setWatchOpen(false); }}
                          watch={(
                            <div className="pc-only">

@@ -141,8 +141,8 @@
           "js": "document.querySelectorAll('.flow-steps li').length === 4 && document.querySelectorAll('.flow-steps li[aria-current=step]').length === 1"
         },
         {
-          "what": "가진 메소 입력칸이 계획 첫 줄보다 위에 있다",
-          "js": "document.querySelector('.plan-panel input').getBoundingClientRect().top < document.querySelector('.plan-row').getBoundingClientRect().top"
+          "what": "가진 메소 입력칸은 하나이고 목표 세팅·계획보다 위에 있다(2026-12-03)",
+          "js": "(() => { const i = document.querySelectorAll('input[aria-label=\"가진 메소\"]'); return i.length === 1 && !document.querySelector('.plan-panel input') && i[0].getBoundingClientRect().top < document.querySelector('.consult-headline').getBoundingClientRect().top && i[0].getBoundingClientRect().top < document.querySelector('.plan-row').getBoundingClientRect().top; })()"
         },
         {
           "what": "목표 세팅 컨설팅의 결론이 첫 화면 가까이 있다(PC 700px, 휴대폰 900px 이내) — 2026-11-26 사용자: 템 세팅은 한 번에 갈아타는 것, 그 답이 맨 위",
@@ -261,7 +261,7 @@
       "ready": "!!document.querySelector('.plan-panel .budget-quick button') && document.querySelectorAll('.plan-steps li.plan-row').length > 0",
       "steps": [
         {
-          "js": "[...document.querySelectorAll('.plan-panel .budget-quick button')].find(b => b.textContent === '50억').click()",
+          "js": "[...document.querySelectorAll('.budget-bar .budget-quick button')].find(b => b.textContent === '50억').click()",
           "wait": "!!document.querySelector('.budget-headline')",
           "timeout": 60
         }
