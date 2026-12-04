@@ -7,6 +7,7 @@ import Home from "./pages/Home.jsx";
 const Character = lazy(() => import("./pages/Character.jsx"));
 const Calc = lazy(() => import("./pages/Calc.jsx"));
 const Admin = lazy(() => import("./pages/Admin.jsx"));
+const Privacy = lazy(() => import("./pages/Privacy.jsx"));
 import FeedbackBox from "./FeedbackBox.jsx";
 import { TAB_LABEL } from "./layout/BottomTabs.jsx";   // 탭 이름은 한 곳에서(전엔 여기 따로 적혀 있었다)
 
@@ -46,13 +47,14 @@ export default function App() {
           {route.page === "character" && <Character key={route.name} route={route} />}
           {route.page === "calc" && <Calc />}
           {route.page === "admin" && <Admin />}
+          {route.page === "privacy" && <Privacy />}
         </Suspense>
       </main>
       <footer className="footer muted small">
         <FeedbackBox page={route.page === "character" ? `character:${route.tab}` : route.page} />
         {/* 넥슨 Open API 이용 조건의 출처 표기 문구(2026-11-27) */}
         <p>Data based on NEXON Open API · 약 15분 지연 · 이 사이트는 넥슨과 관계없는 개인 프로젝트예요</p>
-        <p>최근 검색·테마 설정은 이 브라우저에만 저장돼요</p>
+        <p>최근 검색·테마 설정은 이 브라우저에만 저장돼요 · <a href="/privacy">개인정보처리방침</a></p>
       </footer>
     </>
   );

@@ -1,4 +1,4 @@
-// 주소 ↔ 화면(2026-12-02 사용자: URL에 # 쓰지 말 것). /c/<닉네임>?tab=, /calc, /admin, /.
+// 주소 ↔ 화면(2026-12-02 사용자: URL에 # 쓰지 말 것). /c/<닉네임>?tab=, /calc, /admin, /privacy, /.
 // 서버는 이 주소들에 index.html을 준다(server/app.py). 예전 '#/c/…' 주소(북마크·공유 링크)는 열 때 새 주소로 바꾼다.
 import { useEffect, useState } from "react";
 
@@ -14,6 +14,7 @@ function routeOf(path, query) {
   }
   if (parts[0] === "calc") return { page: "calc" };
   if (parts[0] === "admin") return { page: "admin" };
+  if (parts[0] === "privacy") return { page: "privacy" };
   return { page: "home" };
 }
 
@@ -36,6 +37,7 @@ export function hrefFor(route) {
   }
   if (route.page === "calc") return "/calc";
   if (route.page === "admin") return "/admin";
+  if (route.page === "privacy") return "/privacy";
   return "/";
 }
 

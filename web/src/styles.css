@@ -1239,3 +1239,11 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
   details > summary { display: flex; align-items: center; min-height: 44px; }
   .panel > .howto > summary { min-height: 44px; }
 }
+
+/* 개인정보처리방침(2026-12-05) — 읽기 쉬운 글 폭, 표는 가로로 넘치면 스크롤 */
+.privacy-page { max-width: 860px; margin: 0 auto; line-height: 1.7; }
+.privacy-page h2 { font-size: 1.1rem; margin: var(--sp-5, 24px) 0 var(--sp-2, 8px); }
+.privacy-page .table-wrap { overflow-x: auto; }
+.privacy-page table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.privacy-page th, .privacy-page td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.privacy-page th { white-space: nowrap; }

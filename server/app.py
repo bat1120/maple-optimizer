@@ -1086,6 +1086,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
         @app.get("/c/{name:path}", include_in_schema=False)
         @app.get("/calc", include_in_schema=False)
         @app.get("/admin", include_in_schema=False)
+        @app.get("/privacy", include_in_schema=False)
         def _spa(name: str | None = None):
             return FileResponse(index_html, media_type="text/html")
 

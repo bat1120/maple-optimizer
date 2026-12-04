@@ -267,12 +267,13 @@ def test_page_addresses_without_hash_open_the_app(tmp_path, clock):
     web.mkdir()
     (web / "index.html").write_text("<html>app</html>", encoding="utf-8")
     c = make(tmp_path, clock, static_dir=str(web))
-    for path in ("/c/%EB%A0%88%ED%85%8C", "/c/%EB%A0%88%ED%85%8C?tab=upgrade", "/calc", "/admin"):
+    for path in ("/c/%EB%A0%88%ED%85%8C", "/c/%EB%A0%88%ED%85%8C?tab=upgrade", "/calc", "/admin", "/privacy"):
         r = c.get(path)
         assert r.status_code == 200 and r.text == "<html>app</html>", path
         assert r.headers.get("cache-control") == "no-cache"
     assert c.get("/admin").headers.get("x-robots-tag") == "noindex, nofollow"   # 관리자 화면은 검색에 넣지 않는다
     assert "x-robots-tag" not in c.get("/calc").headers
+    assert "x-robots-tag" not in c.get("/privacy").headers   # 개인정보처리방침은 검색에 나와도 된다(광고 심사가 본다)
     page = c.get("/calc")
     csp = page.headers["content-security-policy"]                     # 2026-12-02 보안 점검: 화면에는 보안 정책
     assert "script-src 'self';" in csp and "frame-ancestors 'none'" in csp and "unsafe-eval" not in csp

@@ -15,12 +15,13 @@ describe("주소 라우터(2026-12-02 사용자: URL에 # 쓰지 말 것)", () =
   it("계산기·관리자·첫 화면, 모르는 주소는 첫 화면", () => {
     expect(parsePath("/calc").page).toBe("calc");
     expect(parsePath("/admin").page).toBe("admin");
+    expect(parsePath("/privacy").page).toBe("privacy");
     expect(parsePath("/scouter").page).toBe("home");  // 환산 채우기 안내 화면은 뺐다(2026-10-13)
     expect(parsePath("/").page).toBe("home");
     expect(parsePath("/c/").page).toBe("home");
   });
   it("hrefFor는 #이 없고 parsePath와 왕복한다(공백·특수문자 닉네임 포함)", () => {
-    for (const r of [{ page: "character", name: "내 신부 레테", tab: "calc" }, { page: "calc" }, { page: "home" }, { page: "admin" }]) {
+    for (const r of [{ page: "character", name: "내 신부 레테", tab: "calc" }, { page: "calc" }, { page: "home" }, { page: "admin" }, { page: "privacy" }]) {
       const href = hrefFor(r);
       expect(href).not.toContain("#");
       const [path, search = ""] = href.split("?");
