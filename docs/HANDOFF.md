@@ -47,7 +47,7 @@
 - AI 추적(2026-10-17, `agent/tracing.py`): LANGFUSE_PUBLIC_KEY·LANGFUSE_SECRET_KEY(·LANGFUSE_BASE_URL)가 있으면 Langfuse로
   대화(agent)·모델 호출(generation)·도구(tool)를 보낸다. user_id는 'admin' 또는 날짜별 해시. 키가 없으면 아무것도 안 한다
 - (2026-10-13 끝남: MapleScouter 자동 채우기 삭제 — 운영자 연동 불가 답변)
-- 목표 배율 로드맵의 '지금 배율'은 사용자가 MapleScouter 효율·보스컷에서 보고 손으로 넣는다 — 그 사이트 계산 결과를 입력으로 쓰는 셈이라 회색지대. 우리 엔진 배율로 바꿀지 사용자 결정
+- 목표 실딜 로드맵(2026-12-04 사용자 결정: 우리 계산값으로): 지금 보스 실딜 = 100, 목표는 `target_gain`(+%). MapleScouter 배율 입력칸·패널 보스 칸 삭제 — 보스는 페이지 위쪽 보스. API는 `current_ratio`를 무시한다
 
 ## 클라우드에서 못 하는 것 (이 PC에서 해야 함)
 - 넥슨 API가 필요한 일: 실제 캐릭터 조회, `tools/collect_skill_shares.py`(직업별 딜 지분 수집 — 지금은 레테만 있음),

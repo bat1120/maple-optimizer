@@ -820,20 +820,21 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
                     lambda: service.paths(snap, b, prices.rows(), cooldown_main_pct, events=events))
 
     @app.get("/api/character/{name}/target-roadmap")
-    def target_roadmap(name: str, current_ratio: float, target_ratio: float = 50.0, boss_defense: float = 300.0,
+    def target_roadmap(name: str, target_gain: float = 30.0, boss_defense: float = 300.0,
                        date: str | None = None, sf: str | None = None, miracle: bool = False,
                        spare_price: float | None = None, fragment_price: float | None = None, hexa_sunday: bool = False,
                       spare_by_slot: str | None = None, boss: str | None = None, arcane_force: int | None = None, authentic_force: int | None = None):
-        """목표 배율 로드맵: current_ratio(지금 보스 배율 %, 예: MapleScouter 효율·보스컷) → target_ratio."""
+        """목표 실딜 로드맵(2026-12-04 사용자: 우리 계산값으로): 지금 보스 실딜을 100으로 놓고 target_gain(%)만큼 올리는 순서.
+        전에는 MapleScouter 효율·보스컷의 배율을 사람이 옮겨 넣었다 — 다른 사이트 계산 결과를 입력으로 쓰지 않는다."""
         from engine.market.events import Events
-        if current_ratio <= 0 or target_ratio <= 0:
-            raise ApiError(400, "BAD_RATIO", "배율은 0보다 커야 해요.")
+        if not 0 < target_gain <= 1000:
+            raise ApiError(400, "BAD_GAIN", "목표 실딜 상승은 0보다 크고 1000% 이하로 넣어 주세요.")
         try:
             events = Events.parse(sf, miracle, spare_price, fragment_price, hexa_sunday, spare_by_slot)
         except ValueError as e:
             raise ApiError(400, "BAD_EVENTS", str(e)) from None
         snap, b = pick(load(name, date), boss_defense, boss, arcane_force, authentic_force)
-        return service.target_roadmap(snap, b, prices.rows(), current_ratio, target_ratio, events)
+        return service.target_roadmap(snap, b, prices.rows(), 100.0, 100.0 + target_gain, events)
 
     @app.get("/api/character/{name}/budget-roadmap")
     def budget_roadmap(name: str, budget: float | None = None, steps: int | None = None, boss_defense: float = 300.0,

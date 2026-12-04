@@ -154,9 +154,9 @@ def test_paths_and_target_roadmap_take_boss_id(tmp_path):
     assert p["boss"]["id"] == "kaling-extreme" and p["force"]["damage_pct"] == 70.0
     ser = [x for x in p["all"] if x["path"] == "심볼" and x["region"] == "세르니움"]
     assert all(x["force_gain"] == {"어센틱": x["to_level"] * 10 - 90} for x in ser)
-    t = c.get("/api/character/x/target-roadmap?boss=kaling-extreme&current_ratio=30&target_ratio=40").json()
+    t = c.get("/api/character/x/target-roadmap?boss=kaling-extreme&target_gain=30").json()
     assert t["force"]["required"] == 480
-    assert c.get("/api/character/x/target-roadmap?boss_defense=380&current_ratio=30&target_ratio=40").status_code == 200
+    assert c.get("/api/character/x/target-roadmap?boss_defense=380&target_gain=30").status_code == 200
 
 
 def test_listings_body_accepts_boss_id(tmp_path):

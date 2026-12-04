@@ -463,7 +463,7 @@ export default function Character({ route }) {
               <Fold title="방어구 세트 조합 — 카루타·앱솔·아케인·에테르넬"><ArmorSetsPanel key={`as-${settings?.stars?.join()}`} name={name} defense={calcDefense} autoLoad stars={settings?.stars} /></Fold>
               <Fold title="다른 템으로 갈아타기 — 세트 효과까지"><SwapsPanel key={`sw-${settings?.stars?.join()}`} name={name} defense={calcDefense} autoLoad stars={settings?.stars} /></Fold>
               <Fold title="다음에 키울 유니온 공격대원·링크 스킬"><UnionRaidersPanel name={name} defense={calcDefense} autoLoad /></Fold>
-              <Fold title="목표 보스 배율까지의 순서"><TargetRoadmapPanel name={name} defense={calcDefense} /></Fold>
+              <Fold title="목표 실딜까지의 순서"><TargetRoadmapPanel name={name} defense={calcDefense} /></Fold>
             </div>
           )}
           {tab === "calc" && <CalcPanels items={summary?.equipment_presets?.[String(summary.active_setting?.equipment)] || null} />}

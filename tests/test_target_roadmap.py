@@ -67,13 +67,18 @@ def test_api_and_agent_tool(tmp_path):
     from agent.tools import TOOL_DEFS, ToolBox
     from server.app import create_app
     c = TestClient(create_app(lambda n, d: bundle("레테"), str(tmp_path / "c.sqlite3")))
-    r = c.get("/api/character/x/target-roadmap?current_ratio=34.52&target_ratio=40").json()
+    r = c.get("/api/character/x/target-roadmap?target_gain=15").json()
     assert r["steps"] and r["steps"][0]["cost_text"] and r["scouter"]["fields"]
-    assert c.get("/api/character/x/target-roadmap?current_ratio=0").status_code == 400
+    assert r["current_ratio"] == 100.0 and r["target_ratio"] == 115.0      # 지금 실딜 = 100(우리 계산값, 2026-12-04)
+    assert "다른 계산기의 배율이 아니에요" in r["note"]
+    assert c.get("/api/character/x/target-roadmap?target_gain=0").status_code == 400
+    old = c.get("/api/character/x/target-roadmap?current_ratio=34.52&target_ratio=40").json()   # 옛 MapleScouter 배율은 쓰지 않는다
+    assert old["current_ratio"] == 100.0
     assert "target_roadmap" in {t["name"] for t in TOOL_DEFS}
     box = ToolBox(lambda name, date=None: snapshot(bundle("레테")))
-    out = box.run("target_roadmap", {"name": "x", "current_ratio": 34.52, "target_ratio": 40})
-    assert out["steps"] and "scouter" not in out
+    out = box.run("target_roadmap", {"name": "x", "target_gain_pct": 15})
+    assert out["steps"] and "scouter" not in out and out["target_ratio"] == 115.0
+    assert "error" in box.run("target_roadmap", {"name": "x", "target_gain_pct": 0})
 
 
 def test_crit_rate_below_100_lowers_index():

@@ -403,16 +403,16 @@ describe("character page", () => {
   });
 
   // 2026-10-11 디자인 심사 2회차: 1위가 셋(가격 대비·검색 추천·경로 비교)으로 갈림 → 가격 대비 순위만 펼치고 나머지는 접는다
-  it("업그레이드 탭은 계획만 펼치고, 잠재·에디 순위·검색 추천·경로 비교·목표 배율은 접어 둔다", async () => {
+  it("업그레이드 탭은 계획만 펼치고, 잠재·에디 순위·검색 추천·경로 비교·목표 실딜은 접어 둔다", async () => {
     mockApi();
     render(<Character route={{ page: "character", name: "내신부레테", tab: "upgrade" }} />);
     expect((await screen.findByRole("heading", { name: "내 업그레이드 계획" })).closest("details")).toBeNull();
-    for (const t of ["잠재·에디만 가격 대비 순위로 보기", "실딜만 보고 고르기 — 가격은 안 봐요", "방법별 비교 — 구매·직작·큐브·강화", "목표 보스 배율까지의 순서"]) {
+    for (const t of ["잠재·에디만 가격 대비 순위로 보기", "실딜만 보고 고르기 — 가격은 안 봐요", "방법별 비교 — 구매·직작·큐브·강화", "목표 실딜까지의 순서"]) {
       const d = screen.getByText(t).closest("details");
       expect(d).not.toBeNull();
       expect(d).not.toHaveAttribute("open");
     }
-    for (const h of ["잠재·에디 가격 대비 순위", "경매장 검색 추천", "업그레이드 경로 비교", "목표 배율 로드맵"]) {
+    for (const h of ["잠재·에디 가격 대비 순위", "경매장 검색 추천", "업그레이드 경로 비교", "목표 실딜 로드맵"]) {
       expect(screen.queryByRole("heading", { name: h })).toBeNull();   // 펼치기 전엔 그리지도, 계산하지도 않는다
     }
   });

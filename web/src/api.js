@@ -151,7 +151,6 @@ export const getVisionDataset = () => request("/api/vision/dataset");
 export const postVisionScore = (body) => post("/api/vision/score", body);
 export const postVisionScoreReset = () => post("/api/vision/score/reset", {});
 
-// 목표 보스 배율 로드맵: { current, target, fragmentMan }
 // 다른 템으로 갈아타기(2026-11-13): 부위마다 다른 템(세트)을 끼면 실딜과 손익분기
 // 방어구 세트 조합(2026-11-16): 카루타·앱솔·아케인·에테르넬을 칸마다 맞췄을 때 실딜(3카5앱 같은 조합)
 export function getArmorSets(name, bossDefense = 300, starforce = 18) {
@@ -193,8 +192,8 @@ export function getBudgetRoadmap(name, bossDefense = 300, budget = null, steps =
   return request(`${base(name)}/budget-roadmap?${q}`);
 }
 
-export function getTargetRoadmap(name, bossDefense = 300, { current, target, fragmentMan } = {}) {
-  const q = new URLSearchParams({ ...bossQuery(bossDefense), current_ratio: String(current), target_ratio: String(target) });
+export function getTargetRoadmap(name, bossDefense = 300, { gain, fragmentMan } = {}) {
+  const q = new URLSearchParams({ ...bossQuery(bossDefense), target_gain: String(gain) });
   const frag = Number(fragmentMan);
   if (frag > 0) q.set("fragment_price", String(Math.round(frag * 1e4)));
   return request(`${base(name)}/target-roadmap?${q}`);

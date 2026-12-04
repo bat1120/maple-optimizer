@@ -479,7 +479,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
         extra = {"pct": StatBlock(), **d} if extra is None else {"pct": extra["pct"], "nopct": extra["nopct"] + d["nopct"]}
     steps = [{**s, "cost_text": meso_text(s["cost"]), "total_cost_text": meso_text(s["total_cost"])} for s in r["steps"]]
     eq = sum(1 for s in r["steps"] if s["path"] in ("큐브", "스타포스", "HEXA 스탯", "HEXA 스탯 종류", "심볼"))
-    scouter = (scouter_delta_multi(snap, chosen, r["changed"], extra, label=f"목표 {target_ratio:g}% 로드맵")
+    scouter = (scouter_delta_multi(snap, chosen, r["changed"], extra, label=f"목표 실딜 +{target_ratio / current_ratio * 100 - 100:g}% 로드맵")
                if (r["changed"] or extra) else None)
     hexa_core = [s for s in r["steps"] if s["path"] == "HEXA 코어"]
     mult_core = 1.0
@@ -493,7 +493,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "scouter": scouter, "hexa_core_multiplier": mult_core, "skipped_first": r["skipped_first"], "skipped_key": r.get("skipped_key"),
             "cube_candidates": r["cube_candidates"],
             "note": ("스페어 값·썬데이 이벤트·추옵(환생의 불꽃)은 아직 로드맵에 넣지 않아요 — 실제 비용은 이보다 클 수 있어요. "
-                     "배율은 실딜 %만큼 비례해서 오른다고 본 추정이에요(레벨 보정은 그대로, 포스 보정은 고른 보스의 요구 포스로 계산 — 심볼로 포스가 오르면 실딜에 들어가요). 스타포스는 한 성씩, 심볼은 한 레벨씩 이어서"
+                     "숫자는 지금 보스 실딜을 100으로 놓은 우리 계산값이에요 — 다른 계산기의 배율이 아니에요(레벨 보정은 그대로, 포스 보정은 고른 보스의 요구 포스로 계산 — 심볼로 포스가 오르면 실딜에 들어가요). 스타포스는 한 성씩, 심볼은 한 레벨씩 이어서"
                      "(심볼 비용은 강화 메소만 — 심볼 개수는 단계마다 따로), "
                      "큐브·HEXA는 부위·코어마다 한 단계. 경매장 구매는 넣지 않았어요. 변화량 복사에는 HEXA 코어가 빠져요"
                      "(입력칸이 없어요) — 그 몫은 hexa_core_multiplier.")}

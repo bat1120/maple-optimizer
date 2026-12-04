@@ -59,11 +59,10 @@ TOOL_DEFS = [
     {"name": "upgrade_paths", "description": "'뭐부터 올려', 구매·직작·큐브·스타포스 중 무엇을 할지 추천할 때 먼저 쓴다. 업그레이드 경로 비교: 구매(관측 매물)·직작(매물+큐브)·지금 템 큐브·스타포스(from_star→to_star, 파괴 시 스페어 비용 제외, expected_destroys=평균 파괴 횟수)를 억당 실딜(per_100m)로 정렬한다. 세트 효과 변화(set_change)가 실딜에 들어가 있다. best_by_slot은 부위별 최선 경로. sold=true는 체결 시세, false는 호가. cost_text를 그대로 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "boss_defense": {"type": "number"},
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
-    {"name": "target_roadmap", "description": "목표 보스 배율 로드맵: 지금 배율(current_ratio, 예: MapleScouter 효율·보스컷의 익스트림 스우 34.52)에서 목표(target_ratio, 예: 50)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA). 단계마다 ratio_after·total_cost_text. 배율은 실딜 비례 추정 — 숫자는 결과에서만 인용.",
-     "input_schema": {"type": "object", "properties": {"name": _NAME, "current_ratio": {"type": "number"},
-                                                       "target_ratio": {"type": "number"},
+    {"name": "target_roadmap", "description": "목표 실딜 로드맵: 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
+     "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"}},
-                      "required": ["name", "current_ratio", "target_ratio"]}},
+                      "required": ["name", "target_gain_pct"]}},
     {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것. 경매장 구매는 들어 있지 않다(매물은 화면으로 받아 evaluate_listings).",
      "input_schema": {"type": "object", "properties": {"name": _NAME,
                                                        "budget": {"type": "integer", "description": "메소 정수(50억 → 5000000000). 사용자가 말한 금액"}},
@@ -271,10 +270,12 @@ class ToolBox:
         observed = self._observed()
         return self._market_status(service.paths(self._load(name), boss_defense, observed, cooldown_main_pct), observed)
 
-    def _target_roadmap(self, name, current_ratio, target_ratio, fragment_price=None):
+    def _target_roadmap(self, name, target_gain_pct, fragment_price=None):
         from engine.market.events import Events
-        r = service.target_roadmap(self._load(name), 300.0, self._market() if self._market else None, current_ratio,
-                                   target_ratio, Events(fragment_price=fragment_price or 0.0))
+        if not isinstance(target_gain_pct, (int, float)) or isinstance(target_gain_pct, bool) or not 0 < target_gain_pct <= 1000:
+            return {"error": "target_gain_pct는 0보다 크고 1000 이하인 숫자(%)"}
+        r = service.target_roadmap(self._load(name), 300.0, self._market() if self._market else None, 100.0,
+                                   100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0))
         r.pop("scouter", None)
         return r
 
