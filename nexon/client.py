@@ -202,12 +202,15 @@ def _power_of(stat: dict | None) -> int | None:
 
 
 def find_setting_power(client: "NexonClient", name: str, equipment: int, hyper: int, ability: int, today: dt.date,
-                       days: int = 30, checks: int = 4) -> dict | None:
+                       days: int = 30, checks: int = 8) -> dict | None:
     """그 세팅(장비·하이퍼·어빌 프리셋)을 끼고 있던 가장 최근 날의 인게임 전투력 — 넥슨이 준 값 그대로(계산하지 않는다).
 
     2026-11-30 사용자: 화면의 큰 숫자가 보스 세팅 '스탯공격력'(1억 3,342만)이었다 — 전투력이어야 한다. 세팅별 전투력은 넥슨이 주지 않고,
     공식(스탯 × 공마 × 데미지 × 크뎀)으로 계산하면 같은 캐릭터의 사냥·보스 기록 사이에서 7~15% 어긋났다(스탯창에 버프·스킬이 섞인다).
-    그래서 지난 days일의 전투력(하루 1번 호출)을 보고, 높은 날부터 그날의 프리셋 번호(3번 호출)가 같은지 확인한다.
+    그래서 지난 days일의 전투력(하루 1번 호출)을 보고, 최근 날부터 그날의 프리셋 번호가 같은지 확인한다.
+    2026-12-04 사용자('행복누림공익 전투력 왜 저래'): 예전엔 전투력이 '높은' 날부터 봐서, 같은 프리셋이라도 그 뒤 장비를 바꾼 캐릭터에
+    지금은 없는 장비의 기록(11월 11일 1억 2,246만 — 에테르넬 17성 4칸이 지금은 아케인 0성)을 보여 줬다. 최근 기록이 지금 장비에 가깝다.
+    같은 전투력이 이어진 날들은 한 번만 본다(값마다 가장 최근 날). 장비 프리셋을 먼저 보고 다를 때는 하이퍼·어빌을 부르지 않는다.
     돌려주는 값: {"value", "date"} 또는 None(그 기간에 그 세팅으로 나온 날이 없음). 호출: days + 1 + checks × 3 이하."""
     ocid = client.get_ocid(name)
     seen: dict[int, dt.date] = {}                       # 전투력 → 그 값이 찍힌 가장 최근 날
@@ -221,20 +224,18 @@ def find_setting_power(client: "NexonClient", name: str, equipment: int, hyper: 
             continue                                    # 어제 자료가 아직 없거나 캐릭터를 만들기 전
         if cp and cp not in seen:
             seen[cp] = day
-    for cp in sorted(seen, reverse=True)[:checks]:      # 보스 세팅이면 전투력이 높다 — 높은 날부터 확인한다
-        day = seen[cp]
+    for cp, day in sorted(seen.items(), key=lambda kv: kv[1], reverse=True)[:checks]:   # 최근 날부터
         try:
             eq = (client.get("character/item-equipment", ocid, day) or {}).get("preset_no")
+            if int(eq) != equipment:
+                continue
             hy = (client.get("character/hyper-stat", ocid, day) or {}).get("use_preset_no")
             ab = (client.get("character/ability", ocid, day) or {}).get("preset_no")
+            same = (int(hy), int(ab)) == (hyper, ability)
         except RateLimited:
             raise
-        except (NexonError, ValueError):
+        except (NexonError, ValueError, TypeError):
             continue
-        try:
-            same = (int(eq), int(hy), int(ab)) == (equipment, hyper, ability)
-        except (TypeError, ValueError):
-            same = False
         if same:
             return {"value": cp, "date": day.isoformat()}
     return None

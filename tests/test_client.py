@@ -142,6 +142,30 @@ def test_request_pacing_holds_across_threads():
     assert stamps[-1] - stamps[0] >= 0.05 * 5 * 0.9
 
 
+def test_find_setting_power_prefers_the_latest_record_over_an_older_higher_one():
+    """2026-12-04 실측(행복누림공익, 장비1·하이퍼3·어빌1): 11월 11일 1억 2,246만(에테르넬 17성 4칸) → 그 뒤 장비를 바꿔 같은 프리셋이
+    11월 25일 7,749만, 12월 1일 6,470만. 화면은 11월 11일 값을 보여 줬다 — 지금 장비에 가까운 12월 1일 값이어야 한다."""
+    from nexon.client import find_setting_power
+    today = dt.date(2026, 12, 4)
+    days = {"2026-12-03": (53603476, 2), "2026-12-02": (53603476, 2), "2026-12-01": (64701507, 1), "2026-11-30": (47200386, 2),
+            "2026-11-25": (77494325, 1), "2026-11-11": (122468433, 1), "2026-11-08": (122403310, 1)}
+
+    def handler(req):
+        path, q = req.url.path.rsplit("/v1/", 1)[1], dict(req.url.params)
+        if path == "id":
+            return httpx.Response(200, json={"ocid": "abc"})
+        row = days.get(q.get("date"))
+        if path == "character/stat":
+            return httpx.Response(200, json={"final_stat": [{"stat_name": "전투력", "stat_value": str(row[0])}] if row else []})
+        if row is None:
+            return httpx.Response(200, json={})
+        return httpx.Response(200, json={"character/item-equipment": {"preset_no": row[1], "item_equipment": [{}]},
+                                         "character/hyper-stat": {"use_preset_no": "3"},
+                                         "character/ability": {"preset_no": 1}}[path])
+
+    assert find_setting_power(make_client(handler), "x", 1, 3, 1, today) == {"value": 64701507, "date": "2026-12-01"}
+
+
 def test_find_setting_power_returns_the_latest_days_record_worn_with_that_setting():
     """2026-11-30 사용자: 큰 숫자는 보스 세팅 '전투력'이어야 한다. 세팅별 전투력은 넥슨이 주지 않아, 지난 날들의 전투력 기록에서
     그 세팅(장비·하이퍼·어빌 프리셋)을 끼고 있던 가장 최근 날을 찾는다(실측: 내신부레테 2·3·2 → 11월 17일 1억 7,768만)."""
@@ -170,9 +194,12 @@ def test_find_setting_power_returns_the_latest_days_record_worn_with_that_settin
 
     c = make_client(handler)
     assert find_setting_power(c, "x", 2, 3, 2, today) == {"value": 177685644, "date": "2026-11-17"}
-    assert calls.count("character/stat") == 30 and calls.count("character/item-equipment") == 2      # 높은 날부터: 20일(다름) → 17일(같음)
+    # 최근 날부터: 28일(장비 1 — 다름) → 20일(장비 3 — 다름) → 17일(같음). 장비가 다르면 하이퍼·어빌은 부르지 않는다
+    assert calls.count("character/stat") == 30 and calls.count("character/item-equipment") == 3
+    assert calls.count("character/hyper-stat") == 1 and calls.count("character/ability") == 1
     assert find_setting_power(c, "x", 3, 1, 1, today) is None                                       # 그 세팅으로 나온 날이 없다
-    assert find_setting_power(c, "x", 1, 1, 1, today) == {"value": 95404621, "date": "2026-11-05"}  # 같은 값이 여러 날이면 그 값이 처음 보인(가장 최근) 날… 값이 다르면 높은 쪽부터
+    # 같은 세팅이 여러 날이면 전투력이 높은 날이 아니라 가장 최근 날(2026-12-04: 높은 쪽을 고르면 예전 장비의 기록이 나왔다)
+    assert find_setting_power(c, "x", 1, 1, 1, today) == {"value": 95378865, "date": "2026-11-28"}
 
     def limited(req):
         return httpx.Response(200, json={"ocid": "abc"}) if req.url.path.endswith("/id") else err(429, "OPENAPI00007")
