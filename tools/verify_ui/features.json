@@ -380,6 +380,40 @@
           "js": "[...document.querySelectorAll('tr')].filter((r) => r.textContent.includes('이 지역 보스가 아니라')).every((r) => !r.textContent.includes('세르니움'))"
         }
       ]
+    },
+    {
+      "id": "target-roadmap",
+      "title": "목표 실딜 로드맵은 우리 계산값(지금=100)으로 +30%까지 쌓는다 — 다른 사이트 배율 입력칸이 없다",
+      "devices": [
+        "pc"
+      ],
+      "url": "/c/{character}?tab=upgrade",
+      "ready": "[...document.querySelectorAll('details summary')].some((x) => x.textContent.includes('목표 실딜까지'))",
+      "steps": [
+        {
+          "js": "(() => { const d = [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent.includes('목표 실딜까지')); d.open = true; d.dispatchEvent(new Event('toggle')); })()",
+          "wait": "[...document.querySelectorAll('button')].some((b) => b.textContent.includes('로드맵 만들기'))",
+          "timeout": 10
+        },
+        {
+          "js": "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('로드맵 만들기')).click()",
+          "wait": "!!document.querySelector('table[aria-label=\"목표 실딜 로드맵\"] tbody tr')",
+          "timeout": 90
+        },
+        {
+          "js": "document.querySelector('table[aria-label=\"목표 실딜 로드맵\"]').closest('details').scrollIntoView({ block: 'start' })"
+        }
+      ],
+      "expect": [
+        {
+          "what": "지금 배율(다른 사이트 값) 입력칸이 없다",
+          "js": "!document.querySelector('input[aria-label=\"지금 배율(%)\"]')"
+        },
+        {
+          "what": "목표는 '+30.00%'로, 누적 실딜은 +%로 보인다",
+          "js": "(() => { const t = document.querySelector('table[aria-label=\"목표 실딜 로드맵\"]'); return t.closest('section').textContent.includes('목표 +30.00%') && /^[+]/.test(t.querySelector('tbody tr td:nth-child(5)').textContent); })()"
+        }
+      ]
     }
   ]
 }
