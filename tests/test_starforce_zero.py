@@ -100,3 +100,20 @@ def test_step_by_step_from_zero_equals_one_jump():
         it, _ = apply_star(it, star)
     assert {k: it.sf_option[k] for k in K.values()} == {k: jump[k] for k in K.values()}
     assert jump["DEX"] == jump["LUK"] == 159 and jump["STR"] == jump["INT"] == 119   # 픽스처 에테르넬 시프케이프 22성 실측과 같은 모양
+
+
+def test_budget_plan_takes_a_zero_star_armor_past_15():
+    """0성 방어구를 한 성씩만 보면 16·17성 공격력을 못 보고 12~14성에서 멈췄다(2026-12-04 운영). 17성까지 한 번에 가는 목표도 견준다."""
+    from helpers import bundle
+    from nexon.convert import snapshot
+    from server import service
+    b = copy.deepcopy(bundle("제논"))
+    eq = b["character/item-equipment"]
+    for key in ("item_equipment", "item_equipment_preset_1", "item_equipment_preset_2", "item_equipment_preset_3"):
+        for r in eq.get(key) or []:
+            if r["item_equipment_slot"] == "망토":
+                r["starforce"], r["item_starforce_option"] = "0", {}
+    r = service.budget_roadmap(snapshot(b), 300.0, [], 100e8)
+    cape = [s for s in r["steps"] if s["path"] == "스타포스" and s["slot"] == "망토"]
+    assert cape and max(s["to_star"] for s in cape) >= 17
+    assert not r["left_text"].startswith("-")              # 예산을 넘지 않는다

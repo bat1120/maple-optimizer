@@ -3,7 +3,7 @@
 - 배율(예: MapleScouter 효율·보스컷의 익스트림 스우 34.52%)은 사용자가 넣는다 — 우리 엔진은 상대 실딜만 계산하므로
   '배율은 실딜 %만큼 비례해서 오른다'고 본다(레벨 보정은 그대로, 포스 보정은 고른 보스·심볼 포스로 계산)
 - 후보: 큐브(부위·잠재/에디마다 효율이 가장 좋은 단계 1개), HEXA 코어(다음 1레벨), HEXA 스탯(코어마다 1개),
-  스타포스(같은 부위를 한 성씩 이어서 — 고를 때마다 지금 상태 기준으로 실딜·비용을 다시 계산),
+  스타포스(같은 부위를 한 성씩 이어서 — 2026-12-04부터 17성 아래면 17성까지 여러 성을 한 번에 가는 목표도 견준다 — 고를 때마다 지금 상태 기준으로 실딜·비용을 다시 계산),
   심볼(2026-10-11: 같은 심볼을 한 레벨씩 이어서 — 비용은 강화 메소, 실딜은 그때까지 오른 심볼 스탯·포스 기준으로 다시)
 - (2026-10-17) 후보는 고르기 직전에 지금 상태 기준으로 다시 잰다(지연 탐욕) — 처음 상태 실딜을 그대로 곱하면
   같은 칸(보공·주스탯%)을 채울수록 줄어드는 효과가 빠져 '도달'을 거짓으로 보였다. 배율은 고른 변경을 모두 적용해 다시 잰 값.
@@ -26,6 +26,9 @@ from engine.market.symbol_paths import extra_of, step as symbol_step
 from engine.stats import hexa as H
 from engine.stats.jobs import job_profile
 from engine.stats.model import StatBlock
+
+
+SF_LOOKAHEAD_TO = 17   # 스타포스 후보: 17성 아래면 17성까지 한 번에 가는 목표도 본다(한 성 = 기존)
 
 
 def apply_star(it, target: int):
@@ -119,19 +122,30 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                                     key=lambda p: p["per_100m"], reverse=True)
 
     def sf_candidate(slot):
+        """다음 한 성, 17성 아래면 17성까지의 목표 중 억당 최고(2026-12-04: 0성 템을 한 성씩만 보면 12~14성에서 멈췄다 —
+        한 성씩의 효율은 낮아도 16·17성의 공격력까지 합치면 경로 비교의 0→17성처럼 효율이 높다)."""
         it = raw[slot]
-        if not eligible(it) or it.starforce + 1 > max_star(it.level):
+        top = min(max_star(it.level), max(it.starforce + 1, SF_LOOKAHEAD_TO))
+        if not eligible(it) or it.starforce + 1 > top:
             return None
-        new, g = apply_star(it, it.starforce + 1)
-        if new is None:
-            return None
-        d = (index_of({**raw, slot: new}) / index_of() - 1) * 100
-        t = expected_totals(it.level, it.starforce, it.starforce + 1, events.starforce(), events.spare_for(slot))
-        if d <= 0 or t["cost"] <= 0:
-            return None
-        return {"slot": slot, "path": "스타포스", "name": it.name, "from_star": it.starforce, "to_star": it.starforce + 1,
-                "cost": t["cost"], "delta_pct": d, "per_100m": d / (t["cost"] / 1e8), "expected_destroys": t["destroys"],
-                "expected_spares": t["spares"], "gain": g, "_item": new}
+        base = index_of()
+        best = None
+        for target in range(it.starforce + 1, top + 1):
+            new, g = apply_star(it, target)
+            if new is None:
+                continue
+            d = (index_of({**raw, slot: new}) / base - 1) * 100
+            t = expected_totals(it.level, it.starforce, target, events.starforce(), events.spare_for(slot))
+            if d <= 0 or t["cost"] <= 0:
+                continue
+            if budget is not None and out["total_cost"] + t["cost"] > budget:   # 여러 성 한 번에가 남은 돈을 넘으면 그 목표는 빼고 더 가까운 목표를 본다
+                continue
+            c = {"slot": slot, "path": "스타포스", "name": it.name, "from_star": it.starforce, "to_star": target,
+                 "cost": t["cost"], "delta_pct": d, "per_100m": d / (t["cost"] / 1e8), "expected_destroys": t["destroys"],
+                 "expected_spares": t["spares"], "gain": g, "_item": new}
+            if best is None or c["per_100m"] > best["per_100m"]:
+                best = c
+        return best
 
     for slot in raw:
         c = sf_candidate(slot)
@@ -215,6 +229,11 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         if key == prefer:
             prefer = None
         if budget is not None and out["total_cost"] + p["cost"] > budget:  # 남은 돈으로 못 산다 → 건너뛰고 다음 효율 후보
+            if p["path"] == "스타포스":                      # 남은 돈 안의 더 가까운 목표가 있으면 그걸로 다시 후보에 둔다
+                c = sf_candidate(p["slot"])
+                if c and c["to_star"] != p["to_star"]:
+                    cands[key] = c
+                    continue
             if out["skipped_first"] is None:
                 out["skipped_first"] = {k: v for k, v in p.items() if not k.startswith("_")}
                 out["skipped_key"] = key
@@ -249,14 +268,14 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             c = symbol_candidate(sym)
             if c:
                 cands[("심볼", sym["name"])] = c
-        if p["path"] in ("스타포스", "큐브"):  # 이 부위의 다음 한 성(지금 상태 기준으로 다시)
+        out["total_cost"] += p["cost"]                  # 다음 스타포스 후보가 남은 돈을 보도록 먼저 더한다
+        if p["path"] in ("스타포스", "큐브"):  # 이 부위의 다음 목표(지금 상태 기준으로 다시)
             c = sf_candidate(p["slot"])
             if c:
                 cands[("스타포스", p["slot"])] = c
             else:
                 cands.pop(("스타포스", p["slot"]), None)
         mult = true_mult()
-        out["total_cost"] += p["cost"]
         step = {k: v for k, v in p.items() if not k.startswith("_")}
         step.update({"ratio_after": current_ratio * mult, "multiplier": mult, "total_cost": out["total_cost"]})
         out["steps"].append(step)
