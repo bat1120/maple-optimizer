@@ -61,7 +61,8 @@ def _table16(name: str, level: int, star: int) -> int | None:
 def _glove_key(it: Item) -> str | None:
     """장갑 1~15성 추가 공격력이 붙는 쪽(직업 공격 종류) — 지금 스타포스 옵션에서 더 큰 쪽."""
     a, m = it.sf_option.get("ATK", 0), it.sf_option.get("MATK", 0)
-    return "ATK" if a > m else "MATK" if m > a else (it.job_attack if it.starforce == 0 else None)
+    # 둘이 같으면(0성, 또는 0성에서 한 성씩 올려 보너스 성 전인 템) 직업 공격 종류 — 2026-12-04: 0→4성 뒤 5성에서 멈췄다
+    return "ATK" if a > m else "MATK" if m > a else it.job_attack
 
 
 def cumulative(it: Item, star: int) -> dict[str, float] | None:
@@ -115,6 +116,9 @@ def gain(it: Item, target: int) -> dict[str, float] | None:
                 out[k] = d
             continue
         if not v:
+            # 16성부터만 받는 칸(직업 장비의 직업군 밖 기본 스탯 — sf_stat_keys[1])은 아직 0이어도 16성 이후 몫을 받는다(2026-12-04)
+            if k in it.sf_stat_keys[1] and then["STAT"] > max(now["STAT"], _stat(it.level, 15) or 0):
+                out[k] = then["STAT"] - max(now["STAT"], _stat(it.level, 15) or 0)
             continue
         d = then["STAT"] - now["STAT"] if v == now["STAT"] else then["STAT"] - max(now["STAT"], _stat(it.level, 15) or 0)
         if d > 0:

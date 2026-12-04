@@ -72,3 +72,31 @@ def test_zero_star_glove_bonus_goes_to_the_job_attack():
     a, m = gain(item(raw, 288, "ATK"), 17), gain(item(raw, 288, "MATK"), 17)
     assert a["ATK"] == m["MATK"] and a["ATK"] > a["MATK"]
     assert gain(item(raw, 288, None), 17) is None           # 직업 공격 종류를 모르면 계산하지 않는다
+
+
+def test_zero_star_glove_keeps_going_one_star_at_a_time():
+    """로드맵은 한 성씩 올린다 — 0→4성 뒤에도 장갑 5성 보너스가 직업 공격 종류로 계산돼야 한다(2026-12-04 운영: 4성에서 멈췄다)."""
+    from engine.market.target_roadmap import apply_star
+    raw = {"item_equipment_slot": "장갑", "item_equipment_part": "장갑", "item_name": "아케인셰이드 시프글러브", "starforce": "0",
+           "item_base_option": {"dex": "40", "luk": "40", "base_equipment_level": "200"}, "item_starforce_option": {},
+           "scroll_upgradeable_count": "7"}
+    it = item(raw, 288, "ATK")
+    for star in range(1, 18):
+        it, g = apply_star(it, star)
+        assert it is not None, star
+    assert it.sf_option["ATK"] > it.sf_option["MATK"]
+    assert it.sf_option["DEX"] == gain(item(raw, 288, "ATK"), 17)["DEX"]
+
+
+def test_step_by_step_from_zero_equals_one_jump():
+    """0성 망토(시프: 1~15성은 DEX·LUK, 16성부터 네 스탯)를 한 성씩 22성까지 올린 값 = 0→22 한 번에 = 실측 모양."""
+    from engine.market.target_roadmap import apply_star
+    raw = {"item_equipment_slot": "망토", "item_equipment_part": "망토", "item_name": "에테르넬 시프케이프", "starforce": "0",
+           "item_base_option": {"str": "35", "dex": "35", "int": "35", "luk": "35", "base_equipment_level": "250"},
+           "item_starforce_option": {}, "scroll_upgradeable_count": "7"}
+    jump = gain(item(raw, 288, "ATK"), 22)
+    it = item(raw, 288, "ATK")
+    for star in range(1, 23):
+        it, _ = apply_star(it, star)
+    assert {k: it.sf_option[k] for k in K.values()} == {k: jump[k] for k in K.values()}
+    assert jump["DEX"] == jump["LUK"] == 159 and jump["STR"] == jump["INT"] == 119   # 픽스처 에테르넬 시프케이프 22성 실측과 같은 모양
