@@ -347,6 +347,39 @@
           "js": "document.querySelector('.flow-steps li[aria-current=step] .flow-no')?.textContent.trim() === '3'"
         }
       ]
+    },
+    {
+      "id": "symbol-region-boss",
+      "title": "세렌을 고르면 세르니움 11레벨 단계에 '실딜에 넣었어요'가 붙는다(데미지 +20%)",
+      "devices": [
+        "pc"
+      ],
+      "url": "/c/{character}?tab=upgrade",
+      "ready": "!!document.querySelector('select option[value=\"seren-hard-1\"]')",
+      "steps": [
+        {
+          "js": "(() => { const s = [...document.querySelectorAll('select')].find((x) => x.querySelector('option[value=\"seren-hard-1\"]')); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'seren-hard-1'); s.dispatchEvent(new Event('change', { bubbles: true })); })()",
+          "wait": "true"
+        },
+        {
+          "js": "(() => { const d = [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent.includes('방법별 비교')); d.open = true; d.dispatchEvent(new Event('toggle')); })()",
+          "wait": "[...document.querySelectorAll('td')].some((t) => t.textContent.includes('고른 보스라 실딜에 넣었어요'))",
+          "timeout": 40
+        },
+        {
+          "js": "[...document.querySelectorAll('td')].find((t) => t.textContent.includes('고른 보스라 실딜에 넣었어요')).scrollIntoView({ block: 'center' })"
+        }
+      ],
+      "expect": [
+        {
+          "what": "세르니움 11레벨 줄에만 '고른 보스라 실딜에 넣었어요'가 붙는다",
+          "js": "(() => { const rows = [...document.querySelectorAll('tr')].filter((r) => r.textContent.includes('고른 보스라 실딜에 넣었어요')); return rows.length >= 1 && rows.every((r) => r.textContent.includes('세르니움')); })()"
+        },
+        {
+          "what": "다른 지역 11레벨 줄은 '이 지역 보스가 아니라'로 남는다",
+          "js": "[...document.querySelectorAll('tr')].filter((r) => r.textContent.includes('이 지역 보스가 아니라')).every((r) => !r.textContent.includes('세르니움'))"
+        }
+      ]
     }
   ]
 }
