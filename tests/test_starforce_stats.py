@@ -54,7 +54,7 @@ def test_not_eligible_special_or_zero_star():
     snap = snapshot(bundle("레테"))
     eq = snap.equipment_presets[snap.active_equipment_preset]
     assert not eligible(eq["무기"])      # 제네시스: 22성 고정
-    assert not eligible(eq["반지1"])     # 0성: 어떤 스탯에 붙는지 모른다
+    assert not eligible(eq["반지1"])     # 0성 반지(글로리온 링: 업그레이드 칸 없음) — 0성 방어구·장신구는 test_starforce_zero
     assert not eligible(eq["보조무기"])  # 보조무기는 16성 이상 공격력이 표와 다르다
 
 

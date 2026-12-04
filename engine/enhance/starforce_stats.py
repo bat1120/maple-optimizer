@@ -5,7 +5,10 @@
 - 스탯: 1~15성은 레벨과 무관, 16~22성은 레벨 구간별, 23성부터는 더 오르지 않는다
 - 방어구·장신구 공격력·마력: 16성부터 레벨 구간별(둘 다). 장갑은 5·7·9·11·13·14·15성에 직업 공격 종류로 +1
 - 무기 공격력·마력: 1~15성은 성마다 '지금 공격력(순수+주문서+앞 성 상승분) ÷ 50 내림 + 1'(실측 일치), 16성부터 레벨 구간별 표
-- 계산하지 않는 템: 제네시스(22성 고정)·놀장·슈페리얼(타일런트·노바)·보조무기·0성(어느 스탯에 붙는지 모름)·표에 '?'인 구간
+- 계산하지 않는 템: 제네시스(22성 고정)·놀장·슈페리얼(타일런트·노바)·보조무기·표에 '?'인 구간
+- 0성 방어구·장신구(2026-12-04): 스탯 칸은 Item.sf_stat_keys(1~15성 칸, 16성부터 칸 — nexon/convert.py _sf_stat_keys).
+  픽스처 스타포스 템을 0성으로 되돌려 '0성 → 지금 성' 예측이 실측 스타포스 옵션과 맞는지 tests/test_starforce_zero.py가 본다.
+  0성 무기·반지와 업그레이드 칸이 없는 템은 계산하지 않는다. 장갑 추가 공격력은 직업 공격 종류로
 """
 import json
 import math
@@ -33,8 +36,11 @@ def _kind(it: Item) -> str:
 
 def eligible(it: Item) -> bool:
     from engine.enhance.fixed import fixed_reason
-    return (it.starforce > 0 and not it.amazing and not it.name.startswith(_SKIP_NAMES) and fixed_reason(it) is None
-            and it.slot.rstrip("0123456789") not in _SKIP_SLOTS and any(it.sf_option.get(k) for k in STATS))
+    # 0성: 업그레이드 칸이 있는 방어구·장신구만(무기·반지 제외 — 0성 반지는 픽스처에서 강화된 적 없는 이벤트·특수 반지뿐)
+    zero = (it.starforce == 0 and any(it.sf_stat_keys) and it.upgrade_slots > 0 and _kind(it) != "무기"
+            and not it.slot.startswith("반지"))
+    return ((it.starforce > 0 or zero) and not it.amazing and not it.name.startswith(_SKIP_NAMES) and fixed_reason(it) is None
+            and it.slot.rstrip("0123456789") not in _SKIP_SLOTS and (zero or any(it.sf_option.get(k) for k in STATS)))
 
 
 def _stat(level: int, star: int) -> int | None:
@@ -55,7 +61,7 @@ def _table16(name: str, level: int, star: int) -> int | None:
 def _glove_key(it: Item) -> str | None:
     """장갑 1~15성 추가 공격력이 붙는 쪽(직업 공격 종류) — 지금 스타포스 옵션에서 더 큰 쪽."""
     a, m = it.sf_option.get("ATK", 0), it.sf_option.get("MATK", 0)
-    return "ATK" if a > m else "MATK" if m > a else None
+    return "ATK" if a > m else "MATK" if m > a else (it.job_attack if it.starforce == 0 else None)
 
 
 def cumulative(it: Item, star: int) -> dict[str, float] | None:
@@ -101,6 +107,13 @@ def gain(it: Item, target: int) -> dict[str, float] | None:
     out: dict[str, float] = {}
     for k in STATS:
         v = it.sf_option.get(k, 0)
+        if it.starforce == 0:                            # 0성: 1~15성 몫은 낮은 칸, 16성부터 몫은 높은 칸에
+            low_keys, high_keys = it.sf_stat_keys
+            low = _stat(it.level, min(target, 15)) or 0
+            d = (low if k in low_keys else 0) + ((then["STAT"] - low) if k in high_keys else 0)
+            if d > 0:
+                out[k] = d
+            continue
         if not v:
             continue
         d = then["STAT"] - now["STAT"] if v == now["STAT"] else then["STAT"] - max(now["STAT"], _stat(it.level, 15) or 0)

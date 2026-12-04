@@ -41,6 +41,12 @@ class Item:
     # 추옵 재설정 경로용(2026-10-11): 지금 추옵(item_add_option, (키, %여부) → 값)과 순수 공격력·마력(item_base_option)
     add_option: dict = field(default_factory=dict)
     base_attack: dict[str, float] = field(default_factory=dict)
+    # 0성 템 스타포스 경로용(2026-12-04): (1~15성 스탯 칸, 16성부터 스탯 칸). 직업 장비는 1~15성이 그 직업군 두 스탯,
+    # 16성부터 기본·주문서에 0이 아닌 칸. 공용 장비는 둘 다 네 스탯. 추옵에만 있는 칸은 받지 않는다.
+    # 장갑 추가 공격력이 붙는 쪽 = 직업 공격 종류. 실측 검산은 tests/test_starforce_zero.py
+    sf_stat_keys: tuple = ((), ())
+    upgrade_slots: int = 0       # 주문서 업그레이드 칸(쓴 칸 + 남은 칸 + 복구 가능 칸). 0이면 스타포스를 못 한다고 본다
+    job_attack: str | None = None
 
 
 @dataclass

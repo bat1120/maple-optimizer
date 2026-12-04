@@ -31,7 +31,10 @@ export function stepLabel(s) {
 export const HOW = { 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경" };
 const how = (s) => (s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
   : HOW[s.path] || (String(s.path).startsWith("HEXA") ? "게임에서 HEXA 강화" : s.path));
-const stepSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
+// 0성 템 스타포스(2026-12-04): 어느 스탯에 붙는지 실측 규칙으로 정했다 — 가정을 줄에 적는다
+const ZERO_SF = "0성 템 — 스탯은 실측 규칙으로 계산";
+const stepSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}`
+  : s.path === "스타포스" && s.from_star === 0 ? `${s.slot} · ${ZERO_SF}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
   : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억" : null);
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
 

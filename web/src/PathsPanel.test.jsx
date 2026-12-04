@@ -55,6 +55,17 @@ describe("paths panel", () => {
     expect(row).toHaveTextContent("스페어 0.50개");
     expect(row).toHaveTextContent("스페어 값 미포함");
   });
+  it("0성 템 스타포스 줄에는 스탯을 실측 규칙으로 계산했다고 적는다(2026-12-04)", async () => {
+    const sf = { slot: "모자", path: "스타포스", name: "에테르넬 시프반다나", from_star: 0, to_star: 17, delta_pct: 3.1,
+                 cost: 2e9, cost_text: "20억", per_100m: 0.15, expected_destroys: 0.1, expected_spares: 0.1, spare_price: 0,
+                 gain: { DEX: 79, LUK: 79 }, set_change: [] };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...PATHS, all: [sf, { ...sf, slot: "벨트", from_star: 17, to_star: 18 }] }));
+    render(<PathsPanel name="내신부레테" defense={300} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "업그레이드 경로 비교" })); });
+    const rows = within(screen.getByRole("table", { name: "업그레이드 경로" })).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("0성 템이라 스탯은 실측 규칙으로 계산했어요");
+    expect(rows[2]).not.toHaveTextContent("실측 규칙");
+  });
   it("이벤트·스페어 값: 고르면 그 조건으로 다시 계산한다(샤이닝 스타포스·파괴 방지·미라클 타임·스페어 억)", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...PATHS, events: { label: "이벤트 없음" } }));
     render(<PathsPanel name="내신부레테" defense={300} />);

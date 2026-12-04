@@ -95,7 +95,7 @@ def _add_texts(block: StatBlock, texts, level: int, excluded: list[str]) -> None
             block.add(line)
 
 
-def item(item_json: dict, level: int) -> Item:
+def item(item_json: dict, level: int, job_attack: str | None = None) -> Item:
     core = (_total_option_block(item_json.get("item_total_option") or {})
             + _total_option_block(item_json.get("item_exceptional_option") or {}))
     excluded: list[str] = []
@@ -124,6 +124,9 @@ def item(item_json: dict, level: int) -> Item:
         excluded=excluded,
         sf_option=_sf_option(item_json.get("item_starforce_option") or {}),
         scroll_attack=_scroll_attack(item_json),
+        sf_stat_keys=_sf_stat_keys(item_json),
+        upgrade_slots=sum(int(num(item_json.get(k))) for k in ("scroll_upgrade", "scroll_upgradeable_count", "scroll_resilience_count")),
+        job_attack=job_attack,
         amazing=item_json.get("starforce_scroll_flag") == "사용",
         tip_stats=_tip_stats(item_json),
         add_option=_add_option(item_json.get("item_add_option") or {}),
@@ -165,6 +168,28 @@ def _add_option(opt: dict) -> dict:
 
 
 _SF_KEYS = {"str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "attack_power": "ATK", "magic_power": "MATK"}
+
+
+_CLASS_STATS = (("시프", ("DEX", "LUK")), ("나이트", ("STR", "DEX")), ("메이지", ("INT", "LUK")), ("아처", ("STR", "DEX")),
+                 ("파이렛", ("STR", "DEX")), ("워리어", ("STR", "DEX")), ("어새신", ("DEX", "LUK")), ("레인져", ("STR", "DEX")),
+                 ("던위치", ("INT", "LUK")), ("원더러", ("STR", "DEX")))
+
+
+def _sf_stat_keys(item_json: dict) -> tuple:
+    """스타포스 스탯이 붙는 칸(2026-12-04, 픽스처 실측으로 맞춤): (1~15성 칸, 16성부터 칸).
+    직업 장비(이름의 시프·나이트·메이지·아처·파이렛…, 또는 기본 스탯이 직업군 두 스탯뿐인 템): 1~15성은 그 직업군 두 스탯, 16성부터는 기본·주문서에 0이 아닌 칸.
+    공용 장비: 둘 다 네 스탯. 추옵에만 있는 스탯은 받지 않는다."""
+    stats = (("str", "STR"), ("dex", "DEX"), ("int", "INT"), ("luk", "LUK"))
+    name = item_json.get("item_name") or ""
+    base, etc = item_json.get("item_base_option") or {}, item_json.get("item_etc_option") or {}
+    pair = next((p for word, p in _CLASS_STATS if word in name), None)
+    if pair is None:                                      # 이름에 직업군이 없어도 기본 스탯이 직업군 두 스탯뿐이면 직업 장비(도전자·매지션 심볼)
+        own = tuple(k for src, k in stats if num(base.get(src)))
+        pair = own if own in {p for _, p in _CLASS_STATS} else None
+    if pair is None:
+        every = tuple(k for _, k in stats)
+        return every, every
+    return pair, tuple(k for src, k in stats if num(base.get(src)) or num(etc.get(src)))
 
 
 def _sf_option(opt: dict) -> dict[str, float]:
@@ -311,17 +336,22 @@ def snapshot(bundle: dict[str, dict]) -> CharacterSnapshot:
     hy = bundle["character/hyper-stat"]
     ab = bundle["character/ability"]
     excluded: list[str] = []
+    from engine.stats.jobs import UnsupportedJob, job_profile
+    try:
+        job_attack = job_profile(basic["character_class"]).attack
+    except UnsupportedJob:                                  # 지원하지 않는 직업이면 장갑 0성 경로만 빠진다
+        job_attack = None
 
     equipment: dict[int, dict[str, Item]] = {}
     for n in (1, 2, 3):
-        items = [item(x, level) for x in eq.get(f"item_equipment_preset_{n}") or []]
+        items = [item(x, level, job_attack) for x in eq.get(f"item_equipment_preset_{n}") or []]
         equipment[n] = {it.slot: it for it in items}
         for it in items:
             excluded.extend(it.excluded)
     # 프리셋을 쓰지 않는 캐릭터는 preset_no가 비거나 프리셋 목록이 null이다 → 현재 착용을 그 프리셋으로 본다.
     active_eq = int(num(eq.get("preset_no"))) or 1
     if not equipment.get(active_eq):
-        current = [item(x, level) for x in eq.get("item_equipment") or []]
+        current = [item(x, level, job_attack) for x in eq.get("item_equipment") or []]
         equipment[active_eq] = {it.slot: it for it in current}
         for it in current:
             excluded.extend(it.excluded)

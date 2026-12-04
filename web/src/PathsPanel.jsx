@@ -163,7 +163,9 @@ export default function PathsPanel({ name, defense, autoLoad = false, showRefres
                   <td className="paths-slot"><ItemIcon src={iconOf(icons, p.name)} size={28} /><span className="muted small">{p.slot}</span></td>
                   <td>{pathLabel(p)}{p.target ? <><br /><span className="muted">{p.target.join(" / ")}</span></> : null}
                     {p.path === "스타포스" ? <><br /><span className="muted">평균 파괴 {p.expected_destroys.toFixed(2)}회 · 스페어 {(p.expected_spares ?? 0).toFixed(2)}개
-                      {p.spare_price ? "(비용에 포함)" : "(스페어 값 미포함 — 흔적 복구 메소만)"}</span></> : null}
+                      {p.spare_price ? "(비용에 포함)" : "(스페어 값 미포함 — 흔적 복구 메소만)"}</span>
+                      {/* 2026-12-04: 0성 템은 스타포스 옵션이 없어 어느 스탯에 붙는지 실측 규칙으로 정한다 — 가정을 화면에 적는다 */}
+                      {p.from_star === 0 ? <><br /><span className="muted small">0성 템이라 스탯은 실측 규칙으로 계산했어요(1~15성은 직업군 두 스탯, 16성부터 기본·주문서 스탯)</span></> : null}</> : null}
                     {p.path === "HEXA 코어" ? <><br /><span className="muted">조각 {p.fragments}개 · 솔 에르다 {p.erda}개 · 딜 지분: {p.share_source}</span></> : null}
                     {p.path === "추옵" ? <><br /><span className="muted">{flameDetail(p)}</span></> : null}
                     {p.path === "HEXA 스탯" ? <><br /><span className="muted">조각 평균 {Math.round(p.fragments).toLocaleString("ko-KR")}개(초기화 메소 포함)</span></> : null}
