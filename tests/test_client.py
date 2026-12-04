@@ -103,10 +103,10 @@ def test_fetch_bundle_calls_all_endpoints():
 
     b = make_client(handler).fetch_bundle("내신부레테")
     # 기본 + 선택(HEXA 스탯·코어) + 6차 스킬 + 연무장(기록이 없으면 결과는 None) — 2026-10-07 HEXA 경로
-    assert list(b) == list(ENDPOINTS) + list(OPTIONAL_ENDPOINTS) + ["character/skill_6", "character/skill_hyperpassive",
+    assert list(b) == list(ENDPOINTS) + list(OPTIONAL_ENDPOINTS) + ["character/skill_6", "character/skill_5", "character/skill_hyperpassive",
                                                                      "battle-practice/result"]
     assert b["battle-practice/result"] is None
-    assert len(paths) == 1 + len(ENDPOINTS) + len(OPTIONAL_ENDPOINTS) + 3  # 6차 스킬 + 하이퍼 패시브(2026-11-29) + 연무장 리플레이 목록
+    assert len(paths) == 1 + len(ENDPOINTS) + len(OPTIONAL_ENDPOINTS) + 4  # 6차 스킬 + 5차 스킬(2026-12-05) + 하이퍼 패시브(2026-11-29) + 연무장 리플레이 목록
 
 
 def test_load_api_key_prefers_env(tmp_path, monkeypatch):

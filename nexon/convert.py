@@ -428,6 +428,10 @@ def snapshot(bundle: dict[str, dict]) -> CharacterSnapshot:
         hexa_skills={s["skill_name"]: {"level": int(num(s.get("skill_level"))), "effect": s.get("skill_effect"),
                                        "next": s.get("skill_effect_next"), "description": s.get("skill_description")}
                      for s in (bundle.get("character/skill_6") or {}).get("character_skill") or []},
+        fifth_skills={s["skill_name"]: {"level": int(num(s.get("skill_level"))), "effect": s.get("skill_effect") or "",
+                                        "description": s.get("skill_description") or ""}
+                      for s in (bundle.get("character/skill_5") or {}).get("character_skill") or []
+                      if s.get("skill_name") and num(s.get("skill_level")) > 0},
         hyper_passives={s["skill_name"]: {"level": int(num(s.get("skill_level"))), "effect": s.get("skill_effect") or ""}
                         for s in (bundle.get("character/skill_hyperpassive") or {}).get("character_skill") or []
                         if s.get("skill_name") and num(s.get("skill_level")) > 0},

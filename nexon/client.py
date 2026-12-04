@@ -174,6 +174,10 @@ class NexonClient:
             out["character/skill_6"] = self._request("character/skill", {"ocid": ocid, "character_skill_grade": "6"})
         except NexonError:
             out["character/skill_6"] = None
+        try:  # 5차 스킬(2026-12-05) — V 강화 코어('X 강화')의 40레벨 방무 20%, 5차 스킬 자체 방무를 스킬별 방무 계산에 쓴다
+            out["character/skill_5"] = self._request("character/skill", {"ocid": ocid, "character_skill_grade": "5"})
+        except NexonError:
+            out["character/skill_5"] = None
         try:  # 하이퍼 패시브(2026-11-29) — 스킬별 방무(이그노어 가드)를 HEXA 스탯 방무 계산에 쓴다
             out["character/skill_hyperpassive"] = self._request("character/skill", {"ocid": ocid, "character_skill_grade": "hyperpassive"})
         except NexonError:

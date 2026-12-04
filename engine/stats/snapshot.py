@@ -77,6 +77,7 @@ class CharacterSnapshot:
     hexa_stat: list = field(default_factory=list)
     hexa_cores: list = field(default_factory=list)  # HEXA 코어 레벨: [{"name", "level", "type", "skills"}]
     hexa_skills: dict = field(default_factory=dict)  # 6차 스킬 이름 → {level, effect, next, description}
+    fifth_skills: dict = field(default_factory=dict)  # 5차 스킬(V 코어) 이름 → {level, effect, description} — 강화 코어 'X 강화' 포함(2026-12-05)
     hyper_passives: dict = field(default_factory=dict)  # 찍은(1레벨 이상) 하이퍼 패시브 이름 → {level, effect}
     own_shares: dict = field(default_factory=dict)   # 본인 최신 연무장 기록의 스킬별 딜 지분(%) — 없으면 비어 있다
     # 심볼 목록(2026-10-11, character/symbol-equipment): [{"name", "kind", "region", "level", "force", "growth",
