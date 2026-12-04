@@ -1,6 +1,6 @@
 /* Hallmark · route: studied-DNA (source: chuchu.gg · maplescouter.com · maple.gg, image mode) · studied: yes
  * paper: oklch(96.4% 0.005 265) · accent: oklch(68% 0.190 45) · display/body: Pretendard Variable
- * axes: light / neutral-grotesque-heavy / orange · 설계: design.md(프로젝트 루트) — 토큰을 바꿀 때는 design.md를 먼저 고친다 */
+ * axes: light / neutral-grotesque-heavy / orange · 2026-12-04 섞기: SPOTTER에서 큰 첫 화면 제목·둥근 모서리·알약 버튼·첫 화면 점 무늬만 가져옴(색·회색 바탕은 유지) · 설계: design.md(프로젝트 루트) — 토큰을 바꿀 때는 design.md를 먼저 고친다 */
 
 :root {
   /* 바탕·카드(라이트) — 연회색 바탕 위 흰 카드 */
@@ -30,8 +30,8 @@
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px;
   /* 글자 눈금 */
   --fs-xs: 0.75rem; --fs-sm: 0.85rem; --fs-base: 0.95rem; --fs-md: 1.05rem; --fs-lg: 1.25rem; --fs-xl: 1.6rem; --fs-2xl: 2.1rem;
-  /* 모양 — 둥근 흰 카드, 그림자 없음 */
-  --radius-sm: 6px; --radius: 8px; --radius-lg: 14px; --radius-xl: 14px; --radius-inner: 10px;
+  /* 모양 — 둥근 흰 카드, 그림자 없음. 버튼은 알약(SPOTTER 섞기) */
+  --radius-sm: 8px; --radius: 12px; --radius-lg: 20px; --radius-xl: 20px; --radius-inner: 14px; --radius-btn: 999px;
   --shadow: none; --shadow-lg: none;
   --ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-fill);
   /* 움직임(emil-design-eng): 강한 ease-out, 180ms 이하 */
@@ -146,19 +146,19 @@ fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px,
 button {
   font: inherit; font-size: var(--fs-sm); font-weight: 700; min-height: 38px; padding: 8px 16px;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
-  border-radius: var(--radius); border: 1px solid var(--btn); background: var(--btn); color: var(--on-btn); cursor: pointer;
+  border-radius: var(--radius-btn); border: 1px solid var(--btn); background: var(--btn); color: var(--on-btn); cursor: pointer;
   transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform 120ms var(--ease);
 }
 button:active:not(:disabled) { transform: scale(0.97); }
 button:focus-visible { box-shadow: var(--ring); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 button.ghost { background: var(--surface); color: var(--text); border-color: var(--line-strong); }
-button.small { min-height: 30px; padding: 4px 10px; font-size: var(--fs-xs); border-radius: var(--radius-sm); }
+button.small { min-height: 30px; padding: 4px 12px; font-size: var(--fs-xs); border-radius: var(--radius-btn); }
 button.block { width: 100%; margin-top: var(--sp-2); min-height: 42px; }
 button.btn-lg { min-height: 52px; padding: 0 28px; font-size: var(--fs-md); }
 .icon-button { min-height: 32px; width: 32px; padding: 0; background: transparent; border-color: transparent; color: var(--muted); }
 .link-button { min-height: 0; padding: 2px 4px; background: none; border: 0; color: var(--muted); font-weight: 500; font-size: var(--fs-xs); text-decoration: underline; text-underline-offset: 2px; }
-.button-link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 16px; border-radius: var(--radius);
+.button-link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 18px; border-radius: var(--radius-btn);
   background: var(--btn); color: var(--on-btn); font-weight: 700; font-size: var(--fs-sm); }
 .button-link:hover { background: var(--btn-hover); color: var(--on-btn); }
 kbd, .kbd { font: 700 var(--fs-xs)/1 var(--font-body); padding: 4px 7px; border-radius: var(--radius-sm);
@@ -287,7 +287,9 @@ ul.bullets { margin: 0; padding-left: 18px; line-height: 1.7; }
 
 /* 첫 화면 — 가운데 큰 제목 + 넓은 알약 검색창(환산주스탯·츄츄지지 문법) */
 .hero { text-align: center; padding: var(--sp-10) 0 var(--sp-12); margin: 0; background: none; border: 0; border-radius: 0; }
-.hero h1 { font-size: clamp(1.8rem, 4.2vw, 2.6rem); line-height: 1.2; margin: 0 auto var(--sp-3); max-width: 20ch; }
+.hero h1 { font-size: clamp(2.2rem, 6vw, 4rem); font-weight: 900; letter-spacing: -0.04em; line-height: 1.08; margin: 0 auto var(--sp-4); max-width: 20ch; }
+/* 첫 화면만 흰 바탕 + 점 무늬(SPOTTER 섞기). 캐릭터 화면은 카드가 많아 회색 바탕 유지 */
+body:has(.home) { background: var(--surface) radial-gradient(var(--line-strong) 1px, transparent 1px) 0 0 / 28px 28px; }
 .hero-sub { color: var(--muted); font-size: var(--fs-md); max-width: 44ch; margin: 0 auto; }
 .hero .hero-search { display: flex; align-items: center; max-width: 680px; margin: var(--sp-8) auto 0; padding: 6px 6px 6px 0;
   border: 2px solid var(--accent-fill); border-radius: 999px; background: var(--surface); }
@@ -519,7 +521,7 @@ td.eff .bar, .eff .bar { display: block; height: 6px; border-radius: 999px; back
 .picks > * + * { border-top: 1px solid var(--rank-line); }
 .pick-label { flex: none; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--btn); color: var(--on-btn); font-size: var(--fs-xs); font-weight: 800; white-space: nowrap; }
 .top-pick[aria-busy="true"] .pick-label { background: var(--surface-3); color: var(--muted); }
-.button-ghost { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 12px; border-radius: var(--radius); border: 1px solid var(--line-strong);
+.button-ghost { display: inline-flex; align-items: center; min-height: 36px; padding: 6px 14px; border-radius: var(--radius-btn); border: 1px solid var(--line-strong);
   background: var(--surface); color: var(--text); font-weight: 700; font-size: var(--fs-sm); }
 .button-ghost:hover { background: var(--surface-2); color: var(--text); }
 /* 요약 PC: 왼쪽 단은 스크롤을 따라와 아래 빈 구멍이 남지 않게 */
