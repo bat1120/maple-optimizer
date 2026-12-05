@@ -293,3 +293,24 @@ def test_budget_roadmap_stops_inside_the_budget():
     small = _box().run("budget_roadmap", {"name": "레테", "budget": 1_000_000})
     assert small["steps"] == [] and small["gain_pct"] == 0 and small["left_text"] == meso_text(1_000_000)
     assert "메소 정수" in _box().run("budget_roadmap", {"name": "레테", "budget": 50})["error"]
+
+
+def test_budget_roadmap_gives_the_model_scrolls_and_chaos_in_short_and_any_boss_defense():
+    """2026-12-05: 주문서 작·놀긍 리턴작이 계획에 붙었다 — 모델에게는 위 5줄과 답에 쓰는 값만(놀긍 15줄이 8천 자였다).
+    예산 없이도(주문서·리턴작 질문) 부르고, 사용자가 말한 보스 방어율(380 등)로 계산한다."""
+    full = _box().run("budget_roadmap", {"name": "레테"})
+    assert "error" not in full and full["budget_text"] is None and full["steps"]
+    assert 0 < len(full["chaos"]) <= 5 and len(full["scrolls"]) <= 5
+    row = full["chaos"][0]
+    assert {"slot", "name", "mode", "slots", "target", "attempts", "delta_pct", "cost_text", "per_100m"} <= set(row)
+    assert "expected" not in row and "cost" not in row and "cost" not in (row.get("six") or {})
+    assert [r["per_100m"] for r in full["chaos"]] == sorted((r["per_100m"] for r in full["chaos"]), reverse=True)
+    assert _size(full["chaos"]) < 2_500
+    hard = _box().run("budget_roadmap", {"name": "레테", "budget": 5_000_000_000, "boss_defense": 380})
+    base = _box().run("budget_roadmap", {"name": "레테", "budget": 5_000_000_000})
+    assert "error" not in hard and hard["gain_pct"] != base["gain_pct"]     # 방무 단계의 값어치가 방어율에 따라 바뀐다
+    target = _box().run("target_roadmap", {"name": "레테", "target_gain_pct": 5, "boss_defense": 380})
+    assert "error" not in target and target["boss"] != _box().run("target_roadmap", {"name": "레테", "target_gain_pct": 5})["boss"]
+    props = {t["name"]: t["input_schema"] for t in TOOL_DEFS}
+    assert "boss_defense" in props["budget_roadmap"]["properties"] and props["budget_roadmap"]["required"] == ["name"]
+    assert "boss_defense" in props["target_roadmap"]["properties"]

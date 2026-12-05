@@ -40,6 +40,7 @@ _CONDITIONS = {
 
 _NAME = {"type": "string", "description": "캐릭터 닉네임 — 조회한 캐릭터, 또는 사용자가 말한 이름"}
 _COOLDOWN = {"type": "number", "description": "쿨감 1초 = 주스탯 몇 %로 볼지. 사용자가 숫자를 정해 말했을 때만 넣는다(결과의 note가 지금 쿨감을 어떻게 반영했는지 알려 준다)"}
+_BOSS_DEF = {"type": "number", "description": "보스 방어율(%). 사용자가 보스나 방어율을 말했을 때만(예: 380), 생략하면 300"}
 _FEE = {"type": "number", "description": "경매장 판매 수수료(판매 대금에서 빠짐). 사용자가 MVP 실버 이상이나 PC방이라고 하면 0.03, 그 밖에는 생략(0.05)"}
 
 TOOL_DEFS = [
@@ -61,12 +62,19 @@ TOOL_DEFS = [
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
     {"name": "target_roadmap", "description": "목표 실딜 로드맵: 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
-                                                       "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"}},
+                                                       "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"},
+                                                       "boss_defense": _BOSS_DEF},
                       "required": ["name", "target_gain_pct"]}},
-    {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것. 경매장 구매는 들어 있지 않다(매물은 화면으로 받아 evaluate_listings).",
+    {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것. 경매장 구매는 들어 있지 않다(매물은 화면으로 받아 evaluate_listings). "
+                    "scrolls는 남은 업그레이드 칸의 주문서 작(부위마다 기대 실딜이 가장 큰 주문서: pct·stat·left칸·traces=주문의 흔적 개수·delta_pct, "
+                    "best_if_all은 다 성공했을 때 더 큰 주문서) — 주흔 시세가 없어 메소·억당 효율이 없다. chaos는 놀긍 리턴작(놀긍 100% 3억 + 리턴 4억을 목표 공/마가 나올 때까지): "
+                    "mode '남은 칸'이거나 '아크 이노센트 후 다시'(removed=지워지는 지금 주문서 몫, traces=아크 이노센트 주흔), target=목표 공/마 이상, attempts=평균 시도, "
+                    "six=6/6(주스탯 main 6·공/마 6이 한 장에 같이) 대안. scrolls·chaos는 steps에 들어 있지 않은 별도 선택지다 — per_100m를 steps와 견줘 말한다. "
+                    "주문서 작·놀긍·리턴작 질문에도 이 도구를 쓴다 — 예산을 말하지 않았으면 budget을 빼고 부른다(효율 순서 앞 단계만).",
      "input_schema": {"type": "object", "properties": {"name": _NAME,
-                                                       "budget": {"type": "integer", "description": "메소 정수(50억 → 5000000000). 사용자가 말한 금액"}},
-                      "required": ["name", "budget"]}},
+                                                       "budget": {"type": "integer", "description": "메소 정수(50억 → 5000000000). 사용자가 말한 금액 — 말하지 않았으면 뺀다"},
+                                                       "boss_defense": _BOSS_DEF},
+                      "required": ["name"]}},
     {"name": "refresh_market", "description": "웹 경매장을 검색해 관측 시세를 갱신한다(로컬 연결 시만). 로드맵 다음 단계 조건으로 판매 중·판매 완료(체결가)를 찾는다. 일일 검색 한도(100회)를 쓰므로 시세가 필요할 때만, max_searches는 작게(기본 10), 질문 하나에 두 번까지. 갱신 뒤 upgrade_paths를 다시 부른다.",
      "input_schema": {"type": "object", "properties": {"name": _NAME,
                                                          "slots": {"type": "array", "items": {"type": "string"}},
@@ -121,6 +129,9 @@ MAX_REFRESH_PER_QUESTION = 2
 VALUE_RANKING_TOP = 15  # 가격 대비 순위는 위에서 이만큼만 모델에게 준다(전체는 화면의 로드맵 탭에 있다)
 MIN_LISTING_PRICE = 10_000  # 이보다 작은 가격은 '45억'을 45로 넣은 단위 실수다
 FEE_RATES = (0.03, 0.05)
+SIDE_TOP = 5  # budget_roadmap의 주문서 작·놀긍 리턴작은 위에서 이만큼만(전체는 화면의 업그레이드 계획에 있다)
+_SCROLL_FIELDS = ("slot", "name", "pct", "stat", "left", "traces", "probability_all", "delta_pct", "delta_all", "best_if_all")
+_CHAOS_FIELDS = ("slot", "name", "mode", "slots", "removed", "traces", "target", "attempts", "delta_pct", "cost_text", "per_100m")
 _EQUIPMENT_FIELDS = ("slot", "name", "starforce", "potential_grade", "additional_grade", "potentials", "additional")
 
 
@@ -270,20 +281,26 @@ class ToolBox:
         observed = self._observed()
         return self._market_status(service.paths(self._load(name), boss_defense, observed, cooldown_main_pct), observed)
 
-    def _target_roadmap(self, name, target_gain_pct, fragment_price=None):
+    def _target_roadmap(self, name, target_gain_pct, fragment_price=None, boss_defense=300.0):
         from engine.market.events import Events
         if not isinstance(target_gain_pct, (int, float)) or isinstance(target_gain_pct, bool) or not 0 < target_gain_pct <= 1000:
             return {"error": "target_gain_pct는 0보다 크고 1000 이하인 숫자(%)"}
-        r = service.target_roadmap(self._load(name), 300.0, self._market() if self._market else None, 100.0,
+        r = service.target_roadmap(self._load(name), boss_defense, self._market() if self._market else None, 100.0,
                                    100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0))
         r.pop("scouter", None)
         return r
 
-    def _budget_roadmap(self, name, budget):
-        if not isinstance(budget, (int, float)) or isinstance(budget, bool):
+    def _budget_roadmap(self, name, budget=None, boss_defense=300.0):
+        if budget is not None and (not isinstance(budget, (int, float)) or isinstance(budget, bool)):
             raise ValueError(f"budget은 메소 정수다(50억 → 5000000000): {budget}")
-        r = service.budget_roadmap(self._load(name), 300.0, self._observed(), budget)
-        return {k: v for k, v in r.items() if k not in ("boss", "basis_warning", "budget")}
+        r = service.budget_roadmap(self._load(name), boss_defense, self._observed(), budget)
+        r = {k: v for k, v in r.items() if k not in ("boss", "basis_warning", "budget")}
+        # 화면용 주문서 작·놀긍은 부위마다 한 줄씩(놀긍만 15줄 8천 자) — 모델에게는 효율 상위 몇 줄과 답에 쓰는 값만 준다
+        r["scrolls"] = [{k: x[k] for k in _SCROLL_FIELDS if x.get(k) is not None} for x in (r.get("scrolls") or [])[:SIDE_TOP]]
+        r["chaos"] = [{k: x[k] for k in _CHAOS_FIELDS if x.get(k) not in (None, {})}
+                      | ({"six": {k: v for k, v in x["six"].items() if k != "cost"}} if x.get("six") else {})
+                      for x in (r.get("chaos") or [])[:SIDE_TOP]]
+        return r
 
     def _refresh_market(self, name, slots=None, max_searches=10):
         if not self._refresh:
