@@ -1,0 +1,148 @@
+"""대화 조건(2026-12-05 사용자: 고려할 게 많다 — 단순 직렬로는 안 될 것 같다).
+
+사용자가 대화에서 말한 조건(조회한 캐릭터·가진 메소·보스)을 질문마다 모델에게 맡겨 다시 뽑게 하지 않고, 여기서 한 번 읽어
+상태로 둔다. 화면이 지난 메시지를 매번 다시 보내므로 질문 사이에도 유지된다(뒤에 말한 값이 이긴다).
+- 사용자 글에서만 읽는다(도구 결과·모델 답에서 읽지 않는다) — 사용자가 말한 값만 조건이 된다
+- 보스 방어율·요구 포스는 보스 목록(engine/data/bosses.json) 값. 이름만으로 방어율이 갈리면(칼로스 노멀 1·2페이즈 330/380)
+  정하지 않고 ambiguous에 남겨 모델이 묻게 한다
+- 도구 인자 채우기·막기는 agent/loop.py(fill_arguments)와 agent/tools.py(ToolBox.conditions)
+"""
+import dataclasses
+import re
+
+from engine.stats.force import boss_list
+
+_LOOKED_UP = re.compile(r"\[조회한 캐릭터: ([^\]\n]+)\]")
+_AMOUNT = re.compile(r"(?:(\d+(?:\.\d+)?)\s*조)?\s*(?:(\d+(?:\.\d+)?)\s*억)?\s*(?:(\d+)\s*만)?")
+# 금액 뒤에 오면 '가진 메소'로 읽는 말 — '300억짜리 템', '1억당'은 예산이 아니다
+_HAVE_AFTER = re.compile(r"^\s*(?:메소\s*)?(?:정도\s*|쯤\s*)?(?:있|가지|가진|갖고|모았|모아|밖에|예산|으로|로(?![가-힣])|로\s|써서|쓸\s|쓰면|투자)")
+_HAVE_BEFORE = re.compile(r"(?:예산|가진\s*메소|가진\s*돈|메소는?|돈은?)\s*(?:이|은|는|:)?\s*$")
+_DEFENSE = re.compile(r"방어율\s*(\d{2,3})\s*%?|(\d{3})\s*%?\s*(?:짜리\s*)?보스")
+_DIFFS = ("이지", "노멀", "하드", "카오스", "익스트림")
+_ALIAS = {"검마": "검은 마법사", "진힐라": "진 힐라", "검밑": None}   # 흔한 줄임말(None = 보스가 아니다)
+
+
+@dataclasses.dataclass
+class Conditions:
+    character: str | None = None
+    budget: int | None = None
+    budget_said: str | None = None          # 사용자가 쓴 그대로(예: '50억')
+    boss_id: str | None = None
+    boss_label: str | None = None
+    boss_defense: float | None = None
+    ambiguous: str | None = None            # 정하지 못한 조건 — 모델이 사용자에게 묻는다
+
+    def line(self) -> str:
+        """모델에게 주는 한 줄: 질문마다 달라지는 사실은 프롬프트가 아니라 여기서."""
+        parts = [f"조회한 캐릭터: {self.character} — 캐릭터 도구의 name에 이 이름을 쓴다." if self.character else
+                 "조회한 캐릭터: 없음 — 캐릭터 도구는 닉네임이 필요하다. 사용자가 닉네임을 말하지 않았으면 먼저 닉네임을 받는다."]
+        said = []
+        if self.budget is not None:
+            said.append(f"가진 메소 {self.budget_said}(budget={self.budget})")
+        if self.boss_defense is not None:
+            said.append(f"보스 {self.boss_label}(방어율 {self.boss_defense:g}%{', 요구 포스 포함' if self.boss_id else ''})")
+        if said:
+            parts.append("대화 조건(사용자가 말한 값 — 도구 인자는 비워 두면 이 값으로 채워진다): " + " · ".join(said) + ".")
+        if self.ambiguous:
+            parts.append(f"정하지 못한 조건: {self.ambiguous} — 답하기 전에 사용자에게 물어본다.")
+        return "\n".join(parts)
+
+
+def _amount(m) -> int | None:
+    jo, eok, man = m.group(1), m.group(2), m.group(3)
+    if not (jo or eok):
+        return None                          # '만'만 있으면 메소 예산으로 보지 않는다(너무 작다)
+    return int(round(float(jo or 0) * 1e12 + float(eok or 0) * 1e8 + int(man or 0) * 1e4))
+
+
+def budget_of(text: str) -> tuple[int, str] | None:
+    """사용자 글에서 '가진 메소'로 말한 금액(마지막 것). 금액 앞뒤에 예산 뜻의 말이 있을 때만."""
+    found = None
+    for m in _AMOUNT.finditer(text):
+        value = _amount(m)
+        if value is None:
+            continue
+        if _HAVE_AFTER.match(text[m.end():m.end() + 12]) or _HAVE_BEFORE.search(text[max(0, m.start() - 10):m.start()]):
+            found = (value, m.group(0).strip())
+    return found
+
+
+def _names(b: dict) -> list[str]:
+    """보스를 부르는 이름: 전체 이름, 띄어쓰기 없앤 것, 마지막 낱말('선택받은 세렌' → '세렌')."""
+    full = b["name"]
+    out = {full, full.replace(" ", ""), full.split()[-1]}
+    return sorted(out, key=len, reverse=True)
+
+
+def boss_of(text: str) -> tuple[dict | None, str | None]:
+    """(조건, 정하지 못한 이유). 조건 = {'id'|None, 'label', 'defense'} — 사용자 글의 마지막 보스 언급."""
+    for short, full in _ALIAS.items():
+        if full:
+            text = text.replace(short, full)
+    explicit = None
+    for m in _DEFENSE.finditer(text):
+        explicit = (m.start(), float(m.group(1) or m.group(2)))
+    named, at = [], -1
+    for b in boss_list():
+        for n in _names(b):
+            i = text.rfind(n)
+            if i < 0:
+                continue
+            if i > at:
+                named, at = [b], i
+            elif i == at and b not in named:
+                named.append(b)
+            break
+    if explicit and explicit[0] >= at:
+        return {"id": None, "label": f"방어율 {explicit[1]:g}%", "defense": explicit[1]}, None
+    if not named:
+        return None, None
+    tail = text[at:at + 30]
+    diff = next((d for d in _DIFFS if d in tail), None)
+    phase = re.search(r"([12])\s*페", tail)
+    rows = [b for b in named if (diff is None or b["difficulty"] == diff)
+            and (phase is None or b.get("phase", "").startswith(phase.group(1)))] or named
+    name = rows[0]["name"]
+    if len(rows) == 1:
+        b = rows[0]
+        label = " ".join(x for x in (b["name"], b["difficulty"], b.get("phase")) if x)
+        return {"id": b["id"], "label": label, "defense": float(b["defense"])}, None
+    defenses = sorted({float(b["defense"]) for b in rows})
+    if len(defenses) == 1:
+        label = name + (f" {diff}" if diff else "")
+        return {"id": None, "label": label, "defense": defenses[0]}, None
+    options = ", ".join(" ".join(x for x in (b["difficulty"], b.get("phase")) if x) + f" {b['defense']:g}%" for b in rows)
+    return None, f"{name}{_topic(name)} 난이도·페이즈마다 방어율이 달라요({options})"
+
+
+def _topic(word: str) -> str:
+    """은/는: 마지막 글자에 받침이 있으면 '은'."""
+    last = word[-1]
+    return "은" if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 else "는"
+
+
+def said_amounts(texts: list[str]) -> set[int]:
+    """사용자 글에 나온 모든 억·조 금액(메소) — 모델이 넣은 budget이 사용자가 말한 금액인지 볼 때."""
+    return {v for t in texts for m in _AMOUNT.finditer(t) if (v := _amount(m)) is not None}
+
+
+def read(messages: list[dict]) -> Conditions:
+    """사용자 메시지만 순서대로 읽어 조건을 만든다 — 뒤에 말한 값이 앞의 값을 바꾼다."""
+    c = Conditions()
+    for msg in messages:
+        if msg.get("role") != "user" or not isinstance(msg.get("content"), str):
+            continue
+        text = msg["content"]
+        names = _LOOKED_UP.findall(text)
+        if names:
+            c.character = names[-1].strip()
+        body = _LOOKED_UP.sub("", text)
+        have = budget_of(body)
+        if have:
+            c.budget, c.budget_said = have
+        b, why = boss_of(body)
+        if b:
+            c.boss_id, c.boss_label, c.boss_defense, c.ambiguous = b["id"], b["label"], b["defense"], None
+        elif why:
+            c.ambiguous = why
+    return c

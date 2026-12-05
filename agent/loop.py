@@ -12,7 +12,8 @@ import re
 from collections.abc import Callable, Iterator
 
 from agent.numbers import unverified_numbers
-from agent.tools import ToolBox, openai_tools
+from agent.conditions import Conditions, read as read_conditions, said_amounts
+from agent.tools import TOOL_DEFS, ToolBox, openai_tools
 from agent.tracing import NoopTracer, safe
 
 _log = logging.getLogger("uvicorn.error")
@@ -30,16 +31,41 @@ SYSTEM = """메이플스토리(KMS) 장비 최적화 사이트의 상담 도우�
 - 장비 이야기는 보스 세팅 기준이다. 도구가 보스 실딜 최적 세팅으로 계산하며, 지금 낀 세팅이 사냥용인 것은 흔한 일이다.
 - 한국어로, 결론 먼저, 근거 수치는 짧게(여러 항목은 표, %는 소수 둘째 자리까지)."""
 
-_LOOKED_UP = re.compile(r"\[조회한 캐릭터: ([^\]\n]+)\]")
-
-
 def context(messages: list[dict]) -> str:
-    """질문마다 달라지는 사실은 프롬프트가 아니라 여기서 만든다: 화면이 붙여 보낸 조회 캐릭터."""
-    names = [m for msg in messages if msg.get("role") == "user" and isinstance(msg.get("content"), str)
-             for m in _LOOKED_UP.findall(msg["content"])]
-    if names:
-        return f"조회한 캐릭터: {names[-1].strip()} — 캐릭터 도구의 name에 이 이름을 쓴다."
-    return "조회한 캐릭터: 없음 — 캐릭터 도구는 닉네임이 필요하다. 사용자가 닉네임을 말하지 않았으면 먼저 닉네임을 받는다."
+    """질문마다 달라지는 사실은 프롬프트가 아니라 여기서 만든다: 조회한 캐릭터와 대화 조건(agent/conditions.py)."""
+    return read_conditions(messages).line()
+
+
+_PROPS = {t["name"]: t["input_schema"].get("properties", {}) for t in TOOL_DEFS}
+DEFAULT_DEFENSE = 300.0
+
+
+def fill_arguments(tool: str, args: dict, cond: Conditions, user_texts: list[str]) -> dict | None:
+    """대화 조건으로 빈 인자를 채운다(args를 바꾼다). 모델이 사용자가 말하지 않은 보스 방어율·예산을 넣었으면 오류를 돌려준다.
+    2026-12-05: 앞 질문에서 말한 380·50억을 다음 질문의 도구 호출에서 빠뜨리지 않게 — 모델이 다시 뽑지 않고 상태에서 채운다."""
+    props = _PROPS.get(tool, {})
+    said = {float(n) for t in user_texts for n in re.findall(r"\d+(?:\.\d+)?", t)}
+    if "boss_defense" in props:
+        value = args.get("boss_defense")
+        if value is None:
+            if cond.boss_defense is not None:
+                args["boss_defense"] = cond.boss_defense
+        elif cond.boss_defense is not None and float(value) != cond.boss_defense and float(value) not in said:
+            return {"error": f"boss_defense={value}는 사용자가 말한 값이 아니다 — 대화 조건은 {cond.boss_label}(방어율 {cond.boss_defense:g}%). "
+                             "boss_defense를 빼고 다시 부른다."}
+        elif cond.boss_defense is None and float(value) != DEFAULT_DEFENSE and float(value) not in said:
+            return {"error": f"boss_defense={value}는 사용자가 말한 값이 아니다. 빼고 부르면 {DEFAULT_DEFENSE:g}%로 계산한다 — "
+                             "다른 보스가 궁금하면 사용자에게 보스를 물어본다."}
+    if "budget" in props and tool != "optimize_budget":
+        value = args.get("budget")
+        if value is None:
+            if cond.budget is not None:
+                args["budget"] = cond.budget
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and int(value) != cond.budget \
+                and int(value) not in said_amounts(user_texts):
+            known = f"대화 조건은 가진 메소 {cond.budget_said}(budget={cond.budget})" if cond.budget is not None else "사용자가 금액을 말하지 않았다"
+            return {"error": f"budget={value}는 사용자가 말한 금액이 아니다 — {known}. budget을 빼고 다시 부른다."}
+    return None
 
 
 CHARS_PER_TOKEN = 2  # 도구 결과(한글 섞인 JSON)의 다음 턴 입력 토큰 어림 — 마무리 턴을 정하는 데만 쓴다
@@ -120,7 +146,9 @@ def _run(client, toolbox, messages, max_turns, on_usage, model, exclude_tools, t
     # 2026-11-22 평가: 도구를 5개 부른 질문이 한도를 넘어, 6만 토큰을 쓰고도 답 없이 오류만 나갔다
     wrap_up = False
     rewritten = False
-    instructions = SYSTEM + "\n\n" + context(messages)
+    cond = read_conditions(messages)
+    toolbox.conditions = cond
+    instructions = SYSTEM + "\n\n" + cond.line()
     try:
         for turn in range(max_turns):
             with safe(lambda: tracer.observe("model", as_type="generation", model=model, input=_brief(items))) as gen:  # noqa: B023
@@ -173,9 +201,10 @@ def _run(client, toolbox, messages, max_turns, on_usage, model, exclude_tools, t
                     out = {"error": "도구 인자가 올바른 JSON이 아닙니다. 다시 시도해 주세요."}
                     args = {}
                 else:
+                    filled = fill_arguments(call.name, args, cond, user_texts)
                     yield {"type": "tool_call", "name": call.name, "input": args}
                     with safe(lambda: tracer.observe(call.name, as_type="tool", input=args)) as t:  # noqa: B023
-                        out = invented_argument(args, user_texts) or toolbox.run(call.name, args)
+                        out = filled or invented_argument(args, user_texts) or toolbox.run(call.name, args)
                         failed = isinstance(out, dict) and "error" in out
                         t.update(output=out, **({"level": "ERROR", "status_message": str(out["error"])} if failed else {}))
                 seen += [args, out]

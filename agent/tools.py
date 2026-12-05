@@ -162,11 +162,17 @@ class ToolBox:
         self._refresh = refresh  # 웹 경매장 검색(maple-auction-mcp)으로 관측 시세 갱신 — 일일 검색 한도 소진
         self._market = market  # 관측 시세(화면 분석으로 쌓인 매물 가격)
         self._refreshes = 0
+        self.conditions = None  # 대화 조건(agent/conditions.py) — 질문마다 loop가 넣는다. 보스를 골랐으면 방어율 대신 보스(요구 포스 포함)로 계산
 
     def run(self, name: str, args: dict) -> dict:
         """도구 실행. 실패는 예외 대신 {"error": 한국어 메시지}로 돌려 Claude가 보고 고칠 수 있게 한다."""
         try:
-            return compact(getattr(self, f"_{name}")(**args))
+            fn = getattr(self, f"_{name}")
+            c = self.conditions
+            if c is not None and c.boss_id and args.get("boss_defense") == c.boss_defense:
+                from engine.stats.force import boss as listed
+                args = {**args, "boss_defense": listed(c.boss_id)}   # 같은 방어율이면 보스 목록의 요구 포스까지(API의 boss=id와 같은 계산)
+            return compact(fn(**args))
         except AttributeError:
             return {"error": f"알 수 없는 도구: {name}"}
         except Exception as e:  # noqa: BLE001 — 도구 오류는 모델에게 그대로 보여 준다
@@ -234,7 +240,12 @@ class ToolBox:
     def _lookup_character(self, name):
         snap = self._load(name)
         r = service.summary(snap)
-        best = service.settings(snap, 300.0)["ranking"][0]["setting"]
+        c = self.conditions
+        b = 300.0 if c is None or c.boss_defense is None else c.boss_defense
+        if c is not None and c.boss_id:
+            from engine.stats.force import boss as listed
+            b = listed(c.boss_id)
+        best = service.settings(snap, b)["ranking"][0]["setting"]
         # 화면용 요약은 프리셋 3개 × 부위별 스탯 내역이라 5만 자가 넘는다(2026-11-22 평가: 질문 하나가 토큰 한도를 넘어 답이 없었다).
         # 모델에게는 평가 기준인 보스 세팅 장비의 이름·스타포스·잠재·에디만 준다. 수치 계산은 다른 도구가 한다
         presets = r.pop("equipment_presets")
