@@ -31,6 +31,8 @@ class Conditions:
     boss_label: str | None = None
     boss_defense: float | None = None
     ambiguous: str | None = None            # 정하지 못한 조건 — 모델이 사용자에게 묻는다
+    ambiguous_last: bool = False            # 그 조건이 마지막 사용자 글에서 생겼는지(그때는 모델을 부르지 않고 바로 묻는다)
+    pending_boss: str | None = None         # 정하지 못한 보스 이름 — 다음 글의 '2페'·'하드'만으로 정한다
 
     def line(self) -> str:
         """모델에게 주는 한 줄: 질문마다 달라지는 사실은 프롬프트가 아니라 여기서."""
@@ -141,8 +143,22 @@ def read(messages: list[dict]) -> Conditions:
         if have:
             c.budget, c.budget_said = have
         b, why = boss_of(body)
+        if not b and not why and c.pending_boss and (re.search(r"[12]\s*페", body) or any(d in body for d in _DIFFS)):
+            b, why = boss_of(c.pending_boss + " " + body)          # '2페'·'하드'만 답해도 앞에서 물은 보스로 정한다
+        c.ambiguous_last = False
         if b:
-            c.boss_id, c.boss_label, c.boss_defense, c.ambiguous = b["id"], b["label"], b["defense"], None
+            c.boss_id, c.boss_label, c.boss_defense = b["id"], b["label"], b["defense"]
+            c.ambiguous, c.pending_boss = None, None
         elif why:
-            c.ambiguous = why
+            c.ambiguous, c.ambiguous_last = why, True
+            name = why.split(" 난이도")[0][:-1]                     # '감시자 칼로스는 …' → '감시자 칼로스'
+            diff = next((d for d in _DIFFS if d in body), None)      # 처음 글의 난이도는 남긴다('칼로스 노멀' → '2페')
+            c.pending_boss = name + (f" {diff}" if diff else "")
     return c
+
+
+def ask(c: Conditions) -> str | None:
+    """마지막 글에서 정하지 못한 조건이 생겼으면 모델을 부르지 않고 바로 물을 문장(2026-12-05: 조건 확인 단계)."""
+    if not (c.ambiguous and c.ambiguous_last):
+        return None
+    return f"{c.ambiguous}. 어느 쪽 기준으로 볼까요? (예: '2페', '하드')"

@@ -90,3 +90,18 @@ def test_agent_loop_puts_conditions_in_instructions_and_fills_the_next_questions
     assert call["input"] == {"name": "레테", "budget": 5_000_000_000, "boss_defense": 380.0}
     assert "error" not in result and result["budget_text"] == "50억"
     assert "대화 조건" in seen[0] and "카링 하드" in seen[0]
+
+
+def test_ambiguous_boss_is_asked_without_calling_the_model_and_the_short_answer_resolves_it():
+    """조건 확인 단계: '칼로스 노멀'은 1·2페이즈 방어율이 달라 모델을 부르지 않고 바로 묻는다. '2페'만 답해도 노멀 2페이즈로 정한다."""
+    def never(**kw):
+        raise AssertionError("모델을 부르면 안 된다")
+
+    tb = ToolBox(lambda name, date=None: snapshot(bundle("레테")), market=lambda: [])
+    first = [{"role": "user", "content": "[조회한 캐릭터: 레테] 칼로스 노멀 기준으로 계획 짜줘"}]
+    ev = list(run_agent(NS(responses=NS(create=never)), tb, first))
+    assert [e["type"] for e in ev] == ["text", "done"] and "330%" in ev[0]["text"] and "380%" in ev[0]["text"]
+    c = read(first + [{"role": "assistant", "content": ev[0]["text"]}, {"role": "user", "content": "2페"}])
+    assert (c.boss_id, c.boss_defense, c.ambiguous) == ("kalos-normal-2", 380.0, None)
+    later = read(first + [{"role": "assistant", "content": "?"}, {"role": "user", "content": "주문서 작은?"}])
+    assert later.ambiguous and not later.ambiguous_last          # 다음 질문에서는 막지 않고 모델이 물어보게(조건 줄에 남는다)
