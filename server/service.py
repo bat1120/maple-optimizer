@@ -547,6 +547,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     return {"evaluation_setting": r["evaluation_setting"], "boss": r["boss"], "basis_warning": r.get("basis_warning"),
             "budget": budget, "budget_text": meso_text(budget) if budget is not None else None,
             "scrolls": scroll_rows(snap, Setting(**r["evaluation_setting"]), defense),
+            "chaos": chaos_rows(snap, Setting(**r["evaluation_setting"]), defense),
             # 주스탯으로 치면(2026-12-01): 상승폭을 유저가 쓰는 단위로도 준다 — 줄마다 '여기까지'(main_stat_after)와 계획 전체(main_stat)
             "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100, "main_stat_after": (s["multiplier"] - 1) * 100 * per_pct} for s in done],
             "main_stat": (done[-1]["multiplier"] - 1) * 100 * per_pct if done else 0.0,
@@ -575,6 +576,16 @@ def scroll_rows(snap: CharacterSnapshot, setting: Setting, defense: float) -> li
     keep = ("slot", "name", "level", "category", "left", "done", "pct", "stat", "per_success", "expected", "probability_all",
             "traces", "delta_pct", "delta_all", "best_if_all")
     return [{k: r[k] for k in keep} for r in scroll_paths(_Planner(snap, setting, b, CATALOG, None), job_profile(snap.character_class))]
+
+
+def chaos_rows(snap: CharacterSnapshot, setting: Setting, defense: float) -> list[dict]:
+    """놀긍 리턴작(2026-12-05): 남은 칸, 다 바른 템은 아크 이노센트 후 다시 — engine/market/scroll_paths.chaos_paths.
+    비용은 공식 메소 값(놀긍 100% 3억 + 리턴 4억, 목표가 나올 때까지). 아크 이노센트 주흔 24,000개는 시세를 몰라 따로 적는다."""
+    from engine.market.recommend import _Planner
+    from engine.market.scroll_paths import chaos_paths
+    rows = chaos_paths(_Planner(snap, setting, boss(defense), CATALOG, None), job_profile(snap.character_class))
+    return [{**r, "cost_text": meso_text(r["cost"]), "six": (r["six"] | {"cost_text": meso_text(r["six"]["cost"])}) if r["six"] else None}
+            for r in rows]
 
 
 def _total_key(total: dict | None) -> tuple:

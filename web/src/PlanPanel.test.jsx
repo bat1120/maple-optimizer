@@ -217,6 +217,28 @@ describe("PlanPanel — 계획 하나", () => {
     expect(screen.getByRole("list", { name: "할 순서" })).toBeInTheDocument();
   });
 
+  // 2026-12-05 사용자: 6리턴작 같은 것도 — 다 바른 템은 아크 이노센트로 초기화하고 다시까지
+  it("'놀긍 리턴작'을 목표·평균 횟수·메소·아크 이노센트 주흔·계획 몇 번째쯤인지와 함께 보여 준다", async () => {
+    mock({ ...plan, chaos: [
+      { slot: "모자", name: "에테르넬 시프반다나", mode: "남은 칸", slots: 12, target: 3, attempts: 48.5, removed: {}, traces: 0,
+        delta_pct: 2.584, cost: 339e8, cost_text: "339억", per_100m: 0.0762,
+        six: { attempts: 202.3, delta_pct: 3.4, cost: 1416e8, cost_text: "1416억", per_100m: 0.0024 } },
+      { slot: "펜던트", name: "도미네이터 펜던트", mode: "아크 이노센트 후 다시", slots: 5, target: 6, attempts: 84.3, removed: { LUK: 25 }, traces: 24000,
+        delta_pct: 0.903, cost: 590e8, cost_text: "590억", per_100m: 0.0015, six: null },
+    ] });
+    render(<PlanPanel name="레테" defense={300} />);
+    const box = await screen.findByLabelText("놀긍 리턴작");
+    const items = within(box).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items[0]).toContain("에테르넬 시프반다나 · 남은 칸 12칸 · 공/마 3 이상 리턴");
+    expect(items[0]).toContain("모자 · 평균 49번 · 339억");
+    expect(items[0]).toContain("공/마 6 리턴이면 +3.40% · 1416억");
+    expect(items[0]).toContain("+2.58%");
+    expect(items[0]).toContain("1억당 +0.0762% · 계획 3번째 단계쯤이에요");      // 계획 4단계(0.3537·0.1287·0.0172·0.019) 중 앞의 둘만 더 높다
+    expect(items[1]).toContain("도미네이터 펜던트 (도미) · 아크 이노센트 후 다시 5칸 · 공/마 6 리턴");
+    expect(items[1]).toContain("590억 + 아크 이노센트 주흔 24,000개 · 지금 주문서 몫(LUK 25)은 지워져요");
+    expect(items[1]).toContain("계획 4단계보다 낮아요");                     // 0.0015는 네 단계 모두보다 낮다
+  });
+
   // 2026-12-05 사용자: 주문서 작 같은 건 업그레이드 계획에 안 뜬다
   it("남은 업그레이드 칸이 있으면 '주문서 작'을 기대 실딜·주흔 개수·주흔 1,000개당 값 기준과 함께 보여 준다", async () => {
     mock({ ...plan, scrolls: [

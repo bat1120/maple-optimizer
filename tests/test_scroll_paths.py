@@ -84,3 +84,33 @@ def test_rows_also_name_the_best_scroll_if_every_attempt_succeeds():
     pl.raw = {**pl.raw, "모자": dataclasses.replace(pl.raw["모자"], scroll_left=8, scroll_done=8)}
     row = S.scroll_paths(pl, job_profile(snap.character_class))[0]
     assert row["pct"] == 100 and row["best_if_all"]["pct"] == 15 and row["best_if_all"]["delta_all"] > row["delta_all"]
+
+
+def test_chaos_distribution_is_the_official_table():
+    """넥슨 확률 공개(놀긍 100%): +0 18.3827 · +1 33.0081 · +2 23.8669 · +3 13.8661 · +4 4.9438 · +6 5.9324(%), +5 없음."""
+    assert sum(S._DIST.values()) == pytest.approx(1.0, abs=1e-6) and 5 not in S._DIST
+    p6, m6 = S.chaos_target(6)
+    assert (p6, m6) == (pytest.approx(0.059324), pytest.approx(6))
+    p3, m3 = S.chaos_target(3)
+    assert p3 == pytest.approx(0.247423) and m3 == pytest.approx((3 * 0.138661 + 4 * 0.049438 + 6 * 0.059324) / 0.247423)
+
+
+def test_chaos_paths_use_left_slots_or_reset_a_finished_item():
+    snap = snapshot(bundle("레테"))
+    s, _ = _item(snap, "모자")
+    pl = _Planner(snap, s, BOSS, CAT, None)
+    job = job_profile(snap.character_class)
+    rows = {r["slot"]: r for r in S.chaos_paths(pl, job)}
+    assert rows and all(r["mode"] == "아크 이노센트 후 다시" for r in rows.values())       # 레테는 다 바른 템뿐
+    r = next(iter(rows.values()))
+    it = pl.raw[r["slot"]]
+    assert r["slots"] == it.upgrade_slots and r["removed"] == S.scroll_part(it) and r["traces"] == 24000
+    p, _ = S.chaos_target(r["target"])
+    assert r["cost"] == pytest.approx(r["slots"] / p * 7e8)                                  # (3억 + 4억) × 기대 시도
+    pl.raw = {**pl.raw, "모자": dataclasses.replace(pl.raw["모자"], scroll_left=3)}
+    left = {x["slot"]: x for x in S.chaos_paths(pl, job)}["모자"]
+    assert left["mode"] == "남은 칸" and left["slots"] == 3 and left["removed"] == {} and left["traces"] == 0
+    if left["target"] != 6:
+        assert left["six"]["delta_pct"] > left["delta_pct"] and left["six"]["cost"] > left["cost"]
+    no_atk = dataclasses.replace(pl.raw["모자"], tip_stats=[x for x in pl.raw["모자"].tip_stats if x["label"] not in ("공격력", "마력")])
+    assert S.present(no_atk, False) & {"ATK", "MATK"} == set()                               # 공/마 옵션이 없으면 리턴할 목표가 없다

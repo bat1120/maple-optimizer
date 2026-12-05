@@ -116,6 +116,41 @@ export function ScrollChoices({ scrolls, steps }) {
   );
 }
 
+// 놀긍 리턴작(2026-12-05 사용자: 6리턴작 같은 것도 — 다 바른 템은 아크 이노센트로 초기화하고 다시까지). 비용은 공식 메소 값이라
+// 1억당 효율이 나온다 — 계획 몇 번째 단계쯤인지로 견준다(서버 budget-roadmap의 chaos)
+const STAT_KO = { ATK: "공", MATK: "마", STR: "STR", DEX: "DEX", INT: "INT", LUK: "LUK", HP: "HP" };
+const statText = (o) => Object.entries(o || {}).filter(([, v]) => v).map(([k, v]) => `${STAT_KO[k] || k} ${Math.round(v * 10) / 10}`).join(" · ");
+export function ChaosChoices({ chaos, steps }) {
+  const abbr = useAbbr();
+  const icons = useIcons();
+  const [all, setAll] = useState(false);
+  const rows = (chaos || []).filter((r) => r.delta_pct > 0.005);
+  if (!rows.length) return null;
+  const real = steps.filter((s) => s.per_100m > 0);
+  const rank = (r) => { const k = real.filter((s) => s.per_100m > r.per_100m).length; return k >= real.length ? `계획 ${real.length}단계보다 낮아요` : `계획 ${k + 1}번째 단계쯤이에요`; };
+  const shown = all ? rows : rows.slice(0, 5);
+  return (
+    <section className="plan-swaps plan-chaos" aria-label="놀긍 리턴작">
+      <h3 className="plan-swaps-title">놀긍 리턴작 <span className="muted small">— 놀라운 긍정의 혼돈 주문서 100%(3억) + 리턴(4억)을 목표 공/마가 나올 때까지</span></h3>
+      <p className="muted small plan-swaps-basis">확률은 넥슨 공식 확률표(옵션마다 +0~6, +5 없음 · 지금 템에 있는 옵션만 올라요), 값은 공식 메소 값이에요. 목표가 아닌 옵션은 평균만큼 오른다고 봤어요. 위 주문서 작과 같은 칸이라 둘 중 하나예요.</p>
+      <ul className="plan-swaps-list">
+        {shown.map((r) => (
+          <li key={r.slot}>
+            <span className="plan-what"><strong><WithIcon icons={iconOf(icons, r.name) ? [iconOf(icons, r.name)] : []}>
+              {r.name}{abbr[r.name] ? ` (${abbr[r.name]})` : ""} · {r.mode} {r.slots}칸 · 공/마 {r.target}{r.target < 6 ? " 이상" : ""} 리턴</WithIcon></strong>
+              <span className="muted small plan-sub-full">{r.slot} · 평균 {Math.round(r.attempts)}번 · {r.cost_text}{r.traces ? ` + 아크 이노센트 주흔 ${r.traces.toLocaleString("ko-KR")}개` : ""}
+                {r.mode !== "남은 칸" && Object.keys(r.removed || {}).length ? ` · 지금 주문서 몫(${statText(r.removed)})은 지워져요` : ""}
+                {r.six ? ` · 공/마 6 리턴이면 ${pct(r.six.delta_pct)} · ${r.six.cost_text}` : ""}</span></span>
+            <span className="plan-swaps-gain"><strong className="num">{pct(r.delta_pct)}</strong></span>
+            <span className="plan-swaps-price small">1억당 {pct(r.per_100m, 4)} · {real.length ? rank(r) : "계획 단계가 없어 견줄 수 없어요"}</span>
+          </li>
+        ))}
+      </ul>
+      {rows.length > 5 ? <button type="button" className="ghost more-ranks" onClick={() => setAll(!all)}>{all ? "앞의 5개만 보기" : `${rows.length}개 모두 보기`}</button> : null}
+    </section>
+  );
+}
+
 // onEvaluate(step): 그 줄의 조건으로 화면 공유 평가를 연다. watch: 화면 공유 칸(하나뿐인 인스턴스 — 공유 세션이 끊기지 않게
 // 다시 만들지 않고, CSS order로 고른 줄 바로 아래에 보이게만 한다). onStage(n): 지금 단계(1 추천 · 2 검색 조건 · 3 화면 공유)
 // compare: 위 '목표 세팅 컨설팅'의 추천 조합 { budget, star, delta_pct } — 같은 메소를 템 갈아타기에 쓰면 얼마인지 견준다(2026-11-27:
@@ -355,6 +390,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
           )}
           <SwapChoices swaps={swaps} steps={data.steps || []} />
           <ScrollChoices scrolls={data.scrolls} steps={data.steps || []} />
+          <ChaosChoices chaos={data.chaos} steps={data.steps || []} />
           {data.basis_warning && <p role="note" className="error small">{data.basis_warning}</p>}
           <details className="note basis">
             <summary>계산 방법 · 들어 있지 않은 비용</summary>

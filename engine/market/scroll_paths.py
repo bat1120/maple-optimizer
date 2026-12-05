@@ -131,3 +131,63 @@ def scroll_paths(pl, job) -> list[dict]:
             rows.append({"slot": slot, "name": it.name, "level": it.level, "category": category(it), "left": it.scroll_left,
                          "done": getattr(it, "scroll_done", 0), **best})
     return sorted(rows, key=lambda r: r["delta_pct"], reverse=True)
+
+
+# ---- 놀긍 리턴작(2026-12-05 사용자: 6리턴작 같은 것도 — 2번까지: 다 바른 템은 아크 이노센트로 초기화하고 다시) ----
+_C = _D["chaos"]
+_DIST = {int(k): v / 100 for k, v in _C["dist"].items()}
+_MEAN = sum(k * p for k, p in _DIST.items())                        # 목표가 아닌 옵션 한 칸 평균(+1.78)
+_LABEL = {"STR": "STR", "DEX": "DEX", "INT": "INT", "LUK": "LUK", "최대 HP": "HP", "공격력": "ATK", "마력": "MATK"}
+CHAOS_CATS = ("방어구", "장갑", "장신구")                             # 무기는 15%작, 기계 심장은 전용 주문서라 뺀다
+
+
+def scroll_part(it) -> dict:
+    """지금 템의 주문서 몫(item_etc_option) — 아크 이노센트로 지우면 빠지는 값."""
+    return {_LABEL[r["label"]]: r["etc"] for r in it.tip_stats if r.get("etc") and r["label"] in _LABEL}
+
+
+def present(it, without_scroll: bool) -> set:
+    """놀긍이 올릴 수 있는 옵션 = 지금 장비에 있는 옵션(주문서를 지우면 그 몫을 뺀 뒤에도 남는 것)."""
+    return {_LABEL[r["label"]] for r in it.tip_stats if r["label"] in _LABEL
+            and r["total"] - (r.get("etc", 0) if without_scroll else 0) > 0}
+
+
+def chaos_target(t: int) -> tuple[float, float]:
+    """목표 공/마 t 이상: (한 번에 나올 확률, 나왔을 때 평균 공/마)."""
+    p = sum(q for k, q in _DIST.items() if k >= t)
+    return p, sum(k * q for k, q in _DIST.items() if k >= t) / p
+
+
+def chaos_paths(pl, job, steps_per_100m: list[float] | None = None) -> list[dict]:
+    """부위마다 1억당 효율이 가장 좋은 놀긍 리턴작 하나. 남은 칸이 있으면 그 칸에, 다 발랐으면 아크 이노센트 후 전부 다시."""
+    from engine.market.recommend import _valued
+    attack = job.attack
+    rows = []
+    for slot, it in pl.raw.items():
+        cat = category(it)
+        if cat not in CHAOS_CATS or it.amazing:
+            continue
+        reset = it.scroll_left <= 0
+        n = it.upgrade_slots if reset else it.scroll_left
+        keys = present(it, reset)
+        if n <= 0 or attack not in keys:
+            continue                                              # 공/마 옵션이 없는 템은 리턴할 목표가 없다
+        start = with_stats(it, {k: -v for k, v in scroll_part(it).items()}) if reset else it
+        best, by_t = None, {}
+        for t in _C["targets"]:
+            p, mean = chaos_target(t)
+            add = {k: (_MEAN * (10 if k == "HP" else 1)) * n for k in keys if k != attack}
+            add[attack] = mean * n
+            new = with_stats(start, add)
+            d = (pl.ev.index({**pl.items, slot: _valued(new, pl.mains, pl.per_sec)}) / pl.base - 1) * 100
+            cost = n / p * (_C["meso_chaos"] + _C["meso_return"])
+            by_t[t] = {"target": t, "attempts": n / p, "expected": add, "delta_pct": d, "cost": cost, "per_100m": d / (cost / 1e8)}
+            if d > 0 and (best is None or by_t[t]["per_100m"] > best["per_100m"]):
+                best = by_t[t]
+        if best:
+            six = by_t.get(6)                                        # 사용자가 말하는 '6리턴작'(공/마 6만 남긴다)
+            best = {**best, "six": {k: six[k] for k in ("attempts", "delta_pct", "cost", "per_100m")} if six and best["target"] != 6 else None}
+            rows.append({"slot": slot, "name": it.name, "category": cat, "mode": "아크 이노센트 후 다시" if reset else "남은 칸",
+                         "slots": n, "removed": scroll_part(it) if reset else {},
+                         "traces": _C["arc_innocent_traces"] if reset else 0, **best})
+    return sorted(rows, key=lambda r: r["per_100m"], reverse=True)
