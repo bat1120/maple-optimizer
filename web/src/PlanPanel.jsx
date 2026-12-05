@@ -105,7 +105,8 @@ export function ScrollChoices({ scrolls, steps }) {
             <span className="plan-what"><strong><WithIcon icons={iconOf(icons, r.name) ? [iconOf(icons, r.name)] : []}>
               {r.name}{abbr[r.name] ? ` (${abbr[r.name]})` : ""} · {r.pct}% {r.stat || (r.per_success?.MATK ? "마력" : "공격력")} 주흔 {r.left}장</WithIcon></strong>
               <span className="muted small plan-sub-full">{r.slot} · 남은 칸 {r.left} · {r.pct < 100 ? `다 성공하면 ${pct(r.delta_all)}` : "100% 확정"}
-                {r.traces ? ` · 주흔 ${r.traces.toLocaleString("ko-KR")}개` : " · 소모량 출처 없음"}</span></span>
+                {r.traces ? ` · 주흔 ${r.traces.toLocaleString("ko-KR")}개` : " · 소모량 출처 없음"}
+                {r.best_if_all ? ` · ${r.best_if_all.pct}% ${r.best_if_all.stat || (r.per_success?.MATK ? "마력" : "공격력")} 주흔으로 다 성공하면 ${pct(r.best_if_all.delta_all)}` : ""}</span></span>
             <span className="plan-swaps-gain"><strong className="num">{pct(r.delta_pct)}</strong></span>
             <span className="plan-swaps-price small">{top && r.traces ? <>주흔 1,000개당 <strong>{per1000(r, top)}</strong> 이하면 1번보다{last && last !== top ? <>, <strong>{per1000(r, last)}</strong> 이하면 {real.length}번보다</> : ""} 효율이 높아요</> : "계획 단계가 없거나 소모량을 몰라 값 기준은 못 적어요"}</span>
           </li>

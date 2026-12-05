@@ -4,7 +4,8 @@
 - 수치·확률·소모량: engine/data/spell_trace.json(나무위키 '주문의 흔적'·'메이플스토리/주문서 강화', 출처는 파일에)
 - 칸마다 같은 주문서를 한 번씩(실패하면 그 칸은 끝 — 순백 복구·피버·손재주는 넣지 않는다). 기대 스탯 = 칸 수 × 확률 × 1작 스탯
 - 방어구 4번째 성공 공/마 +1: 이미 성공한 횟수(scroll_upgrade)부터 세어 4번째가 나올 확률만큼
-- 스탯은 직업 장비면 주스탯 하나씩, 공용 장비면 올스탯 주문서도 견준다. HP는 실딜에 쓰지 않아 뺀다
+- 스탯은 직업 장비면 주스탯 하나씩, 공용 장비면 올스탯 주문서도 견준다. 제논은 직업 장비에도 올스탯, 데몬어벤져는 체력 주문서
+  (2026-12-05 사용자: 두 직업은 전용 주문서가 있다). 그 밖의 직업에는 HP를 실딜에 쓰지 않아 뺀다
 - 주흔 시세는 최신 출처가 없어 메소로 바꾸지 않는다 — 화면은 '주흔 1,000개당 얼마 이하면 계획 1번보다 효율'로 보여 준다
 스타포스와의 순서: 2025-04-17부터 주문서를 다 하지 않아도 스타포스를 할 수 있다(넥슨 공지). 16성부터 스탯은 기본·주문서에 있는
 칸에만 붙지만, 여기서는 지금 스타포스는 그대로 두고 주문서 몫만 잰다.
@@ -66,17 +67,24 @@ def options(it, mains, attack: str) -> list[dict]:
     b = bracket(cat, it.level) if cat else None
     if not b or n <= 0:
         return []
-    common = len(it.sf_stat_keys[0]) == 4
+    hp_job = tuple(mains) == ("HP",)                     # 데몬어벤져: 체력 주문서
+    # 올스탯: 공용 장비, 그리고 주스탯이 여럿인 제논은 직업 장비에도(2026-12-05 사용자: 제논·데몬어벤져는 전용 주문서가 있다)
+    allstat = len(it.sf_stat_keys[0]) == 4 or len(mains) > 1
     out = []
     for pct, row in b["rows"].items():
         p = _D["rates"][pct]
-        keys = [(k, (k,)) for k in mains] if row.get("STAT") else [(None, ())]
-        if common and b.get("all", {}).get(pct):
-            keys.append(("올스탯", _STATS))
+        if hp_job:
+            keys = [("체력", ())] if b.get("hp", {}).get(pct) else ([(None, ())] if row.get("ATK") else [])
+        else:
+            keys = [(k, (k,)) for k in mains] if row.get("STAT") else [(None, ())]
+            if allstat and b.get("all", {}).get(pct):
+                keys.append(("올스탯", _STATS))
         for label, stat_keys in keys:
             per: dict[str, float] = {}
             if row.get("ATK"):
                 per[attack] = row["ATK"]
+            if label == "체력":
+                per["HP"] = b["hp"][pct]
             stat = b["all"][pct] if label == "올스탯" else row.get("STAT", 0)
             for k in stat_keys:
                 per[k] = per.get(k, 0) + stat
@@ -111,12 +119,15 @@ def scroll_paths(pl, job) -> list[dict]:
 
     rows = []
     for slot, it in pl.raw.items():
-        best = None
+        best, top = None, None
         for o in options(it, job.mains, job.attack):
-            d = gain(slot, it, o["expected"])
+            d, full = gain(slot, it, o["expected"]), gain(slot, it, o["all_success"])
             if d > 0 and (best is None or d > best["delta_pct"]):
-                best = {**o, "delta_pct": d, "delta_all": gain(slot, it, o["all_success"])}
+                best = {**o, "delta_pct": d, "delta_all": full}
+            if top is None or full > top["delta_all"]:          # 다 성공했을 때 가장 큰 주문서(순백으로 끝까지 노리는 15%작 등)
+                top = {"pct": o["pct"], "stat": o["stat"], "delta_all": full, "probability_all": o["probability_all"]}
         if best:
+            best["best_if_all"] = top if top and top["delta_all"] > best["delta_all"] + 1e-9 else None
             rows.append({"slot": slot, "name": it.name, "level": it.level, "category": category(it), "left": it.scroll_left,
                          "done": getattr(it, "scroll_done", 0), **best})
     return sorted(rows, key=lambda r: r["delta_pct"], reverse=True)

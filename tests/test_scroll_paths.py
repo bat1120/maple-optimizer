@@ -58,3 +58,29 @@ def test_scroll_paths_rank_slots_with_left_upgrades():
     rows = S.scroll_paths(pl, job_profile(snap.character_class))
     assert [r["slot"] for r in rows] == ["장갑"] and rows[0]["delta_pct"] > 0 and rows[0]["expected"].get("MATK")
     assert rows[0]["delta_all"] >= rows[0]["delta_pct"]
+
+
+def test_xenon_gets_allstat_on_job_gear_and_demon_avenger_gets_hp_scrolls():
+    """2026-12-05 사용자: 제논·데몬어벤져는 전용 주문서가 있다 — 제논은 직업 장비에도 올스탯, 데몬어벤져는 체력 주문서."""
+    xenon = snapshot(bundle("제논"))
+    _, hat = _item(xenon, "모자")
+    hat = dataclasses.replace(hat, scroll_left=8, scroll_done=8, level=200)
+    assert len(hat.sf_stat_keys[0]) == 2                                     # 직업(시프·파이렛) 장비
+    job = job_profile("제논")
+    allstat = {(o["pct"], o["stat"]): o for o in S.options(hat, job.mains, job.attack)}
+    assert allstat[(15, "올스탯")]["all_success"] == {"STR": 32, "DEX": 32, "INT": 32, "LUK": 32}   # 120~250 15% 올스탯 +4 × 8
+    da = snapshot(bundle("데몬어벤져"))
+    _, dhat = _item(da, "모자")
+    dhat = dataclasses.replace(dhat, scroll_left=8, scroll_done=8, level=200)
+    djob = job_profile("데몬어벤져")
+    got = {(o["pct"], o["stat"]): o["all_success"] for o in S.options(dhat, djob.mains, djob.attack)}
+    assert got == {(100, "체력"): {"HP": 1440}, (70, "체력"): {"HP": 2160}, (30, "체력"): {"HP": 3760}, (15, "체력"): {"HP": 5360}}
+
+
+def test_rows_also_name_the_best_scroll_if_every_attempt_succeeds():
+    snap = snapshot(bundle("레테"))
+    s, _ = _item(snap, "모자")
+    pl = _Planner(snap, s, BOSS, CAT, None)
+    pl.raw = {**pl.raw, "모자": dataclasses.replace(pl.raw["모자"], scroll_left=8, scroll_done=8)}
+    row = S.scroll_paths(pl, job_profile(snap.character_class))[0]
+    assert row["pct"] == 100 and row["best_if_all"]["pct"] == 15 and row["best_if_all"]["delta_all"] > row["delta_all"]

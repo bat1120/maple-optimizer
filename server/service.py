@@ -573,7 +573,7 @@ def scroll_rows(snap: CharacterSnapshot, setting: Setting, defense: float) -> li
     from engine.market.scroll_paths import scroll_paths
     b = boss(defense)
     keep = ("slot", "name", "level", "category", "left", "done", "pct", "stat", "per_success", "expected", "probability_all",
-            "traces", "delta_pct", "delta_all")
+            "traces", "delta_pct", "delta_all", "best_if_all")
     return [{k: r[k] for k in keep} for r in scroll_paths(_Planner(snap, setting, b, CATALOG, None), job_profile(snap.character_class))]
 
 

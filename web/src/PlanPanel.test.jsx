@@ -221,7 +221,8 @@ describe("PlanPanel — 계획 하나", () => {
   it("남은 업그레이드 칸이 있으면 '주문서 작'을 기대 실딜·주흔 개수·주흔 1,000개당 값 기준과 함께 보여 준다", async () => {
     mock({ ...plan, scrolls: [
       { slot: "장갑", name: "아케인셰이드 시프글러브", left: 8, pct: 70, stat: null, per_success: { ATK: 2 }, traces: 6000, delta_pct: 0.4921, delta_all: 0.716 },
-      { slot: "모자", name: "에테르넬 시프반다나", left: 12, pct: 100, stat: "STR", per_success: { STR: 3 }, traces: 10200, delta_pct: 0.33, delta_all: 0.33 },
+      { slot: "모자", name: "에테르넬 시프반다나", left: 12, pct: 100, stat: "STR", per_success: { STR: 3 }, traces: 10200, delta_pct: 0.33, delta_all: 0.33,
+        best_if_all: { pct: 15, stat: "올스탯", delta_all: 1.106, probability_all: 1e-10 } },
       { slot: "반지3", name: "여명의 가디언 엔젤 링", left: 3, pct: 30, stat: "올스탯", per_success: { STR: 3 }, traces: null, delta_pct: 0.001, delta_all: 0.2 },
     ] });
     render(<PlanPanel name="레테" defense={300} />);
@@ -235,6 +236,7 @@ describe("PlanPanel — 계획 하나", () => {
     expect(items[0]).toContain("주흔 1,000개당 2318만 이하면 1번보다");
     expect(items[1]).toContain("100% STR 주흔 12장");
     expect(items[1]).toContain("100% 확정");
+    expect(items[1]).toContain("15% 올스탯 주흔으로 다 성공하면 +1.11%");             // 순백으로 끝까지 노리는 경우의 위쪽 값
     expect(box.textContent).toContain("모두 합쳐 +0.82%");
   });
 
