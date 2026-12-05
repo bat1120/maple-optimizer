@@ -284,12 +284,23 @@ def test_budget_roadmap_stops_inside_the_budget():
     from server.service import meso_text
     r = _box().run("budget_roadmap", {"name": "레테", "budget": 5_000_000_000})
     assert "error" not in r and r["steps"] and r["budget_text"] == "50억"
-    assert r["spent_text"] == r["steps"][-1]["total_cost_text"]
+    assert "by_item" not in r and r["spent_text"] == r["steps"][-1]["total_cost_text"]      # 짧은 계획은 단계 전부
     gains = [s["gain_pct_after"] for s in r["steps"]]
     assert gains == sorted(gains) and r["gain_pct"] == gains[-1] > 0
     assert r["next_step"]["short_text"] and "평균 기대값" in r["note"]
+    n = r["next_step"]                                                                       # 이름·부위·할 일 한 줄(모델이 부위를 바꿔 옮겼다)
+    assert n["label"].startswith(f"{n['name']}({n['slot']}) ") and n["label"] != f"{n['name']}({n['slot']}) "
     assert "추옵" in {s["path"] for s in r["steps"]}  # 효율 1위인 추옵 재설정이 빠지지 않는다
     assert _size(r) < 12_000
+    # 긴 계획은 앞 12단계 + 템마다 묶음(by_item, 2026-12-05 실호출 평가: 174단계가 59,112토큰, '0성'을 '11→17성'으로 옮겼다)
+    big = _box().run("budget_roadmap", {"name": "레테", "budget": 500_000_000_000})
+    last = max(big["by_item"], key=lambda g: g["last_step"])
+    assert big["steps_total"] > 60 and len(big["steps"]) == 12 and last["last_step"] == big["steps_total"]
+    assert big["spent_text"] == last["total_cost_text_at_last"] and big["gain_pct"] == last["gain_pct_after_at_last"] > 0
+    assert sum(g["steps"] for g in big["by_item"]) == big["steps_total"]                     # 묶어도 빠지는 단계가 없다
+    sf = [g for g in big["by_item"] if g["path"] == "스타포스"]
+    assert sf and all(g["to_star"] > g["from_star"] for g in sf)
+    assert _size(big) < 20_000
     small = _box().run("budget_roadmap", {"name": "레테", "budget": 1_000_000})
     assert small["steps"] == [] and small["gain_pct"] == 0 and small["left_text"] == meso_text(1_000_000)
     assert "메소 정수" in _box().run("budget_roadmap", {"name": "레테", "budget": 50})["error"]
