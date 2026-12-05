@@ -126,6 +126,8 @@ def item(item_json: dict, level: int, job_attack: str | None = None) -> Item:
         scroll_attack=_scroll_attack(item_json),
         sf_stat_keys=_sf_stat_keys(item_json),
         upgrade_slots=sum(int(num(item_json.get(k))) for k in ("scroll_upgrade", "scroll_upgradeable_count", "scroll_resilience_count")),
+        scroll_left=int(num(item_json.get("scroll_upgradeable_count"))),
+        scroll_done=int(num(item_json.get("scroll_upgrade"))),
         job_attack=job_attack,
         amazing=item_json.get("starforce_scroll_flag") == "사용",
         tip_stats=_tip_stats(item_json),

@@ -84,6 +84,37 @@ export function SwapChoices({ swaps, steps }) {
   );
 }
 
+// 주문서 작(2026-12-05 사용자: 주문서 작 같은 건 업그레이드 계획에 안 뜬다) — 남은 업그레이드 칸에 주문의 흔적을 칸마다 한 번씩 바른 기대 실딜.
+// 주흔 시세는 출처가 없어 순서에 넣지 않고 '주흔 1,000개당 얼마 이하면 계획 몇 번보다 효율'을 적는다(서버 budget-roadmap의 scrolls)
+export function ScrollChoices({ scrolls, steps }) {
+  const abbr = useAbbr();
+  const icons = useIcons();
+  const rows = (scrolls || []).filter((r) => r.delta_pct > 0.005);
+  if (!rows.length) return null;
+  const real = steps.filter((s) => s.per_100m > 0);
+  const top = real[0], last = real[real.length - 1];
+  const per1000 = (r, s) => formatMeso(Math.floor(((r.delta_pct / s.per_100m) * 1e8) / (r.traces / 1000)));
+  const total = rows.reduce((m, r) => m * (1 + r.delta_pct / 100), 1);
+  return (
+    <section className="plan-swaps plan-scrolls" aria-label="주문서 작">
+      <h3 className="plan-swaps-title">주문서 작 <span className="muted small">— 남은 업그레이드 칸에 주문의 흔적을 바르면. 위 순서에는 들어 있지 않아요(주흔 시세를 몰라서요)</span></h3>
+      <p className="muted small plan-swaps-basis">칸마다 같은 주문서를 한 번씩 발라 실패한 칸은 그대로 둔 기대값이에요(순백 복구·피버·손재주는 빼고 계산). 다 바르면 모두 합쳐 <strong>{pct((total - 1) * 100)}</strong>예요.</p>
+      <ul className="plan-swaps-list">
+        {rows.map((r) => (
+          <li key={r.slot}>
+            <span className="plan-what"><strong><WithIcon icons={iconOf(icons, r.name) ? [iconOf(icons, r.name)] : []}>
+              {r.name}{abbr[r.name] ? ` (${abbr[r.name]})` : ""} · {r.pct}% {r.stat || (r.per_success?.MATK ? "마력" : "공격력")} 주흔 {r.left}장</WithIcon></strong>
+              <span className="muted small plan-sub-full">{r.slot} · 남은 칸 {r.left} · {r.pct < 100 ? `다 성공하면 ${pct(r.delta_all)}` : "100% 확정"}
+                {r.traces ? ` · 주흔 ${r.traces.toLocaleString("ko-KR")}개` : " · 소모량 출처 없음"}</span></span>
+            <span className="plan-swaps-gain"><strong className="num">{pct(r.delta_pct)}</strong></span>
+            <span className="plan-swaps-price small">{top && r.traces ? <>주흔 1,000개당 <strong>{per1000(r, top)}</strong> 이하면 1번보다{last && last !== top ? <>, <strong>{per1000(r, last)}</strong> 이하면 {real.length}번보다</> : ""} 효율이 높아요</> : "계획 단계가 없거나 소모량을 몰라 값 기준은 못 적어요"}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // onEvaluate(step): 그 줄의 조건으로 화면 공유 평가를 연다. watch: 화면 공유 칸(하나뿐인 인스턴스 — 공유 세션이 끊기지 않게
 // 다시 만들지 않고, CSS order로 고른 줄 바로 아래에 보이게만 한다). onStage(n): 지금 단계(1 추천 · 2 검색 조건 · 3 화면 공유)
 // compare: 위 '목표 세팅 컨설팅'의 추천 조합 { budget, star, delta_pct } — 같은 메소를 템 갈아타기에 쓰면 얼마인지 견준다(2026-11-27:
@@ -322,6 +353,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
             </>
           )}
           <SwapChoices swaps={swaps} steps={data.steps || []} />
+          <ScrollChoices scrolls={data.scrolls} steps={data.steps || []} />
           {data.basis_warning && <p role="note" className="error small">{data.basis_warning}</p>}
           <details className="note basis">
             <summary>계산 방법 · 들어 있지 않은 비용</summary>

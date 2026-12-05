@@ -546,6 +546,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                     if b.get("route") == "경매장" and (b.get("per_100m") or 0) >= 0.0005), None)
     return {"evaluation_setting": r["evaluation_setting"], "boss": r["boss"], "basis_warning": r.get("basis_warning"),
             "budget": budget, "budget_text": meso_text(budget) if budget is not None else None,
+            "scrolls": scroll_rows(snap, Setting(**r["evaluation_setting"]), defense),
             # 주스탯으로 치면(2026-12-01): 상승폭을 유저가 쓰는 단위로도 준다 — 줄마다 '여기까지'(main_stat_after)와 계획 전체(main_stat)
             "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100, "main_stat_after": (s["multiplier"] - 1) * 100 * per_pct} for s in done],
             "main_stat": (done[-1]["multiplier"] - 1) * 100 * per_pct if done else 0.0,
@@ -563,6 +564,17 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                      "큐브 단계의 비용은 내 템에 큐브를 직접 돌릴 때의 평균이에요 — 경매장에 그 옵션 매물이 이보다 싸면 사는 쪽이 이득이에요. "
                      "스타포스 이벤트는 위에서 켠 것만 강화 비용에 들어가요. 스타포스 스페어 값·경매장 구매는 들어 있지 않아요 — "
                      "매물은 화면으로 받아 따로 평가해요.")}
+
+
+def scroll_rows(snap: CharacterSnapshot, setting: Setting, defense: float) -> list[dict]:
+    """주문서 작(2026-12-05): 남은 업그레이드 칸에 주문의 흔적을 바르면 — engine/market/scroll_paths.
+    주흔 시세를 몰라 계획 순서에는 넣지 않는다(화면이 '주흔 1,000개당 얼마 이하면 효율'로 보여 준다)."""
+    from engine.market.recommend import _Planner
+    from engine.market.scroll_paths import scroll_paths
+    b = boss(defense)
+    keep = ("slot", "name", "level", "category", "left", "done", "pct", "stat", "per_success", "expected", "probability_all",
+            "traces", "delta_pct", "delta_all")
+    return [{k: r[k] for k in keep} for r in scroll_paths(_Planner(snap, setting, b, CATALOG, None), job_profile(snap.character_class))]
 
 
 def _total_key(total: dict | None) -> tuple:

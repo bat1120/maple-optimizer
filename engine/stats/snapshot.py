@@ -46,6 +46,8 @@ class Item:
     # 장갑 추가 공격력이 붙는 쪽 = 직업 공격 종류. 실측 검산은 tests/test_starforce_zero.py
     sf_stat_keys: tuple = ((), ())
     upgrade_slots: int = 0       # 주문서 업그레이드 칸(쓴 칸 + 남은 칸 + 복구 가능 칸). 0이면 스타포스를 못 한다고 본다
+    scroll_left: int = 0         # 남은 업그레이드 칸(scroll_upgradeable_count) — 주문서 작 경로(2026-12-05)
+    scroll_done: int = 0         # 이미 성공한 업그레이드(scroll_upgrade) — 방어구 4번째 성공 공/마 +1을 셀 때
     job_attack: str | None = None
 
 

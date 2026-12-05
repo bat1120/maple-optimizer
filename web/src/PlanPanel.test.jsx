@@ -217,6 +217,27 @@ describe("PlanPanel — 계획 하나", () => {
     expect(screen.getByRole("list", { name: "할 순서" })).toBeInTheDocument();
   });
 
+  // 2026-12-05 사용자: 주문서 작 같은 건 업그레이드 계획에 안 뜬다
+  it("남은 업그레이드 칸이 있으면 '주문서 작'을 기대 실딜·주흔 개수·주흔 1,000개당 값 기준과 함께 보여 준다", async () => {
+    mock({ ...plan, scrolls: [
+      { slot: "장갑", name: "아케인셰이드 시프글러브", left: 8, pct: 70, stat: null, per_success: { ATK: 2 }, traces: 6000, delta_pct: 0.4921, delta_all: 0.716 },
+      { slot: "모자", name: "에테르넬 시프반다나", left: 12, pct: 100, stat: "STR", per_success: { STR: 3 }, traces: 10200, delta_pct: 0.33, delta_all: 0.33 },
+      { slot: "반지3", name: "여명의 가디언 엔젤 링", left: 3, pct: 30, stat: "올스탯", per_success: { STR: 3 }, traces: null, delta_pct: 0.001, delta_all: 0.2 },
+    ] });
+    render(<PlanPanel name="레테" defense={300} />);
+    const box = await screen.findByLabelText("주문서 작");
+    const items = within(box).getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toHaveLength(2);                                             // +0.005% 미만은 뺀다
+    expect(items[0]).toContain("아케인셰이드 시프글러브 · 70% 공격력 주흔 8장");
+    expect(items[0]).toContain("장갑 · 남은 칸 8 · 다 성공하면 +0.72% · 주흔 6,000개");
+    expect(items[0]).toContain("+0.49%");
+    // 값 기준 = 실딜 ÷ 1억당 효율 ÷ (주흔 ÷ 1000): 0.4921 ÷ 0.3537 × 1억 ÷ 6 = 2318만
+    expect(items[0]).toContain("주흔 1,000개당 2318만 이하면 1번보다");
+    expect(items[1]).toContain("100% STR 주흔 12장");
+    expect(items[1]).toContain("100% 확정");
+    expect(box.textContent).toContain("모두 합쳐 +0.82%");
+  });
+
   // 2026-11-30 사용자: "가지고 있는 템 기준뿐이다 — 템을 바꿨을 때(칠흑 같은 다른 세트 효과)도", "샤타포스가 적용이 안 되어 있다"
   it("계획 아래에 '템을 바꾸면'을 세트 효과 변화·실딜·얼마 이하면 이득인지와 함께 보여 준다", async () => {
     swapRows = [
