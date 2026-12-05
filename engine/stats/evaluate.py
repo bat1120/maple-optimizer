@@ -51,9 +51,11 @@ def rank_settings(snap: CharacterSnapshot, boss: BossProfile, catalog: SetCatalo
     equips = [n for n in (1, 2, 3) if snap.equipment_presets.get(n)]
     unions = sorted(snap.union_states) or [None]
     links = sorted(n for n in snap.link_presets if n) or [None]
+    only = getattr(snap, "preset_filter", None) or {}
     out = [(s, evaluate_setting(snap, s, boss, catalog))
            for s in (Setting(e, h, a, u, l) for e, h, a, u, l in
-                     itertools.product(equips, (1, 2, 3), (1, 2, 3), unions, links))]
+                     itertools.product(equips, (1, 2, 3), (1, 2, 3), unions, links))
+           if all(getattr(s, k) == v for k, v in only.items())]
     return sorted(out, key=lambda x: x[1], reverse=True)
 
 

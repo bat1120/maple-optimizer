@@ -105,3 +105,64 @@ def test_ambiguous_boss_is_asked_without_calling_the_model_and_the_short_answer_
     assert (c.boss_id, c.boss_defense, c.ambiguous) == ("kalos-normal-2", 380.0, None)
     later = read(first + [{"role": "assistant", "content": "?"}, {"role": "user", "content": "주문서 작은?"}])
     assert later.ambiguous and not later.ambiguous_last          # 다음 질문에서는 막지 않고 모델이 물어보게(조건 줄에 남는다)
+
+
+def test_erda_fragment_price_and_presets_are_read_from_what_the_user_said():
+    """2026-12-05 사용자: 솔 에르다랑 프리셋도 넣어 — 가진 솔 에르다·조각 값·프리셋(장비·하이퍼·어빌, '지금 낀 세팅')."""
+    def one(t):
+        return read([{"role": "user", "content": t}])
+    assert one("솔 에르다 200개 있어").erda == 200 and one("에르다 1500개").erda == 1500
+    assert one("솔 에르다 조각 50개 있어").erda is None                                      # 조각 개수는 솔 에르다가 아니다
+    assert one("조각 700만이야").fragment_price == 7_000_000 and one("조각값 650만").fragment_price == 6_500_000
+    assert one("장비 프리셋 2 기준").preset == {"equipment": 2} and one("2번 프리셋으로").preset == {"equipment": 2}
+    assert one("하이퍼 3번, 어빌 프리셋 1").preset == {"hyper": 3, "ability": 1}
+    assert one("프리셋 25").preset == {}
+    c = read([{"role": "user", "content": "장비 프리셋 2"}, {"role": "user", "content": "아니 지금 낀 세팅으로"}])
+    assert c.active_preset and c.preset == {}                                                # 뒤에 말한 것이 이긴다
+    line = read([{"role": "user", "content": "솔 에르다 300개, 조각 650만, 장비 프리셋 3"}]).line()
+    assert "솔 에르다 300개(erda=300" in line and "650만 메소(fragment_price=6500000)" in line and "장비 3번" in line
+
+
+def test_fill_arguments_fills_erda_and_fragment_price_and_blocks_invented_ones():
+    texts = ["[조회한 캐릭터: 레테] 500억 있고 솔 에르다 300개, 조각 650만"]
+    c = read([{"role": "user", "content": t} for t in texts])
+    args = {"name": "레테"}
+    assert fill_arguments("consult_best", args, c, texts) is None
+    assert args == {"name": "레테", "budget": 50_000_000_000, "erda": 300, "fragment_price": 6_500_000}
+    assert "erda=999" in fill_arguments("consult_best", {"name": "레테", "erda": 999}, c, texts)["error"]
+    plain = read([{"role": "user", "content": "500억 있어"}])
+    assert fill_arguments("consult_best", {"name": "레테", "fragment_price": 7_000_000}, plain, ["500억 있어"]) is None   # 기본값
+    assert "fragment_price" in fill_arguments("consult_best", {"name": "레테", "fragment_price": 4_800_000}, plain, ["500억 있어"])["error"]
+
+
+def test_presets_narrow_every_character_tool_and_active_means_the_worn_preset():
+    tb = ToolBox(lambda name, date=None: snapshot(bundle("레테")), market=lambda: [])
+    free = tb.run("lookup_character", {"name": "레테"})["evaluation_setting"]
+    assert free["equipment"] == 2                                                            # 고르지 않으면 보스 최적(레테는 장비 2)
+    tb.conditions = read([{"role": "user", "content": "장비 프리셋 1, 하이퍼 2번 기준"}])
+    s = tb.run("lookup_character", {"name": "레테"})["evaluation_setting"]
+    assert (s["equipment"], s["hyper"]) == (1, 2)
+    plan = tb.run("budget_roadmap", {"name": "레테", "budget": 5_000_000_000})
+    assert plan["evaluation_setting"]["equipment"] == 1 and plan["evaluation_setting"]["hyper"] == 2
+    # 적용 중이 아닌 프리셋(레테는 장비 1·하이퍼 1을 끼고 있다)을 골라도 돈다 — 2026-12-05 실호출: 프리셋 데이터를 지웠더니 보정이 KeyError
+    tb.conditions = read([{"role": "user", "content": "장비 프리셋 3, 하이퍼 2번, 어빌 프리셋 3"}])
+    s = tb.run("lookup_character", {"name": "레테"})
+    assert "error" not in s and (s["evaluation_setting"]["equipment"], s["evaluation_setting"]["hyper"], s["evaluation_setting"]["ability"]) == (3, 2, 3)
+    paths = tb.run("upgrade_paths", {"name": "레테"})
+    assert "error" not in paths
+    tb.conditions = read([{"role": "user", "content": "지금 낀 세팅으로"}])
+    s = tb.run("lookup_character", {"name": "레테"})["evaluation_setting"]
+    assert s == {"equipment": 1, "hyper": 1, "ability": 1, "union": 2, "link": 1}             # 레테가 적용 중인 프리셋
+
+
+def test_consult_best_tool_keeps_hexa_inside_the_erda_the_user_has():
+    """목표 세팅 컨설팅(화면과 같은 계산)을 AI 도구로 — 가진 솔 에르다를 넣으면 HEXA 코어를 그 개수 안에서만 고른다."""
+    tb = ToolBox(lambda name, date=None: snapshot(bundle("레테")), market=lambda: [])
+    free = tb.run("consult_best", {"name": "레테", "budget": 50_000_000_000})
+    assert "error" not in free and free["budget_text"] == "500억" and free["mix"]["picks"] and free["stars"]
+    assert free["erda_have"] is None
+    if free["erda_needed"] > 0:
+        cap = max(1, free["erda_needed"] // 3)
+        held = tb.run("consult_best", {"name": "레테", "budget": 50_000_000_000, "erda": cap})
+        assert held["erda_have"] == cap and held["erda_needed"] <= cap
+    assert "가진 메소" in tb.run("consult_best", {"name": "레테"})["error"]

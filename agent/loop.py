@@ -38,6 +38,7 @@ def context(messages: list[dict]) -> str:
 
 _PROPS = {t["name"]: t["input_schema"].get("properties", {}) for t in TOOL_DEFS}
 DEFAULT_DEFENSE = 300.0
+DEFAULT_FRAGMENT = 7e6  # 솔 에르다 조각 1개 기본값(화면 기본 700만 — 2026-11-27)
 
 
 def fill_arguments(tool: str, args: dict, cond: Conditions, user_texts: list[str]) -> dict | None:
@@ -65,6 +66,20 @@ def fill_arguments(tool: str, args: dict, cond: Conditions, user_texts: list[str
                 and int(value) not in said_amounts(user_texts):
             known = f"대화 조건은 가진 메소 {cond.budget_said}(budget={cond.budget})" if cond.budget is not None else "사용자가 금액을 말하지 않았다"
             return {"error": f"budget={value}는 사용자가 말한 금액이 아니다 — {known}. budget을 빼고 다시 부른다."}
+    if "erda" in props:                                          # 가진 솔 에르다(2026-12-05 사용자: 솔 에르다도 넣어)
+        value = args.get("erda")
+        if value is None:
+            if cond.erda is not None:
+                args["erda"] = cond.erda
+        elif value != cond.erda and float(value) not in said:
+            return {"error": f"erda={value}는 사용자가 말한 개수가 아니다 — erda를 빼고 다시 부른다(빼면 한도 없이 고르고 필요한 개수를 알려 준다)."}
+    if "fragment_price" in props:
+        value = args.get("fragment_price")
+        if value is None:
+            if cond.fragment_price is not None:
+                args["fragment_price"] = cond.fragment_price
+        elif value != cond.fragment_price and float(value) != DEFAULT_FRAGMENT and float(value) / 1e4 not in said:
+            return {"error": f"fragment_price={value}는 사용자가 말한 조각 값이 아니다 — fragment_price를 빼고 다시 부른다(기본 700만)."}
     return None
 
 

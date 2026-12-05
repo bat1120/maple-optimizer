@@ -65,6 +65,18 @@ TOOL_DEFS = [
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"},
                                                        "boss_defense": _BOSS_DEF},
                       "required": ["name", "target_gain_pct"]}},
+    {"name": "consult_best", "description": "가진 메소 전체로 '어떤 세팅까지 가능한지'(템 갈아타기·스타포스 목표 성·HEXA 코어/스탯을 한꺼번에) 물을 때, 그리고 가진 솔 에르다·HEXA 코어 질문에. "
+                    "화면 '목표 세팅 컨설팅'과 같은 계산: 성마다 강화 평균을 빼고 남는 메소로 칸마다 잠재·에디 목표와 HEXA를 골라 실딜이 가장 큰 성(mix.starforce)을 준다. "
+                    "mix.picks는 고른 것(kind 잠재/에디/추옵/헥사·헥사스탯·헥사종류, label, target 줄, cost_text, gain_pct, 헥사는 erda=드는 솔 에르다·fragments=조각). "
+                    "stars는 성마다 결과(short_text가 있으면 그 성은 메소가 모자람). stay는 템을 바꾸지 않을 때. "
+                    "erda(가진 솔 에르다)를 넣으면 HEXA 코어를 그 개수 안에서만 고르고, 안 넣으면 한도 없이 고른다 — 그때는 'HEXA 몫은 솔 에르다 N개(picks의 erda 합)가 있을 때'라고 말한다. "
+                    "hexa_unopened는 아직 열지 않아 못 잰 코어. 살 템은 경매장 시세가 아니라 지금 템 수준을 맞추는 큐브 평균이다. 금액은 *_text를 인용한다.",
+     "input_schema": {"type": "object", "properties": {"name": _NAME,
+                                                       "budget": {"type": "integer", "description": "가진 메소 정수(500억 → 50000000000). 사용자가 말한 금액"},
+                                                       "boss_defense": _BOSS_DEF,
+                                                       "erda": {"type": "integer", "description": "가진 솔 에르다 개수 — 사용자가 말했을 때만"},
+                                                       "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(사용자가 말했을 때만, 기본 700만)"}},
+                      "required": ["name"]}},
     {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. 계획이 길면(steps_total) steps는 앞 12단계뿐이고 by_item이 전체를 템마다 묶는다: 스타포스는 from_star→to_star(steps개 단계로 나눠 한 성씩 — 지금 성은 from_star), from_star는 넥슨 API에서 읽은 지금 성 그대로라 다시 확인하라고 덧붙이지 않는다. cost_text는 그 템에 드는 합계, end_step·end_total_cost_text·end_gain_pct는 그 템이 끝나는 단계와 그때까지의 누적 비용·누적 실딜(steps가 없으면 한 단계). 여러 템이 번갈아 오르므로 템 순서로 누적을 말하지 않는다. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것(이름은 label 그대로). 경매장 구매는 들어 있지 않다(매물은 화면으로 받아 evaluate_listings). "
                     "scrolls는 남은 업그레이드 칸의 주문서 작(부위마다 기대 실딜이 가장 큰 주문서: pct·stat·left칸·traces=주문의 흔적 개수·delta_pct, "
                     "best_if_all은 다 성공했을 때 더 큰 주문서) — 주흔 시세가 없어 메소·억당 효율이 없다. chaos는 놀긍 리턴작(놀긍 100% 3억 + 리턴 4억을 목표 공/마가 나올 때까지): "
@@ -208,11 +220,32 @@ class ToolBox:
 
     def __init__(self, load: Callable[..., CharacterSnapshot], market: Callable[[], list[dict]] | None = None,
                  refresh: Callable[..., dict] | None = None):
-        self._load = load
+        self._raw_load = load
+        self._load = self._narrowed  # 대화 조건의 프리셋(장비·하이퍼·어빌)으로 좁힌 스냅샷 — 모든 도구가 그 프리셋으로만 계산
         self._refresh = refresh  # 웹 경매장 검색(maple-auction-mcp)으로 관측 시세 갱신 — 일일 검색 한도 소진
         self._market = market  # 관측 시세(화면 분석으로 쌓인 매물 가격)
         self._refreshes = 0
         self.conditions = None  # 대화 조건(agent/conditions.py) — 질문마다 loop가 넣는다. 보스를 골랐으면 방어율 대신 보스(요구 포스 포함)로 계산
+
+    def _narrowed(self, name, date=None):
+        """프리셋을 고른 대화면(2026-12-05 사용자: 프리셋도 넣어) 스냅샷에 preset_filter를 붙인다 — rank_settings가 그 조합만 본다
+        (프리셋 데이터를 지우면 적용 중인 프리셋으로 하는 보정이 깨진다 — 2026-12-05 실호출: KeyError 2).
+        '지금 낀 세팅'이면 적용 중인 장비·하이퍼·어빌·유니온·링크 프리셋. 고른 장비 프리셋이 비어 있으면 오류."""
+        import dataclasses
+        snap = self._raw_load(name, date) if date is not None else self._raw_load(name)
+        c = self.conditions
+        if snap is None or c is None or not (c.preset or c.active_preset):
+            return snap
+        want = ({"equipment": snap.active_equipment_preset, "hyper": snap.active_hyper_preset, "ability": snap.active_ability_preset}
+                if c.active_preset else dict(c.preset))
+        if "equipment" in want and not snap.equipment_presets.get(want["equipment"]):
+            raise ValueError(f"장비 프리셋 {want['equipment']}번이 비어 있어요 — 사용자에게 다른 프리셋을 물어본다")
+        if c.active_preset:                               # 유니온·링크도 적용 중인 것(목록에 있는 번호일 때만 — 0이면 조합이 없어진다)
+            if snap.active_union_preset in snap.union_states:
+                want["union"] = snap.active_union_preset
+            if snap.active_link_preset in snap.link_presets:
+                want["link"] = snap.active_link_preset
+        return dataclasses.replace(snap, preset_filter=want)
 
     def run(self, name: str, args: dict) -> dict:
         """도구 실행. 실패는 예외 대신 {"error": 한국어 메시지}로 돌려 Claude가 보고 고칠 수 있게 한다."""
@@ -377,6 +410,28 @@ class ToolBox:
         if r.get("next_step"):
             r["next_step"] = {k: v for k, v in r["next_step"].items() if k != "cost"}
         return r
+
+    def _consult_best(self, name, budget=None, boss_defense=300.0, erda=None, fragment_price=None):
+        if budget is None:
+            return {"error": "가진 메소를 모른다 — 사용자에게 쓸 수 있는 메소를 물어본다(목표 세팅 컨설팅은 가진 메소가 있어야 한다)."}
+        if not isinstance(budget, (int, float)) or isinstance(budget, bool) or budget < service.MIN_BUDGET:
+            raise ValueError(f"budget은 메소 정수다(500억 → 50000000000): {budget}")
+        r = service.consult_best(self._load(name), boss_defense, float(budget), 0.0, None, None, None,
+                                 7e6 if fragment_price is None else float(fragment_price), erda)
+        pick = ("slot", "kind", "name", "label", "target", "cost_text", "gain_pct", "erda", "fragments", "kept")
+        mix = r.get("mix") or {}
+        out = {"evaluation_setting": r["evaluation_setting"], "budget_text": service.meso_text(budget),
+               "mix": {"starforce": mix.get("starforce"), "delta_pct": mix.get("delta_pct"), "cost_text": mix.get("cost_text"),
+                       "with_current_delta_pct": mix.get("with_current_delta_pct"),
+                       "picks": [{k: x[k] for k in pick if x.get(k) not in (None, [], "")} for x in mix.get("picks") or []]},
+               "stay": {k: (r.get("stay") or {}).get(k) for k in ("delta_pct", "cost_text")} if r.get("stay") else None,
+               "stars": [{k: x[k] for k in ("starforce", "delta_pct", "cost_text", "raise_cost_text", "short_text") if x.get(k) is not None}
+                         for x in r.get("stars") or []],
+               "hexa": r.get("hexa"), "hexa_unopened": r.get("hexa_unopened"), "erda_have": r.get("erda_have"),
+               "erda_needed": sum(x.get("erda") or 0 for x in mix.get("picks") or []),
+               "fragment_price_text": service.meso_text(r.get("fragment_price") or 0) if r.get("fragment_price") else "0(HEXA 제외)",
+               "note": r.get("note")}
+        return out
 
     def _refresh_market(self, name, slots=None, max_searches=10):
         if not self._refresh:

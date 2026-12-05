@@ -18,6 +18,16 @@ _AMOUNT = re.compile(r"(?:(\d+(?:\.\d+)?)\s*조)?\s*(?:(\d+(?:\.\d+)?)\s*억)?\s
 _HAVE_AFTER = re.compile(r"^\s*(?:메소\s*)?(?:정도\s*|쯤\s*)?(?:있|가지|가진|갖고|모았|모아|밖에|예산|으로|로(?![가-힣])|로\s|써서|쓸\s|쓰면|투자)")
 _HAVE_BEFORE = re.compile(r"(?:예산|가진\s*메소|가진\s*돈|메소는?|돈은?)\s*(?:이|은|는|:)?\s*$")
 _DEFENSE = re.compile(r"방어율\s*(\d{2,3})\s*%?|(\d{3})\s*%?\s*(?:짜리\s*)?보스")
+# 가진 솔 에르다(거래 불가 — HEXA 코어를 그 개수 안에서만): '솔 에르다 200개', '에르다 200개 있어'. '솔 에르다 조각 N개'는 아니다
+_ERDA = re.compile(r"(?:솔\s*)?에르다(?!\s*조각)\s*(?:는|가|을|를|도)?\s*(\d+)\s*개")
+# 솔 에르다 조각 1개 값: '조각 700만', '조각값 650만', '조각 1개 700만'
+_FRAGMENT = re.compile(r"조각\s*(?:1\s*개\s*)?(?:은|는|이|값|시세|가격|당)?\s*(?:은|는|이)?\s*(\d+(?:\.\d+)?)\s*만")
+# 프리셋: '장비 프리셋 2', '2번 프리셋', '하이퍼 3번', '어빌 프리셋 1' — 종류를 안 말하면 장비. '지금 낀 세팅'은 적용 중인 프리셋
+_PRESET = re.compile(r"(장비|하이퍼|어빌(?:리티)?)?\s*프리셋\s*([123])(?!\d)|([123])\s*번\s*(장비|하이퍼|어빌(?:리티)?)?\s*프리셋"
+                     r"|(하이퍼|어빌(?:리티)?)\s*([123])\s*번")
+_ACTIVE = re.compile(r"(?:지금|현재)\s*(?:낀|끼고\s*있는|쓰는|착용한|착용\s*중인|사용\s*중인|적용된|적용\s*중인)\s*(?:세팅|프리셋|장비)")
+_KIND = {"장비": "equipment", "하이퍼": "hyper", "어빌": "ability", "어빌리티": "ability", None: "equipment"}
+_KIND_KO = {"equipment": "장비", "hyper": "하이퍼", "ability": "어빌리티"}
 _DIFFS = ("이지", "노멀", "하드", "카오스", "익스트림")
 _ALIAS = {"검마": "검은 마법사", "진힐라": "진 힐라", "검밑": None}   # 흔한 줄임말(None = 보스가 아니다)
 
@@ -30,6 +40,10 @@ class Conditions:
     boss_id: str | None = None
     boss_label: str | None = None
     boss_defense: float | None = None
+    erda: int | None = None                 # 가진 솔 에르다 개수
+    fragment_price: float | None = None     # 솔 에르다 조각 1개 메소
+    preset: dict = dataclasses.field(default_factory=dict)   # {'equipment': 2, 'hyper': 3, ...} 사용자가 고른 프리셋
+    active_preset: bool = False             # '지금 낀 세팅' — 적용 중인 프리셋으로
     ambiguous: str | None = None            # 정하지 못한 조건 — 모델이 사용자에게 묻는다
     ambiguous_last: bool = False            # 그 조건이 마지막 사용자 글에서 생겼는지(그때는 모델을 부르지 않고 바로 묻는다)
     pending_boss: str | None = None         # 정하지 못한 보스 이름 — 다음 글의 '2페'·'하드'만으로 정한다
@@ -43,6 +57,14 @@ class Conditions:
             said.append(f"가진 메소 {self.budget_said}(budget={self.budget})")
         if self.boss_defense is not None:
             said.append(f"보스 {self.boss_label}(방어율 {self.boss_defense:g}%{', 요구 포스 포함' if self.boss_id else ''})")
+        if self.erda is not None:
+            said.append(f"가진 솔 에르다 {self.erda}개(erda={self.erda} — HEXA 코어는 그 개수 안에서)")
+        if self.fragment_price is not None:
+            said.append(f"솔 에르다 조각 1개 {self.fragment_price / 1e4:g}만 메소(fragment_price={int(self.fragment_price)})")
+        if self.active_preset:
+            said.append("프리셋은 지금 적용 중인 것으로(캐릭터 도구가 그 프리셋만 계산한다)")
+        elif self.preset:
+            said.append("프리셋 " + " · ".join(f"{_KIND_KO[k]} {v}번" for k, v in self.preset.items()) + "(캐릭터 도구가 그 프리셋으로만 계산한다)")
         if said:
             parts.append("대화 조건(사용자가 말한 값 — 도구 인자는 비워 두면 이 값으로 채워진다): " + " · ".join(said) + ".")
         if self.ambiguous:
@@ -142,6 +164,16 @@ def read(messages: list[dict]) -> Conditions:
         have = budget_of(body)
         if have:
             c.budget, c.budget_said = have
+        for m in _ERDA.finditer(body):
+            c.erda = int(m.group(1))
+        for m in _FRAGMENT.finditer(body):
+            c.fragment_price = float(m.group(1)) * 1e4
+        for m in _PRESET.finditer(body):
+            kind, n = (m.group(1), m.group(2)) if m.group(2) else (m.group(4), m.group(3)) if m.group(3) else (m.group(5), m.group(6))
+            c.preset[_KIND[kind]] = int(n)
+            c.active_preset = False
+        if _ACTIVE.search(body):
+            c.active_preset, c.preset = True, {}
         b, why = boss_of(body)
         if not b and not why and c.pending_boss and (re.search(r"[12]\s*페", body) or any(d in body for d in _DIFFS)):
             b, why = boss_of(c.pending_boss + " " + body)          # '2페'·'하드'만 답해도 앞에서 물은 보스로 정한다

@@ -75,6 +75,9 @@ class CharacterSnapshot:
     # 링크 스킬 프리셋별 원문(2026-12-01, 다음 레벨 추천용): {프리셋: [{"name", "level", "max", "effect", "next"}]} — 0 = 프리셋과 안 맞는 현재 목록
     link_skills: dict = field(default_factory=dict)
     profile: dict = field(default_factory=dict)  # 화면 표시용: 이름·월드·길드·캐릭터 이미지(넥슨 basic 그대로)
+    # 고른 프리셋만으로 계산(2026-12-05 AI 상담 '장비 프리셋 1 기준'): {"equipment": 1, "hyper": 2, ...} — rank_settings가 이 값과 맞는
+    # 조합만 본다. 프리셋 데이터는 지우지 않는다(보정 calibrate가 적용 중인 프리셋을 쓴다)
+    preset_filter: dict = field(default_factory=dict)
     # HEXA 스탯 코어(2026-10-07): [{"core": 1|2|3, "grade": n, "lines": [(이름, 레벨, 메인인가), …]}] — 적용 중인 것
     hexa_stat: list = field(default_factory=list)
     hexa_cores: list = field(default_factory=list)  # HEXA 코어 레벨: [{"name", "level", "type", "skills"}]
