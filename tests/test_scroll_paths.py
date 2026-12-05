@@ -110,7 +110,8 @@ def test_chaos_paths_use_left_slots_or_reset_a_finished_item():
     pl.raw = {**pl.raw, "모자": dataclasses.replace(pl.raw["모자"], scroll_left=3)}
     left = {x["slot"]: x for x in S.chaos_paths(pl, job)}["모자"]
     assert left["mode"] == "남은 칸" and left["slots"] == 3 and left["removed"] == {} and left["traces"] == 0
-    if left["target"] != 6:
-        assert left["six"]["delta_pct"] > left["delta_pct"] and left["six"]["cost"] > left["cost"]
+    six = left["six"]                                                                       # 6/6: 주스탯 6과 공/마 6이 한 장에 같이
+    assert six["main"] in job.mains and six["attempts"] == pytest.approx(3 / 0.059324 ** 2)
+    assert six["cost"] == pytest.approx(3 / 0.059324 ** 2 * 7e8) and six["delta_pct"] > left["delta_pct"]
     no_atk = dataclasses.replace(pl.raw["모자"], tip_stats=[x for x in pl.raw["모자"].tip_stats if x["label"] not in ("공격력", "마력")])
     assert S.present(no_atk, False) & {"ATK", "MATK"} == set()                               # 공/마 옵션이 없으면 리턴할 목표가 없다

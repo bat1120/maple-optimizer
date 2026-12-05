@@ -222,7 +222,7 @@ describe("PlanPanel — 계획 하나", () => {
     mock({ ...plan, chaos: [
       { slot: "모자", name: "에테르넬 시프반다나", mode: "남은 칸", slots: 12, target: 3, attempts: 48.5, removed: {}, traces: 0,
         delta_pct: 2.584, cost: 339e8, cost_text: "339억", per_100m: 0.0762,
-        six: { attempts: 202.3, delta_pct: 3.4, cost: 1416e8, cost_text: "1416억", per_100m: 0.0024 } },
+        six: { main: "INT", attempts: 3409.8, delta_pct: 4.1, cost: 23869e8, cost_text: "2조 3869억", per_100m: 0.0002 } },
       { slot: "펜던트", name: "도미네이터 펜던트", mode: "아크 이노센트 후 다시", slots: 5, target: 6, attempts: 84.3, removed: { LUK: 25 }, traces: 24000,
         delta_pct: 0.903, cost: 590e8, cost_text: "590억", per_100m: 0.0015, six: null },
     ] });
@@ -231,7 +231,7 @@ describe("PlanPanel — 계획 하나", () => {
     const items = within(box).getAllByRole("listitem").map((li) => li.textContent);
     expect(items[0]).toContain("에테르넬 시프반다나 · 남은 칸 12칸 · 공/마 3 이상 리턴");
     expect(items[0]).toContain("모자 · 평균 49번 · 339억");
-    expect(items[0]).toContain("공/마 6 리턴이면 +3.40% · 1416억");
+    expect(items[0]).toContain("6/6(INT 6·공/마 6) 리턴이면 +4.10% · 평균 3410번 · 2조 3869억");
     expect(items[0]).toContain("+2.58%");
     expect(items[0]).toContain("1억당 +0.0762% · 계획 3번째 단계쯤이에요");      // 계획 4단계(0.3537·0.1287·0.0172·0.019) 중 앞의 둘만 더 높다
     expect(items[1]).toContain("도미네이터 펜던트 (도미) · 아크 이노센트 후 다시 5칸 · 공/마 6 리턴");

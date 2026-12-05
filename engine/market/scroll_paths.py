@@ -158,6 +158,22 @@ def chaos_target(t: int) -> tuple[float, float]:
     return p, sum(k * q for k, q in _DIST.items() if k >= t) / p
 
 
+def _six_six(pl, slot, start, keys, n, mains, attack, valued) -> dict | None:
+    """'6/6 리턴작'(2026-12-05 사용자: 주스탯 6에 공/마 6) — 한 장마다 주스탯 +6·공/마 +6이 함께 나올 때까지 리턴.
+    옵션은 따로 굴러 확률 = P(+6)². 주스탯이 여럿인 제논은 템에 있는 첫 주스탯 하나만 6으로 본다(나머지는 평균)."""
+    main = next((k for k in mains if k in keys), None)
+    if main is None:
+        return None
+    p6 = _DIST[6]
+    p = p6 * p6
+    add = {k: (_MEAN * (10 if k == "HP" else 1)) * n for k in keys if k not in (attack, main)}
+    add[main] = 6 * (10 if main == "HP" else 1) * n
+    add[attack] = 6 * n
+    d = (pl.ev.index({**pl.items, slot: valued(with_stats(start, add), pl.mains, pl.per_sec)}) / pl.base - 1) * 100
+    cost = n / p * (_C["meso_chaos"] + _C["meso_return"])
+    return {"main": main, "attempts": n / p, "delta_pct": d, "cost": cost, "per_100m": d / (cost / 1e8)}
+
+
 def chaos_paths(pl, job, steps_per_100m: list[float] | None = None) -> list[dict]:
     """부위마다 1억당 효율이 가장 좋은 놀긍 리턴작 하나. 남은 칸이 있으면 그 칸에, 다 발랐으면 아크 이노센트 후 전부 다시."""
     from engine.market.recommend import _valued
@@ -185,8 +201,7 @@ def chaos_paths(pl, job, steps_per_100m: list[float] | None = None) -> list[dict
             if d > 0 and (best is None or by_t[t]["per_100m"] > best["per_100m"]):
                 best = by_t[t]
         if best:
-            six = by_t.get(6)                                        # 사용자가 말하는 '6리턴작'(공/마 6만 남긴다)
-            best = {**best, "six": {k: six[k] for k in ("attempts", "delta_pct", "cost", "per_100m")} if six and best["target"] != 6 else None}
+            best = {**best, "six": _six_six(pl, slot, start, keys, n, job.mains, attack, _valued)}
             rows.append({"slot": slot, "name": it.name, "category": cat, "mode": "아크 이노센트 후 다시" if reset else "남은 칸",
                          "slots": n, "removed": scroll_part(it) if reset else {},
                          "traces": _C["arc_innocent_traces"] if reset else 0, **best})

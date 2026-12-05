@@ -132,7 +132,7 @@ export function ChaosChoices({ chaos, steps }) {
   return (
     <section className="plan-swaps plan-chaos" aria-label="놀긍 리턴작">
       <h3 className="plan-swaps-title">놀긍 리턴작 <span className="muted small">— 놀라운 긍정의 혼돈 주문서 100%(3억) + 리턴(4억)을 목표 공/마가 나올 때까지</span></h3>
-      <p className="muted small plan-swaps-basis">확률은 넥슨 공식 확률표(옵션마다 +0~6, +5 없음 · 지금 템에 있는 옵션만 올라요), 값은 공식 메소 값이에요. 목표가 아닌 옵션은 평균만큼 오른다고 봤어요. 위 주문서 작과 같은 칸이라 둘 중 하나예요.</p>
+      <p className="muted small plan-swaps-basis">확률은 넥슨 공식 확률표(옵션마다 +0~6, +5 없음 · 지금 템에 있는 옵션만 올라요), 값은 공식 메소 값이에요. 목표가 아닌 옵션은 평균만큼 오른다고 봤어요. 6/6은 한 장마다 주스탯 +6과 공/마 +6이 같이 나올 때까지(확률 5.93%×5.93%)예요 — 주스탯이 여럿인 제논은 그중 하나만 6으로 봤어요. 위 주문서 작과 같은 칸이라 둘 중 하나예요.</p>
       <ul className="plan-swaps-list">
         {shown.map((r) => (
           <li key={r.slot}>
@@ -140,7 +140,7 @@ export function ChaosChoices({ chaos, steps }) {
               {r.name}{abbr[r.name] ? ` (${abbr[r.name]})` : ""} · {r.mode} {r.slots}칸 · 공/마 {r.target}{r.target < 6 ? " 이상" : ""} 리턴</WithIcon></strong>
               <span className="muted small plan-sub-full">{r.slot} · 평균 {Math.round(r.attempts)}번 · {r.cost_text}{r.traces ? ` + 아크 이노센트 주흔 ${r.traces.toLocaleString("ko-KR")}개` : ""}
                 {r.mode !== "남은 칸" && Object.keys(r.removed || {}).length ? ` · 지금 주문서 몫(${statText(r.removed)})은 지워져요` : ""}
-                {r.six ? ` · 공/마 6 리턴이면 ${pct(r.six.delta_pct)} · ${r.six.cost_text}` : ""}</span></span>
+                {r.six ? ` · 6/6(${STAT_KO[r.six.main] || r.six.main} 6·공/마 6) 리턴이면 ${pct(r.six.delta_pct)} · 평균 ${Math.round(r.six.attempts)}번 · ${r.six.cost_text}` : ""}</span></span>
             <span className="plan-swaps-gain"><strong className="num">{pct(r.delta_pct)}</strong></span>
             <span className="plan-swaps-price small">1억당 {pct(r.per_100m, 4)} · {real.length ? rank(r) : "계획 단계가 없어 견줄 수 없어요"}</span>
           </li>
