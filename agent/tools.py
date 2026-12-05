@@ -65,7 +65,7 @@ TOOL_DEFS = [
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"},
                                                        "boss_defense": _BOSS_DEF},
                       "required": ["name", "target_gain_pct"]}},
-    {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. 계획이 길면(steps_total) steps는 앞 12단계뿐이고 by_item이 전체를 템마다 묶는다: 스타포스는 from_star→to_star(steps개 단계로 나눠 한 성씩 — 지금 성은 from_star), cost_text는 그 템에 드는 합계, last_step·total_cost_text_at_last·gain_pct_after_at_last는 그 템이 끝나는 단계와 그때까지의 누적 비용·누적 실딜. 여러 템이 번갈아 오르므로 템 순서로 누적을 말하지 않는다. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것(이름은 label 그대로). 경매장 구매는 들어 있지 않다(매물은 화면으로 받아 evaluate_listings). "
+    {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. 계획이 길면(steps_total) steps는 앞 12단계뿐이고 by_item이 전체를 템마다 묶는다: 스타포스는 from_star→to_star(steps개 단계로 나눠 한 성씩 — 지금 성은 from_star), from_star는 넥슨 API에서 읽은 지금 성 그대로라 다시 확인하라고 덧붙이지 않는다. cost_text는 그 템에 드는 합계, end_step·end_total_cost_text·end_gain_pct는 그 템이 끝나는 단계와 그때까지의 누적 비용·누적 실딜(steps가 없으면 한 단계). 여러 템이 번갈아 오르므로 템 순서로 누적을 말하지 않는다. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것(이름은 label 그대로). 경매장 구매는 들어 있지 않다(매물은 화면으로 받아 evaluate_listings). "
                     "scrolls는 남은 업그레이드 칸의 주문서 작(부위마다 기대 실딜이 가장 큰 주문서: pct·stat·left칸·traces=주문의 흔적 개수·delta_pct, "
                     "best_if_all은 다 성공했을 때 더 큰 주문서) — 주흔 시세가 없어 메소·억당 효율이 없다. chaos는 놀긍 리턴작(놀긍 100% 3억 + 리턴 4억을 목표 공/마가 나올 때까지): "
                     "mode '남은 칸'이거나 '아크 이노센트 후 다시'(removed=지워지는 지금 주문서 몫, traces=아크 이노센트 주흔), target=목표 공/마 이상, attempts=평균 시도, "
@@ -151,6 +151,28 @@ def compact(value):
     return value
 
 
+def eff_text(v: float) -> str:
+    """억당 효율(%) 표시: 0.1 이상은 소수 둘째, 그보다 작으면 유효숫자 두 자리(0.000171845 → '+0.00017%').
+    2026-12-05 실호출 평가: 모델이 0.000171845를 그대로 옮겼다 — 시스템 규칙(소수 둘째)으로는 0.00%가 돼 정보가 사라진다."""
+    import math
+    if not v:
+        return "0%"
+    d = 2 if abs(v) >= 0.1 else -math.floor(math.log10(abs(v))) + 1
+    return f"{v:+.{d}f}%"
+
+
+def with_eff_text(value):
+    """결과 안의 모든 per_100m(숫자) 옆에 per_100m_text를 붙인다 — 모델은 그 글자를 그대로 쓴다."""
+    if isinstance(value, dict):
+        out = {k: with_eff_text(v) for k, v in value.items()}
+        if isinstance(value.get("per_100m"), (int, float)) and not isinstance(value.get("per_100m"), bool):
+            out["per_100m_text"] = eff_text(value["per_100m"])
+        return out
+    if isinstance(value, list):
+        return [with_eff_text(v) for v in value]
+    return value
+
+
 def _by_item(steps: list[dict]) -> list[dict]:
     """계획 단계를 템(경로·부위·이름·종류)마다 묶는다: 몇 성→몇 성(심볼은 레벨), 단계 수, 합친 비용, 그 템이 끝나는 단계 번호와
     그때까지의 누적 비용·누적 실딜. 처음 나온 순서대로."""
@@ -159,7 +181,7 @@ def _by_item(steps: list[dict]) -> list[dict]:
         key = (s["path"], s.get("slot"), s.get("name"), s.get("kind"))
         g = groups.get(key)
         if g is None:
-            g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "flame", "labels",
+            g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "labels",
                                                   "mode", "slots", "attempts", "traces", "from_star", "from_level") if s.get(k) is not None}
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
@@ -167,10 +189,12 @@ def _by_item(steps: list[dict]) -> list[dict]:
         for k in ("to_star", "to_level"):
             if s.get(k) is not None:
                 g[k] = s[k]
-        g.update(last_step=i, total_cost_text_at_last=s.get("total_cost_text"), gain_pct_after_at_last=s.get("gain_pct_after"))
+        g.update(end_step=i, end_total_cost_text=s.get("total_cost_text"), end_gain_pct=s.get("gain_pct_after"))
     out = []
     for g in groups.values():
         cost = g.pop("_cost")
+        if g["steps"] == 1:                                 # 한 단계짜리는 시작 = 끝(글자 수를 줄인다)
+            del g["first_step"], g["steps"]
         out.append(g | ({"cost_text": service.meso_text(cost)} if cost else {}))
     return out
 
@@ -198,7 +222,7 @@ class ToolBox:
             if c is not None and c.boss_id and args.get("boss_defense") == c.boss_defense:
                 from engine.stats.force import boss as listed
                 args = {**args, "boss_defense": listed(c.boss_id)}   # 같은 방어율이면 보스 목록의 요구 포스까지(API의 boss=id와 같은 계산)
-            return compact(fn(**args))
+            return with_eff_text(compact(fn(**args)))
         except AttributeError:
             return {"error": f"알 수 없는 도구: {name}"}
         except Exception as e:  # noqa: BLE001 — 도구 오류는 모델에게 그대로 보여 준다
@@ -348,6 +372,10 @@ class ToolBox:
             # 2026-12-05 실호출 평가: 5000억 계획(174단계)이 한 질문 59,112토큰 — 공개 사용자 한도(6만)에 닿았고, 한 성씩 쪼갠 줄을
             # 모델이 이어 붙이며 '0성' 템을 '11→17성'처럼 옮겼다. 순서는 앞 단계만, 나머지는 템마다 묶어 준다(계획 전체는 화면에)
             r["steps"], r["steps_total"], r["by_item"] = steps[:FIRST_STEPS], len(steps), _by_item(steps)
+        # 원래 비용(cost)은 묶음 합계에만 쓴다 — 모델은 cost_text를 인용한다(글자 수를 줄인다)
+        r["steps"] = [{k: v for k, v in x.items() if k != "cost"} for x in r["steps"]]
+        if r.get("next_step"):
+            r["next_step"] = {k: v for k, v in r["next_step"].items() if k != "cost"}
         return r
 
     def _refresh_market(self, name, slots=None, max_searches=10):

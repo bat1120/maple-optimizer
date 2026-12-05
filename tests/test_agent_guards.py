@@ -294,10 +294,10 @@ def test_budget_roadmap_stops_inside_the_budget():
     assert _size(r) < 12_000
     # 긴 계획은 앞 12단계 + 템마다 묶음(by_item, 2026-12-05 실호출 평가: 174단계가 59,112토큰, '0성'을 '11→17성'으로 옮겼다)
     big = _box().run("budget_roadmap", {"name": "레테", "budget": 500_000_000_000})
-    last = max(big["by_item"], key=lambda g: g["last_step"])
-    assert big["steps_total"] > 60 and len(big["steps"]) == 12 and last["last_step"] == big["steps_total"]
-    assert big["spent_text"] == last["total_cost_text_at_last"] and big["gain_pct"] == last["gain_pct_after_at_last"] > 0
-    assert sum(g["steps"] for g in big["by_item"]) == big["steps_total"]                     # 묶어도 빠지는 단계가 없다
+    last = max(big["by_item"], key=lambda g: g["end_step"])
+    assert big["steps_total"] > 60 and len(big["steps"]) == 12 and last["end_step"] == big["steps_total"]
+    assert big["spent_text"] == last["end_total_cost_text"] and big["gain_pct"] == last["end_gain_pct"] > 0
+    assert sum(g.get("steps", 1) for g in big["by_item"]) == big["steps_total"]                     # 묶어도 빠지는 단계가 없다
     sf = [g for g in big["by_item"] if g["path"] == "스타포스"]
     assert sf and all(g["to_star"] > g["from_star"] for g in sf)
     assert _size(big) < 20_000
@@ -325,3 +325,14 @@ def test_budget_roadmap_gives_the_model_scrolls_and_chaos_in_short_and_any_boss_
     props = {t["name"]: t["input_schema"] for t in TOOL_DEFS}
     assert "boss_defense" in props["budget_roadmap"]["properties"] and props["budget_roadmap"]["required"] == ["name"]
     assert "boss_defense" in props["target_roadmap"]["properties"]
+
+
+def test_efficiency_gets_a_short_text_the_model_can_quote():
+    """2026-12-05 실호출 평가: 6/6 리턴작 억당 0.000171845를 그대로 옮겼다 — 소수 둘째로 자르면 0.00%라 유효숫자 두 자리 글자를 준다."""
+    from agent.tools import eff_text
+    assert eff_text(0.000171845) == "+0.00017%" and eff_text(0.0434768) == "+0.043%" and eff_text(0.0076) == "+0.0076%"
+    assert eff_text(1.1197) == "+1.12%" and eff_text(0.1835) == "+0.18%" and eff_text(0) == "0%" and eff_text(-0.0021) == "-0.0021%"
+    r = _box().run("budget_roadmap", {"name": "레테"})
+    rows = r["steps"] + r["chaos"] + [x["six"] for x in r["chaos"] if x.get("six")]
+    assert rows and all(x["per_100m_text"] == eff_text(x["per_100m"]) for x in rows)
+    assert "per_100m_text" in SYSTEM
