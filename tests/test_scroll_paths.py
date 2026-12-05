@@ -115,3 +115,27 @@ def test_chaos_paths_use_left_slots_or_reset_a_finished_item():
     assert six["cost"] == pytest.approx(3 / 0.059324 ** 2 * 7e8) and six["delta_pct"] > left["delta_pct"]
     no_atk = dataclasses.replace(pl.raw["모자"], tip_stats=[x for x in pl.raw["모자"].tip_stats if x["label"] not in ("공격력", "마력")])
     assert S.present(no_atk, False) & {"ATK", "MATK"} == set()                               # 공/마 옵션이 없으면 리턴할 목표가 없다
+
+
+def test_budget_plan_puts_chaos_in_steps_once_per_slot_and_marks_the_side_lists():
+    """2026-12-05 사용자: 고려할 게 많다 — 리턴작을 계획 밖 목록으로만 두면 AI·화면이 억당을 직접 견줘야 했다.
+    계획(budget_roadmap)이 리턴작을 메소 단계로 같이 고르고, 같은 칸의 주문서 작·리턴작 목록에는 몇 번째 단계인지 붙인다."""
+    from server import service
+    snap = snapshot(bundle("레테"))
+    r = service.budget_roadmap(snap, 300.0, [], 500e9)
+    chaos = [(i + 1, s) for i, s in enumerate(r["steps"]) if s["path"] == "리턴작"]
+    assert chaos, "500억이면 레테 계획에 리턴작이 들어간다"
+    slots = [s["slot"] for _, s in chaos]
+    assert len(slots) == len(set(slots))                                                    # 한 부위에 한 번
+    for i, s in chaos:
+        p, _ = S.chaos_target(s["target"])
+        assert s["cost_text"] == service.meso_text(s["slots"] / p * 7e8)                     # 놀긍 3억 + 리턴 4억 × 평균 시도
+        assert s["mode"] == "아크 이노센트 후 다시" and s["traces"] == 24000 and s["attempts"] == pytest.approx(s["slots"] / p)
+        before = r["steps"][i - 2]["gain_pct_after"] if i > 1 else 0.0
+        assert s["gain_pct_after"] > before                                                  # 고른 리턴작이 템 상태에 들어간다
+        side = {x["slot"]: x for x in r["chaos"]}
+        assert side[s["slot"]]["plan_step"] == i
+    assert all("plan_step" not in x for x in r["chaos"] if x["slot"] not in slots)
+    assert r["spent_text"] == r["steps"][-1]["total_cost_text"]
+    plain = service.target_roadmap(snap, 300.0, [], 100.0, 1e9, None, budget=500e9, flames=True, max_steps=300)
+    assert all(s["path"] != "리턴작" for s in plain["steps"])                                 # 목표 로드맵 화면은 예전 그대로(chaos=False)

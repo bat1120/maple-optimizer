@@ -11,6 +11,8 @@
 - (2026-11-23) 예산 모드(budget): 목표 대신 쓸 수 있는 메소로 멈춘다 — 남은 돈으로 못 사는 후보는 건너뛰고 그다음 효율 후보를
   본다(남는 돈을 채운다). 가장 먼저 건너뛴 후보는 skipped_first. flames=True면 추옵 재설정(부위마다 억당이 가장 좋은 목표 1개)도
   후보다 — 추옵 실딜은 '목표 이상에서 멈췄을 때 평균'(선형 근사)이라 상태로 못 나타내 HEXA 코어처럼 그 값을 곱한다
+- (2026-12-05) chaos=True면 놀긍 리턴작(부위마다 목표 공/마 6·4·3 이상 중 억당 최고)도 후보다 — 고르면 그 템 상태가 바뀌어
+  뒤의 스타포스·큐브도 바뀐 템 기준으로 잰다. 한 부위에 한 번만(남은 칸에, 다 바른 템은 아크 이노센트 후 다시 — 주흔은 메소가 아니라 따로 적는다)
 - 크확을 깎는 큐브는 기본으로 빼고(keep_crit), 실딜 평가 자체도 크확이 줄면 손해로 잡는다(engine/stats/evaluate.py)
 """
 import copy
@@ -21,6 +23,7 @@ from engine.enhance.starforce_stats import eligible, gain
 from engine.market.events import Events
 from engine.market.paths import upgrade_paths
 from engine.market.recommend import SWAP, _Planner, _valued
+from engine.market.scroll_paths import chaos_plans, chaos_setup
 from engine.market.hexa_paths import _block, _lines
 from engine.market.symbol_paths import extra_of, step as symbol_step
 from engine.stats import hexa as H
@@ -48,7 +51,8 @@ def apply_star(it, target: int):
 
 def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed, current_ratio: float,
                    target_ratio: float, max_steps: int = 120, keep_crit: bool = True,
-                   budget: float | None = None, flames: bool = False, prefer: tuple | None = None) -> dict:
+                   budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
+                   chaos: bool = False) -> dict:
     """keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
     넥슨 스탯창 크확에는 직업 스킬 크확이 빠져 있어 여유분을 알 수 없다(2026-10-09)."""
     events = events or Events()
@@ -164,6 +168,36 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                                        "cores": tc["cores"], "labels": tc["labels"], "delta_pct": d, "per_100m": d / (tc["cost"] / 1e8),
                                        "_hextra": ex}
 
+    chaos_done: set = set()
+
+    def chaos_candidate(slot):
+        """놀긍 리턴작: 목표 공/마 6·4·3 이상 중 지금 상태 기준 억당 최고. 한 부위에 한 번(고른 뒤에는 다시 보지 않는다)."""
+        if slot in chaos_done:
+            return None
+        it = raw[slot]
+        setup = chaos_setup(it, job)
+        if setup is None:
+            return None
+        now, best = index_of(), None
+        for o in chaos_plans(it, job):
+            if budget is not None and out["total_cost"] + o["cost"] > budget:
+                continue
+            d = (index_of({**raw, slot: o["item"]}) / now - 1) * 100
+            if d <= 0:
+                continue
+            c = {"slot": slot, "path": "리턴작", "name": it.name, "mode": setup["mode"], "slots": setup["n"], "target": o["target"],
+                 "attempts": o["attempts"], "traces": setup["traces"], "removed": setup["removed"], "cost": o["cost"],
+                 "delta_pct": d, "per_100m": d / (o["cost"] / 1e8), "_item": o["item"]}
+            if best is None or c["per_100m"] > best["per_100m"]:
+                best = c
+        return best
+
+    if chaos:
+        for slot in raw:
+            c = chaos_candidate(slot)
+            if c:
+                cands[("리턴작", slot)] = c
+
     def symbol_candidate(sym):
         lv = sym_level[sym["name"]]
         st = symbol_step(sym, lv, lv + 1, snap.character_class)
@@ -193,6 +227,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             return sf_candidate(p["slot"])
         if p["path"] == "심볼":
             return symbol_candidate(p["_sym"])
+        if p["path"] == "리턴작":
+            return chaos_candidate(p["slot"])
         if p["path"] == "큐브":
             new = SWAP[p["kind"]](raw[p["slot"]], p["target"], snap.level)
             if keep_crit and new.stats.cr < raw[p["slot"]].stats.cr:
@@ -234,14 +270,21 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 if c and c["to_star"] != p["to_star"]:
                     cands[key] = c
                     continue
+            if p["path"] == "리턴작":                        # 남은 돈 안의 더 낮은 목표(공/마 3 이상 등)가 있으면 그걸로
+                c = chaos_candidate(p["slot"])
+                if c and c["target"] != p["target"]:
+                    cands[key] = c
+                    continue
             if out["skipped_first"] is None:
                 out["skipped_first"] = {k: v for k, v in p.items() if not k.startswith("_")}
                 out["skipped_key"] = key
             continue
         step_no += 1
-        if p["path"] in ("스타포스", "큐브"):
+        if p["path"] in ("스타포스", "큐브", "리턴작"):
             raw[p["slot"]] = p["_item"]
             out["changed"][p["slot"]] = p["_item"]
+            if p["path"] == "리턴작":
+                chaos_done.add(p["slot"])
         elif p["path"] == "HEXA 스탯 종류":
             out["hexa_type_extra"] = p["_hextra"]           # 고른 배치의 스탯 변화(처음 대비) — 다시 재거나 변화량을 복사할 때 쓴다
             for k in ("pct", "nopct"):
@@ -269,7 +312,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             if c:
                 cands[("심볼", sym["name"])] = c
         out["total_cost"] += p["cost"]                  # 다음 스타포스 후보가 남은 돈을 보도록 먼저 더한다
-        if p["path"] in ("스타포스", "큐브"):  # 이 부위의 다음 목표(지금 상태 기준으로 다시)
+        if p["path"] in ("스타포스", "큐브", "리턴작"):  # 이 부위의 다음 목표(지금 상태 기준으로 다시)
             c = sf_candidate(p["slot"])
             if c:
                 cands[("스타포스", p["slot"])] = c

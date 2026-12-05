@@ -445,7 +445,7 @@ def vision_items(snap: CharacterSnapshot | None, setting: Setting | None, defens
 @with_basis
 def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, current_ratio: float,
                    target_ratio: float, events=None, budget: float | None = None, flames: bool = False,
-                   max_steps: int = 120, prefer: tuple | None = None) -> dict:
+                   max_steps: int = 120, prefer: tuple | None = None, chaos: bool = False) -> dict:
     """목표 배율 로드맵 + 사람이 읽는 장비 변화량(변화량 복사: 큐브·스타포스·HEXA 스탯·심볼. HEXA 코어는 칸이 없어 빠진다)."""
     from engine.market.events import Events
     from engine.market.hexa_paths import _block, _lines
@@ -457,7 +457,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     b = boss(defense)
     chosen = rank_settings(snap, b, CATALOG)[0][0]
     r = build(snap, chosen, b, CATALOG, events, observed or [], current_ratio, target_ratio, max_steps=max_steps, budget=budget, flames=flames,
-              prefer=prefer)
+              prefer=prefer, chaos=chaos)
     job = job_profile(snap.character_class)
     extra = None
     for core in snap.hexa_stat:
@@ -478,7 +478,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
         d = extra_of(sym_stat)
         extra = {"pct": StatBlock(), **d} if extra is None else {"pct": extra["pct"], "nopct": extra["nopct"] + d["nopct"]}
     steps = [{**s, "cost_text": meso_text(s["cost"]), "total_cost_text": meso_text(s["total_cost"])} for s in r["steps"]]
-    eq = sum(1 for s in r["steps"] if s["path"] in ("큐브", "스타포스", "HEXA 스탯", "HEXA 스탯 종류", "심볼"))
+    eq = sum(1 for s in r["steps"] if s["path"] in ("큐브", "스타포스", "HEXA 스탯", "HEXA 스탯 종류", "심볼", "리턴작"))
     scouter = (scouter_delta_multi(snap, chosen, r["changed"], extra, label=f"목표 실딜 +{target_ratio / current_ratio * 100 - 100:g}% 로드맵")
                if (r["changed"] or extra) else None)
     hexa_core = [s for s in r["steps"] if s["path"] == "HEXA 코어"]
@@ -502,7 +502,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
 MIN_BUDGET = 10_000  # 이보다 작은 예산은 '50억'을 50으로 넣은 단위 실수다
 PLAN_STEPS = 16  # 메소를 넣지 않았을 때 계산하는 단계 수(화면은 앞의 몇 줄과 경매장에서 살 수 있는 첫 줄을 보여 준다)
 _BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target", "flame", "from_star", "to_star", "from_level", "to_level", "labels",
-                "cost_text", "delta_pct", "per_100m", "total_cost_text")
+                "cost_text", "delta_pct", "per_100m", "total_cost_text", "mode", "slots", "attempts", "traces", "removed")
 
 
 BUDGET_STEPS = 300
@@ -521,12 +521,13 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     # 강화가 싸지면 작은 단계가 많아져 그 상한에 먼저 걸린다). 메소를 안 넣은 기본 화면은 전과 같다
     limit = max(1, min(int(steps), 120)) if steps else (BUDGET_STEPS if budget is not None else PLAN_STEPS)
     # events(2026-11-30 사용자: 샤타포스가 적용이 안 되어 있다): 스타포스 이벤트(샤이닝 = 30% 할인 + 21성 이하 파괴 30% 감소 등)를 강화 단계 비용에 넣는다
-    r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit)
+    r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, chaos=True)
     # 효율 순으로 채우면 큰 한 단계가 예산 밖으로 밀려 합계가 낮아질 수 있다(2026-12-01 점검: 샤이닝을 켜 강화가 싸지자 300억 합계가
     # +67.2% → +61.0%로 내려간 캐릭터가 있었다). 처음 건너뛴 단계를 먼저 하는 계획도 재서 누적 실딜이 큰 쪽을 쓴다
     # 비교는 건너뛴 단계가 큰 한 단계(가진 메소의 10% 이상)일 때만 — 작은 단계는 먼저 해도 합계가 거의 같고, 계획을 한 번 더 재면 첫 응답이 두 배(운영 7.6초)였다
     if budget is not None and r.get("skipped_key") and budget * 0.1 <= r["skipped_first"]["cost"] <= budget:
-        alt = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, prefer=r["skipped_key"])
+        alt = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, prefer=r["skipped_key"],
+                             chaos=True)
         if alt["steps"] and (not r["steps"] or alt["steps"][-1]["multiplier"] > r["steps"][-1]["multiplier"] + 1e-9):
             r = alt
     worn = preset_items(snap, r["evaluation_setting"]["equipment"])
@@ -538,6 +539,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
         return out
 
     done, spent, skipped = r["steps"], r["total_cost"], r["skipped_first"]
+    planned = {s["slot"]: i + 1 for i, s in enumerate(done) if s["path"] == "리턴작"}   # 계획에서 리턴작을 하는 칸 → 몇 번째 단계
     per_pct = main_stat_of(snap, r["evaluation_setting"], 1.0) if done else 0.0     # 실딜 1%가 주스탯으로 얼마인지(상승률에 비례한다)
     # 경매장에서 찾는다면: 살 수 있는 큐브 후보 중 억당이 가장 좋은 것(계획에 이미 있어도 준다 — 화면이 겹치면 안 그린다)
     # 1억당 +0.0005%가 안 되는 후보는 권하지 않는다(2026-12-01 화면 평가 2회차: 300레벨 랭커에게 '장갑 에디 레전드리 3줄 +0.000% · 1조 3428억'이
@@ -546,8 +548,11 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                     if b.get("route") == "경매장" and (b.get("per_100m") or 0) >= 0.0005), None)
     return {"evaluation_setting": r["evaluation_setting"], "boss": r["boss"], "basis_warning": r.get("basis_warning"),
             "budget": budget, "budget_text": meso_text(budget) if budget is not None else None,
-            "scrolls": scroll_rows(snap, Setting(**r["evaluation_setting"]), defense),
-            "chaos": chaos_rows(snap, Setting(**r["evaluation_setting"]), defense),
+            # 같은 칸(2026-12-05): 계획이 리턴작으로 쓰는 칸은 주문서 작·리턴작 목록에 표시한다(둘 중 하나라서)
+            "scrolls": [x | ({"plan_step": planned[x["slot"]]} if x["slot"] in planned else {})
+                        for x in scroll_rows(snap, Setting(**r["evaluation_setting"]), defense)],
+            "chaos": [x | ({"plan_step": planned[x["slot"]]} if x["slot"] in planned else {})
+                      for x in chaos_rows(snap, Setting(**r["evaluation_setting"]), defense)],
             # 주스탯으로 치면(2026-12-01): 상승폭을 유저가 쓰는 단위로도 준다 — 줄마다 '여기까지'(main_stat_after)와 계획 전체(main_stat)
             "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100, "main_stat_after": (s["multiplier"] - 1) * 100 * per_pct} for s in done],
             "main_stat": (done[-1]["multiplier"] - 1) * 100 * per_pct if done else 0.0,

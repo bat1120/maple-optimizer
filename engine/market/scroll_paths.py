@@ -158,51 +158,75 @@ def chaos_target(t: int) -> tuple[float, float]:
     return p, sum(k * q for k, q in _DIST.items() if k >= t) / p
 
 
-def _six_six(pl, slot, start, keys, n, mains, attack, valued) -> dict | None:
+def chaos_setup(it, job) -> dict | None:
+    """놀긍 리턴작을 할 수 있는 템이면 그 조건: 남은 칸이 있으면 그 칸, 다 발랐으면 아크 이노센트로 지우고 전체 칸.
+    start = 놀긍을 바르기 전 상태(초기화면 주문서 몫을 뺀 템). 계획 엔진(target_roadmap)과 아래 chaos_paths가 같이 쓴다."""
+    cat = category(it)
+    if cat not in CHAOS_CATS or it.amazing:
+        return None
+    reset = it.scroll_left <= 0
+    n = it.upgrade_slots if reset else it.scroll_left
+    keys = present(it, reset)
+    if n <= 0 or job.attack not in keys:
+        return None                                               # 공/마 옵션이 없는 템은 리턴할 목표가 없다
+    start = with_stats(it, {k: -v for k, v in scroll_part(it).items()}) if reset else it
+    return {"category": cat, "reset": reset, "n": n, "keys": keys, "start": start,
+            "mode": "아크 이노센트 후 다시" if reset else "남은 칸", "removed": scroll_part(it) if reset else {},
+            "traces": _C["arc_innocent_traces"] if reset else 0}
+
+
+def chaos_plans(it, job) -> list[dict]:
+    """목표 공/마 t 이상(6·4·3)마다: 바른 뒤 템(item, 기대 스탯을 더한 것)·평균 시도·메소."""
+    c = chaos_setup(it, job)
+    if c is None:
+        return []
+    out = []
+    for t in _C["targets"]:
+        p, mean = chaos_target(t)
+        add = {k: (_MEAN * (10 if k == "HP" else 1)) * c["n"] for k in c["keys"] if k != job.attack}
+        add[job.attack] = mean * c["n"]
+        out.append({"target": t, "attempts": c["n"] / p, "expected": add, "item": with_stats(c["start"], add),
+                    "cost": c["n"] / p * (_C["meso_chaos"] + _C["meso_return"])})
+    return out
+
+
+def six_six_plan(it, job) -> dict | None:
     """'6/6 리턴작'(2026-12-05 사용자: 주스탯 6에 공/마 6) — 한 장마다 주스탯 +6·공/마 +6이 함께 나올 때까지 리턴.
     옵션은 따로 굴러 확률 = P(+6)². 주스탯이 여럿인 제논은 템에 있는 첫 주스탯 하나만 6으로 본다(나머지는 평균)."""
-    main = next((k for k in mains if k in keys), None)
+    c = chaos_setup(it, job)
+    main = next((k for k in job.mains if k in c["keys"]), None) if c else None
     if main is None:
         return None
-    p6 = _DIST[6]
-    p = p6 * p6
-    add = {k: (_MEAN * (10 if k == "HP" else 1)) * n for k in keys if k not in (attack, main)}
+    p = _DIST[6] * _DIST[6]
+    n, attack = c["n"], job.attack
+    add = {k: (_MEAN * (10 if k == "HP" else 1)) * n for k in c["keys"] if k not in (attack, main)}
     add[main] = 6 * (10 if main == "HP" else 1) * n
     add[attack] = 6 * n
-    d = (pl.ev.index({**pl.items, slot: valued(with_stats(start, add), pl.mains, pl.per_sec)}) / pl.base - 1) * 100
-    cost = n / p * (_C["meso_chaos"] + _C["meso_return"])
-    return {"main": main, "attempts": n / p, "delta_pct": d, "cost": cost, "per_100m": d / (cost / 1e8)}
+    return {"main": main, "attempts": n / p, "item": with_stats(c["start"], add), "cost": n / p * (_C["meso_chaos"] + _C["meso_return"])}
 
 
 def chaos_paths(pl, job, steps_per_100m: list[float] | None = None) -> list[dict]:
     """부위마다 1억당 효율이 가장 좋은 놀긍 리턴작 하나. 남은 칸이 있으면 그 칸에, 다 발랐으면 아크 이노센트 후 전부 다시."""
     from engine.market.recommend import _valued
-    attack = job.attack
+
+    def gain(slot, item) -> float:
+        return (pl.ev.index({**pl.items, slot: _valued(item, pl.mains, pl.per_sec)}) / pl.base - 1) * 100
+
     rows = []
     for slot, it in pl.raw.items():
-        cat = category(it)
-        if cat not in CHAOS_CATS or it.amazing:
-            continue
-        reset = it.scroll_left <= 0
-        n = it.upgrade_slots if reset else it.scroll_left
-        keys = present(it, reset)
-        if n <= 0 or attack not in keys:
-            continue                                              # 공/마 옵션이 없는 템은 리턴할 목표가 없다
-        start = with_stats(it, {k: -v for k, v in scroll_part(it).items()}) if reset else it
-        best, by_t = None, {}
-        for t in _C["targets"]:
-            p, mean = chaos_target(t)
-            add = {k: (_MEAN * (10 if k == "HP" else 1)) * n for k in keys if k != attack}
-            add[attack] = mean * n
-            new = with_stats(start, add)
-            d = (pl.ev.index({**pl.items, slot: _valued(new, pl.mains, pl.per_sec)}) / pl.base - 1) * 100
-            cost = n / p * (_C["meso_chaos"] + _C["meso_return"])
-            by_t[t] = {"target": t, "attempts": n / p, "expected": add, "delta_pct": d, "cost": cost, "per_100m": d / (cost / 1e8)}
-            if d > 0 and (best is None or by_t[t]["per_100m"] > best["per_100m"]):
-                best = by_t[t]
+        best = None
+        for o in chaos_plans(it, job):
+            d = gain(slot, o["item"])
+            row = {"target": o["target"], "attempts": o["attempts"], "expected": o["expected"], "delta_pct": d,
+                   "cost": o["cost"], "per_100m": d / (o["cost"] / 1e8)}
+            if d > 0 and (best is None or row["per_100m"] > best["per_100m"]):
+                best = row
         if best:
-            best = {**best, "six": _six_six(pl, slot, start, keys, n, job.mains, attack, _valued)}
-            rows.append({"slot": slot, "name": it.name, "category": cat, "mode": "아크 이노센트 후 다시" if reset else "남은 칸",
-                         "slots": n, "removed": scroll_part(it) if reset else {},
-                         "traces": _C["arc_innocent_traces"] if reset else 0, **best})
+            c, ss = chaos_setup(it, job), six_six_plan(it, job)
+            six = None
+            if ss:
+                d = gain(slot, ss["item"])
+                six = {"main": ss["main"], "attempts": ss["attempts"], "delta_pct": d, "cost": ss["cost"], "per_100m": d / (ss["cost"] / 1e8)}
+            rows.append({"slot": slot, "name": it.name, "category": c["category"], "mode": c["mode"], "slots": c["n"],
+                         "removed": c["removed"], "traces": c["traces"], **best, "six": six})
     return sorted(rows, key=lambda r: r["per_100m"], reverse=True)

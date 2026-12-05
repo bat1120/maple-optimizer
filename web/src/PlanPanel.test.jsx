@@ -217,6 +217,22 @@ describe("PlanPanel — 계획 하나", () => {
     expect(screen.getByRole("list", { name: "할 순서" })).toBeInTheDocument();
   });
 
+  // 2026-12-05 사용자: 고려할 게 많다 — 리턴작이 계획 단계로 들어가면 그 줄과, 같은 칸의 주문서 작·리턴작 목록에 몇 번째 단계인지
+  it("계획에 든 리턴작 단계를 보여 주고, 같은 칸의 주문서 작·리턴작 목록에 '몇 번째 단계'를 붙인다", async () => {
+    const chaosStep = { slot: "어깨장식", path: "리턴작", name: "아케인셰이드 메이지숄더", mode: "아크 이노센트 후 다시", slots: 2, target: 3,
+      attempts: 8.08, traces: 24000, cost_text: "56억 5832만", total_cost_text: "60억", per_100m: 0.0011, delta_pct: 0.06, gain_pct_after: 1.5 };
+    mock({ ...plan, steps: [...plan.steps, chaosStep],
+      scrolls: [{ slot: "어깨장식", name: "아케인셰이드 메이지숄더", pct: 100, stat: "INT", left: 2, traces: 870, delta_pct: 0.05, delta_all: 0.05,
+        per_success: { INT: 3 }, plan_step: 5 }],
+      chaos: [{ slot: "어깨장식", name: "아케인셰이드 메이지숄더", mode: "아크 이노센트 후 다시", slots: 2, target: 3, attempts: 8.08, removed: {},
+        traces: 24000, delta_pct: 0.06, cost: 56.6e8, cost_text: "56억 5832만", per_100m: 0.0011, six: null, plan_step: 5 }] });
+    render(<PlanPanel name="레테" defense={300} />);
+    expect(await screen.findByText("아케인셰이드 메이지숄더 놀긍 리턴작 · 공/마 3 이상")).toBeInTheDocument();
+    expect(screen.getByText(/어깨장식 · 아크 이노센트 후 다시 2칸 · 평균 8번 · 아크 이노센트 주흔 24,000개 따로/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText("놀긍 리턴작")).getByText(/위 계획 5번째 단계에 들어 있어요/)).toBeInTheDocument();
+    expect(within(screen.getByLabelText("주문서 작")).getByText(/위 계획은 이 칸을 5번째 단계 리턴작으로 써요\(둘 중 하나\)/)).toBeInTheDocument();
+  });
+
   // 2026-12-05 사용자: 6리턴작 같은 것도 — 다 바른 템은 아크 이노센트로 초기화하고 다시까지
   it("'놀긍 리턴작'을 목표·평균 횟수·메소·아크 이노센트 주흔·계획 몇 번째쯤인지와 함께 보여 준다", async () => {
     mock({ ...plan, chaos: [

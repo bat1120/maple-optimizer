@@ -69,7 +69,9 @@ TOOL_DEFS = [
                     "scrolls는 남은 업그레이드 칸의 주문서 작(부위마다 기대 실딜이 가장 큰 주문서: pct·stat·left칸·traces=주문의 흔적 개수·delta_pct, "
                     "best_if_all은 다 성공했을 때 더 큰 주문서) — 주흔 시세가 없어 메소·억당 효율이 없다. chaos는 놀긍 리턴작(놀긍 100% 3억 + 리턴 4억을 목표 공/마가 나올 때까지): "
                     "mode '남은 칸'이거나 '아크 이노센트 후 다시'(removed=지워지는 지금 주문서 몫, traces=아크 이노센트 주흔), target=목표 공/마 이상, attempts=평균 시도, "
-                    "six=6/6(주스탯 main 6·공/마 6이 한 장에 같이) 대안. scrolls·chaos는 steps에 들어 있지 않은 별도 선택지다 — per_100m를 steps와 견줘 말한다. "
+                    "six=6/6(주스탯 main 6·공/마 6이 한 장에 같이) 대안. 리턴작은 효율이 되면 steps에 path '리턴작'으로 들어간다(mode·slots·attempts·traces) — "
+                    "그 칸의 scrolls·chaos 줄에는 plan_step(계획의 몇 번째 단계)이 붙고, 주문서 작과 리턴작은 같은 칸이라 둘 중 하나다. "
+                    "plan_step이 없는 chaos 줄은 계획에 못 든 것 — per_100m를 steps와 견줘 말한다. "
                     "주문서 작·놀긍·리턴작 질문에도 이 도구를 쓴다 — 예산을 말하지 않았으면 budget을 빼고 부른다(효율 순서 앞 단계만).",
      "input_schema": {"type": "object", "properties": {"name": _NAME,
                                                        "budget": {"type": "integer", "description": "메소 정수(50억 → 5000000000). 사용자가 말한 금액 — 말하지 않았으면 뺀다"},
@@ -130,8 +132,8 @@ VALUE_RANKING_TOP = 15  # 가격 대비 순위는 위에서 이만큼만 모델�
 MIN_LISTING_PRICE = 10_000  # 이보다 작은 가격은 '45억'을 45로 넣은 단위 실수다
 FEE_RATES = (0.03, 0.05)
 SIDE_TOP = 5  # budget_roadmap의 주문서 작·놀긍 리턴작은 위에서 이만큼만(전체는 화면의 업그레이드 계획에 있다)
-_SCROLL_FIELDS = ("slot", "name", "pct", "stat", "left", "traces", "probability_all", "delta_pct", "delta_all", "best_if_all")
-_CHAOS_FIELDS = ("slot", "name", "mode", "slots", "removed", "traces", "target", "attempts", "delta_pct", "cost_text", "per_100m")
+_SCROLL_FIELDS = ("slot", "name", "pct", "stat", "left", "traces", "probability_all", "delta_pct", "delta_all", "best_if_all", "plan_step")
+_CHAOS_FIELDS = ("slot", "name", "mode", "slots", "removed", "traces", "target", "attempts", "delta_pct", "cost_text", "per_100m", "plan_step")
 _EQUIPMENT_FIELDS = ("slot", "name", "starforce", "potential_grade", "additional_grade", "potentials", "additional")
 
 

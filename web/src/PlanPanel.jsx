@@ -25,17 +25,20 @@ export function stepLabel(s) {
   if (s.path === "추옵") return `${s.name || s.slot} 추옵 재설정`;
   if (s.path === "큐브") return `${s.name || s.slot} ${s.kind} ${s.grade || ""}${s.lines_good ? ` ${s.lines_good}줄` : ""}`.trim();
   if (s.path === "심볼") return s.from_level != null ? `${s.name} ${s.from_level}→${s.to_level}레벨` : s.name;
+  if (s.path === "리턴작") return `${s.name} 놀긍 리턴작 · 공/마 ${s.target}${s.target < 6 ? " 이상" : ""}`;
   return s.name;
 }
 // 그 줄을 어디서 하는지 — 목록만 있고 다음 행동이 없었다(심사 2회차)
-export const HOW = { 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경" };
+export const HOW = { 리턴작: "게임에서 놀긍 100% + 리턴 스크롤", 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경" };
 const how = (s) => (s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
   : HOW[s.path] || (String(s.path).startsWith("HEXA") ? "게임에서 HEXA 강화" : s.path));
 // 0성 템 스타포스(2026-12-04): 어느 스탯에 붙는지 실측 규칙으로 정했다 — 가정을 줄에 적는다
 const ZERO_SF = "0성 템 — 스탯은 실측 규칙으로 계산";
 const stepSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}`
   : s.path === "스타포스" && s.from_star === 0 ? `${s.slot} · ${ZERO_SF}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
-  : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억" : null);
+  : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억"
+  // 리턴작(2026-12-05): 몇 칸에 평균 몇 번 — 다 바른 템은 아크 이노센트 주흔이 메소와 따로 든다
+  : s.path === "리턴작" ? `${s.slot} · ${s.mode} ${s.slots}칸 · 평균 ${Math.round(s.attempts)}번${s.traces ? ` · 아크 이노센트 주흔 ${s.traces.toLocaleString("ko-KR")}개 따로` : ""}` : null);
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
 
 // 휴대폰 → PC로 넘기기(심사 2회차: '휴대폰에서는 여기까지'에서 흐름이 끊겼다)
@@ -106,7 +109,8 @@ export function ScrollChoices({ scrolls, steps }) {
               {r.name}{abbr[r.name] ? ` (${abbr[r.name]})` : ""} · {r.pct}% {r.stat || (r.per_success?.MATK ? "마력" : "공격력")} 주흔 {r.left}장</WithIcon></strong>
               <span className="muted small plan-sub-full">{r.slot} · 남은 칸 {r.left} · {r.pct < 100 ? `다 성공하면 ${pct(r.delta_all)}` : "100% 확정"}
                 {r.traces ? ` · 주흔 ${r.traces.toLocaleString("ko-KR")}개` : " · 소모량 출처 없음"}
-                {r.best_if_all ? ` · ${r.best_if_all.pct}% ${r.best_if_all.stat || (r.per_success?.MATK ? "마력" : "공격력")} 주흔으로 다 성공하면 ${pct(r.best_if_all.delta_all)}` : ""}</span></span>
+                {r.best_if_all ? ` · ${r.best_if_all.pct}% ${r.best_if_all.stat || (r.per_success?.MATK ? "마력" : "공격력")} 주흔으로 다 성공하면 ${pct(r.best_if_all.delta_all)}` : ""}
+                {r.plan_step ? ` · 위 계획은 이 칸을 ${r.plan_step}번째 단계 리턴작으로 써요(둘 중 하나)` : ""}</span></span>
             <span className="plan-swaps-gain"><strong className="num">{pct(r.delta_pct)}</strong></span>
             <span className="plan-swaps-price small">{top && r.traces ? <>주흔 1,000개당 <strong>{per1000(r, top)}</strong> 이하면 1번보다{last && last !== top ? <>, <strong>{per1000(r, last)}</strong> 이하면 {real.length}번보다</> : ""} 효율이 높아요</> : "계획 단계가 없거나 소모량을 몰라 값 기준은 못 적어요"}</span>
           </li>
@@ -127,12 +131,13 @@ export function ChaosChoices({ chaos, steps }) {
   const rows = (chaos || []).filter((r) => r.delta_pct > 0.005);
   if (!rows.length) return null;
   const real = steps.filter((s) => s.per_100m > 0);
-  const rank = (r) => { const k = real.filter((s) => s.per_100m > r.per_100m).length; return k >= real.length ? `계획 ${real.length}단계보다 낮아요` : `계획 ${k + 1}번째 단계쯤이에요`; };
+  const rank = (r) => { if (r.plan_step) return `위 계획 ${r.plan_step}번째 단계에 들어 있어요`;
+    const k = real.filter((s) => s.per_100m > r.per_100m).length; return k >= real.length ? `계획 ${real.length}단계보다 낮아요` : `계획 ${k + 1}번째 단계쯤이에요`; };
   const shown = all ? rows : rows.slice(0, 5);
   return (
     <section className="plan-swaps plan-chaos" aria-label="놀긍 리턴작">
       <h3 className="plan-swaps-title">놀긍 리턴작 <span className="muted small">— 놀라운 긍정의 혼돈 주문서 100%(3억) + 리턴(4억)을 목표 공/마가 나올 때까지</span></h3>
-      <p className="muted small plan-swaps-basis">확률은 넥슨 공식 확률표(옵션마다 +0~6, +5 없음 · 지금 템에 있는 옵션만 올라요), 값은 공식 메소 값이에요. 목표가 아닌 옵션은 평균만큼 오른다고 봤어요. 6/6은 한 장마다 주스탯 +6과 공/마 +6이 같이 나올 때까지(확률 5.93%×5.93%)예요 — 주스탯이 여럿인 제논은 그중 하나만 6으로 봤어요. 위 주문서 작과 같은 칸이라 둘 중 하나예요.</p>
+      <p className="muted small plan-swaps-basis">확률은 넥슨 공식 확률표(옵션마다 +0~6, +5 없음 · 지금 템에 있는 옵션만 올라요), 값은 공식 메소 값이에요. 목표가 아닌 옵션은 평균만큼 오른다고 봤어요. 6/6은 한 장마다 주스탯 +6과 공/마 +6이 같이 나올 때까지(확률 5.93%×5.93%)예요 — 주스탯이 여럿인 제논은 그중 하나만 6으로 봤어요. 위 주문서 작과 같은 칸이라 둘 중 하나예요. 효율이 되면 위 계획에도 단계로 들어가요(메소만 — 아크 이노센트 주흔은 따로).</p>
       <ul className="plan-swaps-list">
         {shown.map((r) => (
           <li key={r.slot}>
