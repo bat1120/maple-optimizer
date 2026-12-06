@@ -20,7 +20,7 @@ export const CONSULT_QUICK = ["100억", "500억", "3000억", "1조"];
 
 // have·onHave(2026-12-03 디자인 심사): 캐릭터 화면 업그레이드 탭은 '가진 메소'를 페이지가 들고 이 칸 하나로 컨설팅과 아래 계획에 같이 쓴다.
 // 안 넘기면(단독으로 쓸 때) 예전처럼 이 패널이 들고 기억한다
-export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: haveProp, onHave }) {
+export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: haveProp, onHave, erda: erdaProp }) {
   const icons = useIcons();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -49,7 +49,9 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: 
   const erdaKey = `consult-erda:${name}`;
   const [erdaText, setErdaRaw] = useState(() => { try { return localStorage.getItem(erdaKey) ?? ""; } catch { return ""; } });
   const setErda = (v) => { setErdaRaw(v); try { localStorage.setItem(erdaKey, v); } catch { /* 저장 못 해도 화면은 된다 */ } };
-  const erdaHave = erdaText.trim() === "" ? null : Number(erdaText);
+  // erdaProp(2026-12-06): 캐릭터 화면은 맨 위 칸 하나로 컨설팅·계획에 같이 쓴다(undefined면 이 패널의 칸)
+  const erdaLinked = erdaProp !== undefined;
+  const erdaHave = erdaLinked ? erdaProp : (erdaText.trim() === "" ? null : Number(erdaText));
   const haveKey = `consult-have:${name}`;
   const [haveOwn, setHaveRaw] = useState(() => { try { return localStorage.getItem(haveKey) || ""; } catch { return ""; } });
   const linked = haveProp !== undefined;
@@ -375,7 +377,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: 
               )}
               {/* 솔 에르다는 메소로 못 산다 — 결과 숫자가 그 개수를 전제로 한다는 것을 숫자 가까이에 적는다(2026-11-27: 코어를 여러 레벨 올리면 수백 개) */}
               {hexPicks.length > 0 && erdaHave == null && (
-                <p className="small consult-erda-note">이 값은 <strong>솔 에르다 {hexPicks.reduce((a, x) => a + x.erda, 0).toLocaleString()}개</strong>가 있을 때예요. 솔 에르다는 메소로 살 수 없어요 — 아래 "가진 솔 에르다"에 개수를 넣으면 그 안에서만 골라요.</p>
+                <p className="small consult-erda-note">이 값은 <strong>솔 에르다 {hexPicks.reduce((a, x) => a + x.erda, 0).toLocaleString()}개</strong>가 있을 때예요. 솔 에르다는 메소로 살 수 없어요 — {erdaLinked ? '위 "솔 에르다"' : '아래 "가진 솔 에르다"'}에 개수를 넣으면 그 안에서만 골라요.</p>
               )}
               {erdaHave != null && (
                 <p className="small consult-erda-note">가진 솔 에르다 <strong>{erdaHave.toLocaleString()}개</strong> 안에서 골랐어요{hexPicks.length ? ` — ${hexPicks.reduce((a, x) => a + x.erda, 0).toLocaleString()}개를 써요` : " — 이 개수로 올릴 수 있는 HEXA 코어가 없어요"}.</p>
@@ -391,10 +393,10 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: 
                   <input aria-label="솔 에르다 조각 1개 값(만 메소)" inputMode="numeric" autoComplete="off" value={frag}
                          onChange={(e) => setFrag(e.target.value.replace(/[^0-9.]/g, ""))} />만 메소
                 </label>
-                <label className="consult-frag consult-erda muted small">가진 솔 에르다
+                {!erdaLinked && <label className="consult-frag consult-erda muted small">가진 솔 에르다
                   <input aria-label="가진 솔 에르다 개수" inputMode="numeric" autoComplete="off" placeholder="모름" value={erdaText}
                          onChange={(e) => setErda(e.target.value.replace(/[^0-9]/g, ""))} />개
-                </label>
+                </label>}
               </p>
               {best.hexa && best.hexa !== "ok" && (
                 <p className="muted small">{best.hexa === "off" ? "조각 값이 0이라 HEXA 코어는 넣지 않았어요."

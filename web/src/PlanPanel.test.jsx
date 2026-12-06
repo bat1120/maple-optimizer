@@ -356,3 +356,21 @@ describe("PlanPanel — 계획 하나", () => {
     expect(screen.getByLabelText("가진 메소")).toHaveValue("3000억");
   });
 });
+
+describe("PlanPanel — 가진 솔 에르다(2026-12-06 사용자: 입력칸도 넣어)", () => {
+  const core = (from, to, erda) => ({ slot: "HEXA 코어", path: "HEXA 코어", name: "솔 야누스", from_level: from, to_level: to, erda, fragments: 100,
+                                      cost_text: "7억", total_cost_text: "7억", per_100m: 0.05, delta_pct: 0.3, gain_pct_after: 0.3 });
+  it("모르면 필요한 솔 에르다 개수를, 넣으면 그 개수로 다시 요청하고 '안에서 골랐다'고 적는다", async () => {
+    const f = mock({ ...plan, steps: [core(5, 9, 12)], erda_used: 12, erda_have: null, fragment_price: 7e6 },
+                   { ...plan, steps: [core(5, 7, 4)], erda_used: 4, erda_have: 5, fragment_price: 7e6 });
+    const { rerender } = render(<PlanPanel name="레테" defense={300} />);
+    expect(await screen.findByText("솔 야누스 5→9레벨")).toBeInTheDocument();
+    expect(screen.getByText(/조각 100개 · 솔 에르다 12개/)).toBeInTheDocument();
+    expect(document.querySelector(".plan-erda").textContent).toContain("12개(거래 불가)가 있어야 해요");
+    expect(planCalls(f)[0][0]).not.toContain("erda=");
+    rerender(<PlanPanel name="레테" defense={300} erda={5} />);
+    expect(await screen.findByText("솔 야누스 5→7레벨")).toBeInTheDocument();
+    expect(planCalls(f)[1][0]).toContain("erda=5");
+    expect(document.querySelector(".plan-erda").textContent).toContain("5개 안에서 골라 4개를 써요");
+  });
+});

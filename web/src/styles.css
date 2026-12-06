@@ -1225,6 +1225,9 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .budget-bar-label { font-weight: 700; font-size: var(--fs-sm); margin: 0; }
 .budget-bar input { width: 8.5rem; min-height: 38px; padding-top: 6px; padding-bottom: 6px; }
 .budget-bar > p { flex: 1 0 100%; margin: 0; }
+/* 가진 솔 에르다(2026-12-06) — 숫자 몇 자리라 좁게, 탭 줄을 두 줄로 밀지 않게 */
+.budget-bar .budget-erda { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; white-space: nowrap; }
+.budget-bar .budget-erda input { flex: 0 0 3.5rem; width: 3.5rem; min-width: 0; text-align: right; }
 .budget-linked strong { color: var(--text); }
 @media (max-width: 720px) {
   .tabs-row { border-bottom: 0; margin: 0; }

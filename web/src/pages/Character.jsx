@@ -86,7 +86,8 @@ export function TabIntro({ tab, defense, onDefense, go = null }) {
 // 업그레이드 탭 맨 위의 '가진 메소' 하나(2026-12-03 디자인 심사: 컨설팅·계획에 칸이 따로 있었고, 계획 칸은 화면 아래쪽이었다).
 // 목표 세팅 컨설팅과 내 업그레이드 계획이 같이 쓴다. 컨설팅 결과가 늦거나 실패해도 칸은 늘 보인다
 const PLAN_QUICK = ["10억", "50억", "300억"];
-export function BudgetBar({ have, onHave }) {
+// 가진 솔 에르다(2026-12-06 사용자: 입력칸도 넣어) — 메소로 못 사서 HEXA 코어는 이 개수 안에서만 고른다. 비우면 '모름'(한도 없이, 필요한 개수를 적는다)
+export function BudgetBar({ have, onHave, erda, onErda }) {
   const meso = parsePrice(have);
   const bad = have.trim() && !(meso >= 10_000);
   const quick = [...new Set([...PLAN_QUICK, ...CONSULT_QUICK])].sort((a, b) => parsePrice(a) - parsePrice(b));
@@ -98,6 +99,12 @@ export function BudgetBar({ have, onHave }) {
       <span className="budget-quick" aria-label="자주 쓰는 금액">
         {quick.map((q) => <button key={q} type="button" className={q === have ? "pill is-on" : "pill"} aria-pressed={q === have} onClick={() => onHave(q)}>{q}</button>)}
       </span>
+      {onErda && (
+        <label className="budget-bar-label budget-erda">솔 에르다
+          <input aria-label="가진 솔 에르다 개수" inputMode="numeric" autoComplete="off" placeholder="개수" value={erda}
+                 onChange={(e) => onErda(e.target.value.replace(/[^0-9]/g, ""))} />
+        </label>
+      )}
       {/* 무엇에 쓰이는지는 아래 두 패널이 말한다(계획: "위 '가진 메소' N 안에서") — 여기는 칸과 금액만 둬서 탭 줄 한 줄에 들어가게 */}
       {bad && <p className="small consult-have-bad" role="alert">읽지 못했어요 — "300억", "1조 2000억", "450억 5000만"처럼 적어 주세요</p>}
     </section>
@@ -223,6 +230,22 @@ export default function Character({ route }) {
     const t = setTimeout(() => setPlanBudget((b) => { const n = toBudget(have); return n === b ? b : n; }), 400);
     return () => clearTimeout(t);
   }, [have]);
+  // 가진 솔 에르다(2026-12-06) — 예전 컨설팅 칸과 같은 이름으로 저장해 넣어 둔 값이 이어진다. 컨설팅·계획이 같이 쓴다
+  const erdaKey = `consult-erda:${name}`;
+  const readErda = () => { try { return localStorage.getItem(erdaKey) || ""; } catch { return ""; } };
+  const [erda, setErdaRaw] = useState(readErda);
+  const lastErdaName = useRef(name);
+  useEffect(() => {
+    if (lastErdaName.current === name) return;
+    lastErdaName.current = name;
+    setErdaRaw(readErda());
+  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setErda = (v) => { setErdaRaw(v); try { if (v) localStorage.setItem(erdaKey, v); else localStorage.removeItem(erdaKey); } catch { /* 저장 못 해도 화면은 된다 */ } };
+  const [planErda, setPlanErda] = useState(() => (readErda() ? Number(readErda()) : null));
+  useEffect(() => {                                          // 치는 동안 매 글자마다 다시 계산하지 않게 0.4초 뒤에
+    const t = setTimeout(() => setPlanErda(erda.trim() === "" ? null : Number(erda)), 400);
+    return () => clearTimeout(t);
+  }, [erda]);
   const watchRef = useRef(null);
   const evaluate = (v) => {
     setWatchTarget(v);
@@ -399,7 +422,7 @@ export default function Character({ route }) {
                 </a>
               ))}
             </nav>
-            {tab === "upgrade" && <BudgetBar have={have} onHave={setHave} />}
+            {tab === "upgrade" && <BudgetBar have={have} onHave={setHave} erda={erda} onErda={setErda} />}
           </div>
           {tab !== "upgrade" && <TabIntro tab={tab} go={tab === "summary" ? hrefFor({ page: "character", name, tab: "upgrade" }) : null} />}
           {tab === "summary" && (
@@ -439,9 +462,9 @@ export default function Character({ route }) {
                   → 다른 기준(잠재·에디만 본 순위 포함). 화면 공유 칸은 계획에서 고른 줄 바로 아래에 온다 */}
               {/* 2026-11-26 사용자: 템 세팅은 메소를 모아 한 번에 갈아타는 것 — 그 답(목표 세팅)을 맨 위에, 지금 템 강화 순서는 그 아래 */}
               <ConsultPanel key={`consult-${calcKey}`} name={name} defense={calcDefense} onEvaluate={evaluate} onBest={setConsultBest}
-                            have={have} onHave={setHave} />
+                            have={have} onHave={setHave} erda={planErda} />
               <FlowSteps current={watchOpen ? 3 : stage} />
-              <PlanPanel key={calcKey} name={name} defense={calcDefense} onEvaluate={evaluate} compare={consultBest} budget={planBudget}
+              <PlanPanel key={calcKey} name={name} defense={calcDefense} onEvaluate={evaluate} compare={consultBest} budget={planBudget} erda={planErda}
                          onStage={(n) => { setStage(n); if (n < 3) setWatchOpen(false); }}
                          watch={(
                            <div className="pc-only">

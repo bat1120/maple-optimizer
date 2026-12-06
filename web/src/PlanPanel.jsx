@@ -38,7 +38,7 @@ const stepSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · 
   : s.path === "스타포스" && s.from_star === 0 ? `${s.slot} · ${ZERO_SF}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
   : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억"
   // HEXA 코어(2026-12-06 사용자: 스킬 코어가 안 뜬다): 비용은 조각 × 700만 — 솔 에르다는 거래가 안 돼 개수만 적는다
-  : s.path === "HEXA 코어" ? `조각 ${(s.fragments || 0).toLocaleString("ko-KR")}개(1개 700만) · 솔 에르다 ${(s.erda || 0).toLocaleString("ko-KR")}개 필요`
+  : s.path === "HEXA 코어" ? `조각 ${(s.fragments || 0).toLocaleString("ko-KR")}개 · 솔 에르다 ${(s.erda || 0).toLocaleString("ko-KR")}개`
   // 리턴작(2026-12-05): 몇 칸에 평균 몇 번 — 다 바른 템은 아크 이노센트 주흔이 메소와 따로 든다
   : s.path === "리턴작" ? `${s.slot} · ${s.mode} ${s.slots}칸 · 평균 ${Math.round(s.attempts)}번${s.traces ? ` · 아크 이노센트 주흔 ${s.traces.toLocaleString("ko-KR")}개 따로` : ""}` : null);
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
@@ -164,7 +164,7 @@ export function ChaosChoices({ chaos, steps }) {
 // 운영 레테 3000억 — 이 계획 +41.9%, 컨설팅 21성 +64.0%로 한 화면에서 답이 엇갈렸다. 둘은 다른 질문의 답이라 무엇이 다른지 적는다)
 // budget(2026-12-03 디자인 심사: '가진 메소' 칸이 두 개라 서로 다른 값을 넣을 수 있었다): 넘기면 위 컨설팅의 '가진 메소' 하나를 따라가고
 // 이 패널의 금액 칸은 숨긴다(null = 메소를 안 넣은 상태). 안 넘기면(undefined) 예전처럼 이 패널에 금액 칸이 있다
-export default function PlanPanel({ name, defense, onEvaluate = null, watch = null, onStage = null, compare = null, budget }) {
+export default function PlanPanel({ name, defense, onEvaluate = null, watch = null, onStage = null, compare = null, budget, erda = null }) {
   const linked = budget !== undefined;
   const icons = useIcons();
   const [text, setText] = useState("");
@@ -200,7 +200,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
     setBusy(true);
     setError(null);
     try {
-      const got = await getBudgetRoadmap(name, defense, meso, null, sf);
+      const got = await getBudgetRoadmap(name, defense, meso, null, sf, erda);
       if (mine !== seq.current) return;
       budgetRef.current = meso;
       setData(got);
@@ -218,6 +218,11 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
     if (firstBudget.current) { firstBudget.current = false; return; }
     if (linked && name) load(budget);
   }, [budget]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstErda = useRef(true);
+  useEffect(() => {                                          // 위 '솔 에르다'를 바꾸면 같은 메소로 다시 계산한다(HEXA 코어가 그 개수 안에서)
+    if (firstErda.current) { firstErda.current = false; return; }
+    if (name) load(budgetRef.current);
+  }, [erda]); // eslint-disable-line react-hooks/exhaustive-deps
   const firstSf = useRef(true);
   useEffect(() => {                                          // 이벤트를 켜고 끄면 같은 메소로 다시 계산한다
     if (firstSf.current) { firstSf.current = false; return; }
@@ -394,8 +399,10 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                 </button>
               ) : null}
               {/* 솔 에르다(2026-12-06): 계획 첫 줄을 밀지 않게 목록 아래에 — 첫 줄 위치는 화면 검증(PC 1050px)이 본다 */}
-              {data.erda_used > 0 && (
-                <p className="muted small plan-erda" role="note">HEXA 코어 줄은 솔 에르다 조각 1개 {Math.round(data.fragment_price / 1e4).toLocaleString("ko-KR")}만 메소로 쳤어요 — 솔 에르다 <strong>{data.erda_used.toLocaleString("ko-KR")}개</strong>(거래 불가)가 있어야 해요.</p>
+              {(data.erda_used > 0 || data.erda_have != null) && (
+                <p className="muted small plan-erda" role="note">HEXA 코어 줄은 솔 에르다 조각 1개 {Math.round((data.fragment_price || 0) / 1e4).toLocaleString("ko-KR")}만 메소로 쳤어요 — {data.erda_have != null
+                  ? <>위 '솔 에르다' <strong>{data.erda_have.toLocaleString("ko-KR")}개</strong> 안에서 골라 {(data.erda_used || 0).toLocaleString("ko-KR")}개를 써요.</>
+                  : <>솔 에르다 <strong>{data.erda_used.toLocaleString("ko-KR")}개</strong>(거래 불가)가 있어야 해요. 위 '솔 에르다'에 가진 개수를 넣으면 그 안에서만 골라요.</>}</p>
               )}
             </>
           )}
