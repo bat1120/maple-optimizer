@@ -214,8 +214,16 @@ def test_target_roadmap_turns_a_power_target_into_a_gain_at_zero_defense_and_sta
 def test_power_target_uses_the_power_of_the_setting_the_plan_is_built_on():
     """2026-12-06 운영: 다른 프리셋을 낀 캐릭터의 스탯창 전투력(5361만)을 보스 세팅 전투력으로 썼다 — 출처가 맞을 때만 쓴다."""
     load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
-    err = ToolBox(load, market=lambda: []).run("target_roadmap", {"name": "레테", "target_power": 80_000_000})["error"]
-    assert "장비2·하이퍼3·어빌2" in err and "7226만은 지금 낀 세팅(장비1·하이퍼1·어빌1)" in err and "지금 전투력을 물어본다" in err
+    # 2026-12-06 사용자: 알려 주질 않으니 답답하다 — 되묻지 않고 두 세팅의 방어율 0 실딜 비율로 추정한다
+    from engine.stats.evaluate import evaluate_setting, rank_settings
+    from server import service
+    snap, b0 = load("레테"), service.boss(0.0)
+    best = rank_settings(snap, b0, service.CATALOG)[0][0]
+    ratio = evaluate_setting(snap, best, b0, service.CATALOG) / evaluate_setting(snap, snap.active_setting, b0, service.CATALOG)
+    est = ToolBox(load, market=lambda: []).run("target_roadmap", {"name": "레테", "target_power": 80_000_000})["power"]
+    assert est["current_power"] == int(72_267_618 * ratio) and ratio != 1
+    assert est["current_power_source"].startswith("추정") and "장비2·하이퍼3·어빌2" in est["current_power_source"]
+    assert "7226만은 지금 낀 세팅(장비1·하이퍼1·어빌1)" in est["current_power_source"]
     asked = []
     def power(name, eq, hy, ab):
         asked.append((eq, hy, ab))

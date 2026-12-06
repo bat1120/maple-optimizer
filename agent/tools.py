@@ -222,7 +222,9 @@ def _meso_texts(amounts: dict) -> dict:
 POWER_ASSUMPTION = ("우리 엔진은 전투력을 계산하지 않는다 — 전투력이 방어율 0 기준 실딜과 같은 비율로 오른다고 보고 목표를 바꿨다. "
                     "전투력에는 HEXA 스킬 코어(마스터리·강화) 레벨이 안 잡혀 그 단계는 인게임 전투력을 거의 올리지 않는다")
 _PRESET_KO = (("equipment", "장비"), ("hyper", "하이퍼"), ("ability", "어빌"))
-TARGET_MAX_STEPS = 120          # service.target_roadmap 기본 max_steps — 이만큼 쌓고 멈췄으면 할 일이 더 남아 있을 수 있다
+# 2026-12-06 사용자: '목표 전투력에 어떻게 도달하는지 알려 주질 않으니 답답하다' — 화면 기본 120단계에서 끊기면 목표까지의 길이 안 보인다.
+# 400단계(한 성·한 레벨씩)면 실측 캐릭터의 +116% 목표가 161단계에 닿는다(4초). 이만큼 쌓고 멈췄으면 할 일이 더 남아 있을 수 있다
+TARGET_MAX_STEPS = 400
 
 
 def _presets_text(setting) -> str:
@@ -423,7 +425,7 @@ class ToolBox:
         if not isinstance(target_gain_pct, (int, float)) or isinstance(target_gain_pct, bool) or not 0 < target_gain_pct <= 1000:
             return {"error": "target_gain_pct는 0보다 크고 1000 이하인 숫자(%)" + (" — 목표 전투력이 지금의 11배를 넘는다" if power else "")}
         r = service.target_roadmap(snap, boss_defense, self._market() if self._market else None, 100.0,
-                                   100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0))
+                                   100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0), max_steps=TARGET_MAX_STEPS)
         r.pop("scouter", None)
         steps = r.get("steps") or []
         # 2026-12-06 운영(전투력 목표): 120단계 6만 자를 받은 모델이 목표에 못 간 계획의 누적 비용을 '끝까지 934억'으로 답했다.
@@ -462,10 +464,16 @@ class ToolBox:
         found = self._power(name, chosen.equipment, chosen.hyper, chosen.ability) if self._power else None
         if found and found.get("value"):
             return int(found["value"]), f"넥슨 기록에서 계산 기준 세팅({_presets_text(chosen)})을 끼고 있던 {found.get('date')}의 전투력"
-        stat = f" 넥슨 스탯창 전투력 {power_text(snap.final.combat_power)}은 지금 낀 세팅({_presets_text(worn)}) 값이라 쓰지 않았다." \
-            if snap.final.combat_power else ""
-        return None, (f"계산 기준인 보스 세팅({_presets_text(chosen)})의 지금 전투력을 모른다.{stat} 사용자에게 그 세팅을 꼈을 때의 "
-                      "지금 전투력을 물어본다('지금 전투력 1억 2000'처럼 말하면 그 값으로 계산한다)")
+        if not snap.final.combat_power:
+            return None, "넥슨 기록에 지금 전투력이 없다 — 사용자에게 보스 세팅을 꼈을 때의 지금 전투력을 물어본다"
+        # 되묻지 않고 답한다(2026-12-06 사용자: 알려 주질 않으니 답답하다): 스탯창 전투력(지금 낀 세팅)에 두 세팅의 방어율 0 실딜 비율을
+        # 곱한다 — 목표 환산과 같은 가정(전투력 ∝ 방어율 0 실딜)이고, 추정이라고 출처에 적는다
+        from engine.stats.evaluate import evaluate_setting
+        b0 = service.boss(0.0)
+        est = snap.final.combat_power * evaluate_setting(snap, chosen, b0, service.CATALOG) / evaluate_setting(snap, worn, b0, service.CATALOG)
+        return int(est), (f"추정 — 넥슨 스탯창 전투력 {power_text(snap.final.combat_power)}은 지금 낀 세팅({_presets_text(worn)}) 값이라, "
+                          f"계산 기준 보스 세팅({_presets_text(chosen)})과의 실딜 비율(방어율 0)로 바꿨다. 사용자가 그 세팅의 실제 전투력을 "
+                          "말하면('지금 전투력 1억 2000') 그 값으로 다시 계산한다")
 
     def _budget_roadmap(self, name, budget=None, boss_defense=300.0):
         if budget is not None and (not isinstance(budget, (int, float)) or isinstance(budget, bool)):
