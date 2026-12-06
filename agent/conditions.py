@@ -26,6 +26,11 @@ _FRAGMENT = re.compile(r"조각\s*(?:1\s*개\s*)?(?:은|는|이|값|시세|가�
 _PRESET = re.compile(r"(장비|하이퍼|어빌(?:리티)?)?\s*프리셋\s*([123])(?!\d)|([123])\s*번\s*(장비|하이퍼|어빌(?:리티)?)?\s*프리셋"
                      r"|(하이퍼|어빌(?:리티)?)\s*([123])\s*번")
 _ACTIVE = re.compile(r"(?:지금|현재)\s*(?:낀|끼고\s*있는|쓰는|착용한|착용\s*중인|사용\s*중인|적용된|적용\s*중인)\s*(?:세팅|프리셋|장비)")
+# 목표 전투력: '전투력 1억 5000(만)', '1억 5천이 목표' — 억 뒤의 만 없는 숫자는 만 단위(전투력은 그렇게 부른다).
+# 메소 예산 뜻이 있으면(budget_of) 전투력으로 읽지 않는다
+_POWER_NUM = r"(\d+(?:\.\d+)?)\s*억\s*(?:(\d+)\s*(천만|천|만)?)?|(\d+)\s*(천만|만)"
+_POWER = re.compile(r"전투력\s*(?:을|를|은|는|이|가|목표|목표는|목표가)?\s*(?:" + _POWER_NUM + r")"
+                    r"|(?:" + _POWER_NUM + r")\s*(?:이|가|을|를|까지|정도)?\s*(?:목표|찍|만들|달성)")
 _KIND = {"장비": "equipment", "하이퍼": "hyper", "어빌": "ability", "어빌리티": "ability", None: "equipment"}
 _KIND_KO = {"equipment": "장비", "hyper": "하이퍼", "ability": "어빌리티"}
 _DIFFS = ("이지", "노멀", "하드", "카오스", "익스트림")
@@ -44,6 +49,8 @@ class Conditions:
     fragment_price: float | None = None     # 솔 에르다 조각 1개 메소
     preset: dict = dataclasses.field(default_factory=dict)   # {'equipment': 2, 'hyper': 3, ...} 사용자가 고른 프리셋
     active_preset: bool = False             # '지금 낀 세팅' — 적용 중인 프리셋으로
+    power_target: int | None = None         # 목표 전투력
+    power_said: str | None = None
     ambiguous: str | None = None            # 정하지 못한 조건 — 모델이 사용자에게 묻는다
     ambiguous_last: bool = False            # 그 조건이 마지막 사용자 글에서 생겼는지(그때는 모델을 부르지 않고 바로 묻는다)
     pending_boss: str | None = None         # 정하지 못한 보스 이름 — 다음 글의 '2페'·'하드'만으로 정한다
@@ -61,6 +68,8 @@ class Conditions:
             said.append(f"가진 솔 에르다 {self.erda}개(erda={self.erda} — HEXA 코어는 그 개수 안에서)")
         if self.fragment_price is not None:
             said.append(f"솔 에르다 조각 1개 {self.fragment_price / 1e4:g}만 메소(fragment_price={int(self.fragment_price)})")
+        if self.power_target is not None:
+            said.append(f"목표 전투력 {self.power_said}(target_roadmap의 target_power={self.power_target})")
         if self.active_preset:
             said.append("프리셋은 지금 적용 중인 것으로(캐릭터 도구가 그 프리셋만 계산한다)")
         elif self.preset:
@@ -88,6 +97,29 @@ def budget_of(text: str) -> tuple[int, str] | None:
             continue
         if _HAVE_AFTER.match(text[m.end():m.end() + 12]) or _HAVE_BEFORE.search(text[max(0, m.start() - 10):m.start()]):
             found = (value, m.group(0).strip())
+    return found
+
+
+def _power_value(groups) -> int | None:
+    eok, rest, unit, man, man_unit = groups
+    if eok:
+        tail = int(rest or 0) * {"천만": 10**7, "천": 10**7, "만": 10**4, None: 10**4}[unit]   # '1억 5천' = 1억 5천만
+        return int(round(float(eok) * 1e8)) + tail
+    return int(man) * {"천만": 10**7, "만": 10**4}[man_unit]
+
+
+def power_of(text: str) -> tuple[int, str] | None:
+    """사용자 글의 목표 전투력(마지막 것). 메소 예산으로 읽힌 금액이면 전투력이 아니다."""
+    found = None
+    for m in _POWER.finditer(text):
+        groups = m.groups()[:5] if any(m.groups()[:5]) else m.groups()[5:]
+        value = _power_value(groups)
+        if value and value >= 10**6:
+            span = m.group(0)
+            if budget_of(span + text[m.end():m.end() + 12]) and "전투력" not in span:
+                continue
+            eok, man = value // 10**8, value % 10**8 // 10**4
+            found = (value, " ".join(p for p in (f"{eok}억" if eok else "", f"{man}만" if man else "") if p))
     return found
 
 
@@ -164,6 +196,9 @@ def read(messages: list[dict]) -> Conditions:
         have = budget_of(body)
         if have:
             c.budget, c.budget_said = have
+        power = power_of(body)
+        if power:
+            c.power_target, c.power_said = power
         for m in _ERDA.finditer(body):
             c.erda = int(m.group(1))
         for m in _FRAGMENT.finditer(body):

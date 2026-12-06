@@ -3,7 +3,7 @@
 import json
 from types import SimpleNamespace as NS
 
-from agent.conditions import boss_of, budget_of, read
+from agent.conditions import boss_of, budget_of, power_of, read
 from agent.loop import fill_arguments, run_agent
 from agent.tools import ToolBox
 from helpers import bundle
@@ -166,3 +166,41 @@ def test_consult_best_tool_keeps_hexa_inside_the_erda_the_user_has():
         held = tb.run("consult_best", {"name": "레테", "budget": 50_000_000_000, "erda": cap})
         assert held["erda_have"] == cap and held["erda_needed"] <= cap
     assert "가진 메소" in tb.run("consult_best", {"name": "레테"})["error"]
+
+
+def test_power_target_is_read_and_money_amounts_are_not():
+    """2026-12-06 사용자: 'AI한테 1억 5000이 목표라니까 안 알려 주던데' — 억 뒤의 만 없는 숫자는 전투력 단위(만)."""
+    assert power_of("1억 5000이 목표야") == (150_000_000, "1억 5000만")
+    assert power_of("전투력 1억 5천 찍고 싶어") == (150_000_000, "1억 5000만")
+    assert power_of("전투력 목표 8000만") == (80_000_000, "8000만")
+    assert power_of("전투력 2억까지") == (200_000_000, "2억")
+    for money in ("50억 있어", "1억 5000만 메소 있어", "300억짜리 템", "1억당 효율"):
+        assert power_of(money) is None, money
+    c = read([{"role": "user", "content": "[조회한 캐릭터: 레테] 1억 5000이 목표라니까"}])
+    assert c.power_target == 150_000_000 and c.budget is None
+    assert "target_power=150000000" in c.line()
+
+
+def test_fill_arguments_fills_target_power_and_blocks_invented_ones():
+    texts = ["[조회한 캐릭터: 레테] 전투력 1억 5000이 목표"]
+    c = read([{"role": "user", "content": t} for t in texts])
+    args = {"name": "레테"}
+    assert fill_arguments("target_roadmap", args, c, texts) is None and args["target_power"] == 150_000_000
+    pct = {"name": "레테", "target_gain_pct": 20}
+    assert fill_arguments("target_roadmap", pct, c, texts) is None and "target_power" not in pct   # 모델이 %로 물으면 그대로
+    assert "target_power=200000000" in fill_arguments("target_roadmap", {"name": "레테", "target_power": 200_000_000}, c, texts)["error"]
+
+
+def test_target_roadmap_turns_a_power_target_into_a_gain_at_zero_defense_and_states_the_assumption():
+    tb = ToolBox(lambda name, date=None: snapshot(bundle("레테")), market=lambda: [])   # 넥슨 스탯창 전투력 72,267,618
+    r = tb.run("target_roadmap", {"name": "레테", "target_power": 80_000_000})
+    p = r["power"]
+    assert p["current_power"] == 72_267_618 and p["current_power_text"] == "7226만" and p["target_power_text"] == "8000만"
+    assert p["target_gain_pct"] == round((80_000_000 / 72_267_618 - 1) * 100, 2)
+    assert "전투력을 계산하지 않는다" in p["assumption"] and "HEXA 스킬 코어" in p["assumption"]
+    same = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": (80_000_000 / 72_267_618 - 1) * 100, "boss_defense": 0})
+    assert [s.get("label") or s.get("name") for s in r["steps"]] == [s.get("label") or s.get("name") for s in same["steps"]]
+    assert r["steps"] and r["final_ratio"] == same["final_ratio"]
+    low = tb.run("target_roadmap", {"name": "레테", "target_power": 70_000_000})
+    assert low["power"]["reached"] is True and "steps" not in low
+    assert "11배" in tb.run("target_roadmap", {"name": "레테", "target_power": 10**10})["error"]

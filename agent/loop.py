@@ -80,6 +80,14 @@ def fill_arguments(tool: str, args: dict, cond: Conditions, user_texts: list[str
                 args["fragment_price"] = cond.fragment_price
         elif value != cond.fragment_price and float(value) != DEFAULT_FRAGMENT and float(value) / 1e4 not in said:
             return {"error": f"fragment_price={value}는 사용자가 말한 조각 값이 아니다 — fragment_price를 빼고 다시 부른다(기본 700만)."}
+    if "target_power" in props:                                  # 목표 전투력(2026-12-06 사용자: 1억 5000이 목표라니까 안 알려 주던데)
+        value = args.get("target_power")
+        if value is None:
+            if cond.power_target is not None and args.get("target_gain_pct") is None:
+                args["target_power"] = cond.power_target
+        elif value != cond.power_target:
+            known = f"대화 조건은 목표 전투력 {cond.power_said}(target_power={cond.power_target})" if cond.power_target else "사용자가 목표 전투력을 말하지 않았다"
+            return {"error": f"target_power={value}는 사용자가 말한 전투력이 아니다 — {known}. target_power를 빼고 다시 부른다."}
     return None
 
 

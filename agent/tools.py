@@ -60,11 +60,13 @@ TOOL_DEFS = [
     {"name": "upgrade_paths", "description": "'뭐부터 올려', 구매·직작·큐브·스타포스 중 무엇을 할지 추천할 때 먼저 쓴다. 업그레이드 경로 비교: 구매(관측 매물)·직작(매물+큐브)·지금 템 큐브·스타포스(from_star→to_star, 파괴 시 스페어 비용 제외, expected_destroys=평균 파괴 횟수)를 억당 실딜(per_100m)로 정렬한다. 세트 효과 변화(set_change)가 실딜에 들어가 있다. best_by_slot은 부위별 최선 경로. sold=true는 체결 시세, false는 호가. cost_text를 그대로 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "boss_defense": {"type": "number"},
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
-    {"name": "target_roadmap", "description": "목표 실딜 로드맵: 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
+    {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"},
-                                                       "boss_defense": _BOSS_DEF},
-                      "required": ["name", "target_gain_pct"]}},
+                                                       "boss_defense": _BOSS_DEF,
+                                                       "target_power": {"type": "integer", "description": "사용자가 말한 목표 전투력(1억 5000만 → 150000000). "
+                                                                        "넣으면 target_gain_pct 대신 지금 전투력과의 비율로 목표를 정하고, 결과 power의 가정(assumption)을 답에 그대로 적는다"}},
+                      "required": ["name"]}},
     {"name": "consult_best", "description": "가진 메소 전체로 '어떤 세팅까지 가능한지'(템 갈아타기·스타포스 목표 성·HEXA 코어/스탯을 한꺼번에) 물을 때, 그리고 가진 솔 에르다·HEXA 코어 질문에. "
                     "화면 '목표 세팅 컨설팅'과 같은 계산: 성마다 강화 평균을 빼고 남는 메소로 칸마다 잠재·에디 목표와 HEXA를 골라 실딜이 가장 큰 성(mix.starforce)을 준다. "
                     "mix.picks는 고른 것(kind 잠재/에디/추옵/헥사·헥사스탯·헥사종류, label, target 줄, cost_text, gain_pct, 헥사는 erda=드는 솔 에르다·fragments=조각). "
@@ -213,6 +215,17 @@ def _by_item(steps: list[dict]) -> list[dict]:
 
 def _meso_texts(amounts: dict) -> dict:
     return {k: service.meso_text(v) for k, v in amounts.items()}
+
+
+POWER_ASSUMPTION = ("우리 엔진은 전투력을 계산하지 않는다 — 전투력이 방어율 0 기준 실딜과 같은 비율로 오른다고 보고 목표를 바꿨다. "
+                    "전투력에는 HEXA 스킬 코어(마스터리·강화) 레벨이 안 잡혀 그 단계는 인게임 전투력을 거의 올리지 않고, "
+                    "지금 전투력은 넥슨 스탯창(지금 낀 프리셋) 값이다")
+
+
+def power_text(v: float) -> str:
+    """전투력 → '1억 5000만'(만 미만은 버린다)."""
+    eok, man = int(v // 100_000_000), int(v % 100_000_000 // 10_000)
+    return " ".join(p for p in (f"{eok}억" if eok else "", f"{man}만" if man else "") if p) or f"{int(v)}"
 
 
 class ToolBox:
@@ -377,13 +390,33 @@ class ToolBox:
         observed = self._observed()
         return self._market_status(service.paths(self._load(name), boss_defense, observed, cooldown_main_pct), observed)
 
-    def _target_roadmap(self, name, target_gain_pct, fragment_price=None, boss_defense=300.0):
+    def _target_roadmap(self, name, target_gain_pct=None, fragment_price=None, boss_defense=300.0, target_power=None):
         from engine.market.events import Events
+        snap = self._load(name)
+        power = None
+        if target_power is not None:
+            # 2026-12-06 사용자: 'AI한테 1억 5000이 목표라니까 안 알려 주던데' — 엔진은 전투력을 계산하지 않는다(스펙 §5.1).
+            # 넥슨 스탯창의 지금 전투력과의 비율을 실딜 목표로 바꾸고, 가정을 결과에 싣는다
+            if not isinstance(target_power, (int, float)) or isinstance(target_power, bool) or target_power <= 0:
+                return {"error": "target_power는 전투력 정수다(1억 5000만 → 150000000)"}
+            current = snap.final.combat_power
+            if not current:
+                return {"error": "넥슨 기록에 지금 전투력이 없다 — 사용자에게 올릴 실딜(%)로 다시 묻는다"}
+            power = {"current_power": current, "current_power_text": power_text(current),
+                     "target_power": int(target_power), "target_power_text": power_text(target_power),
+                     "assumption": POWER_ASSUMPTION}
+            if target_power <= current:
+                return {"power": power | {"reached": True}, "note": "지금 전투력이 이미 목표 이상이다"}
+            target_gain_pct = (target_power / current - 1) * 100
+            power["target_gain_pct"] = round(target_gain_pct, 2)
+            boss_defense = 0.0                       # 전투력은 방어율·방무를 보지 않는다 — 방어율 0 실딜로 맞춘다
         if not isinstance(target_gain_pct, (int, float)) or isinstance(target_gain_pct, bool) or not 0 < target_gain_pct <= 1000:
-            return {"error": "target_gain_pct는 0보다 크고 1000 이하인 숫자(%)"}
-        r = service.target_roadmap(self._load(name), boss_defense, self._market() if self._market else None, 100.0,
+            return {"error": "target_gain_pct는 0보다 크고 1000 이하인 숫자(%)" + (" — 목표 전투력이 지금의 11배를 넘는다" if power else "")}
+        r = service.target_roadmap(snap, boss_defense, self._market() if self._market else None, 100.0,
                                    100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0))
         r.pop("scouter", None)
+        if power:
+            r["power"] = power
         return r
 
     def _budget_roadmap(self, name, budget=None, boss_defense=300.0):
