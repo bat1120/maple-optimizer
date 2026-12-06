@@ -61,9 +61,10 @@ TOOL_DEFS = [
      "input_schema": {"type": "object", "properties": {"name": _NAME, "boss_defense": {"type": "number"},
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
     {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
-                    "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 상태는 end_state(slot·name·do·cost_text)를 표로 보여 주고, '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
+                    "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 할 일은 end_state(slot·name·do·cost_text — 큐브의 '→ 등급 줄'은 띄울 목표이지 지금 상태가 아니다)를 표로 보여 주고, '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"},
+                                                       "trace_price": {"type": "number", "description": "주문의 흔적 1개 메소(빼면 기본 2700 — 사용자가 말한 값만)"},
                                                        "boss_defense": _BOSS_DEF,
                                                        "target_power": {"type": "integer", "description": "사용자가 말한 목표 전투력(1억 5000만 → 150000000). "
                                                                         "넣으면 target_gain_pct 대신 지금 전투력과의 비율로 목표를 정하고, 결과 power의 가정(assumption)을 답에 그대로 적는다"}},
@@ -197,7 +198,9 @@ def _by_item(steps: list[dict]) -> list[dict]:
         g = groups.get(key)
         if g is None:
             g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "labels",
-                                                  "mode", "slots", "attempts", "traces", "from_star", "from_level") if s.get(k) is not None}
+                                                  "mode", "slots", "attempts", "traces", "from_star", "from_level", "from_blank", "target_main",
+                                                  "pct", "stat", "trace_price")
+                               if s.get(k) is not None}
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
         g["_cost"] += s.get("cost") or 0.0
@@ -225,6 +228,7 @@ _PRESET_KO = (("equipment", "장비"), ("hyper", "하이퍼"), ("ability", "어�
 # 2026-12-06 사용자: '목표 전투력에 어떻게 도달하는지 알려 주질 않으니 답답하다' — 화면 기본 120단계에서 끊기면 목표까지의 길이 안 보인다.
 # 400단계(한 성·한 레벨씩)면 실측 캐릭터의 +116% 목표가 161단계에 닿는다(4초). 이만큼 쌓고 멈췄으면 할 일이 더 남아 있을 수 있다
 TARGET_MAX_STEPS = 400
+DEFAULT_TRACE_PRICE = 2700.0    # 주문의 흔적 1개 메소 — 시세 출처가 없어 사용자가 정한 기본값(2026-12-06), 대화에서 바꿀 수 있다
 
 
 def _end_state(steps: list[dict]) -> list[dict]:
@@ -236,7 +240,15 @@ def _end_state(steps: list[dict]) -> list[dict]:
         if g["path"] == "스타포스":
             row["do"].append(f"{g.get('from_star')}→{g.get('to_star')}성")
         elif g["path"] == "큐브":
-            row["do"].append("잠재 " + " / ".join(g.get("target") or []))
+            blank = "(부여 주문서로 레어부터 — 주문서 값 별도)" if g.get("from_blank") else ""
+            # 2026-12-06 사용자: '에디 12/9 아닌데?' — 지금 상태로 읽혔다. 목표 등급·줄이라는 걸 화살표로 보인다
+            row["do"].append(f"{g.get('kind') or '잠재'}{blank} → {g.get('grade') or ''} ".replace("  ", " ") + " / ".join(g.get("target") or []))
+        elif g["path"] == "추옵":
+            row["do"].append(f"추옵 재설정(주스탯 환산 {g['target_main']:.0f} 이상)" if g.get("target_main") else "추옵 재설정")
+        elif g["path"] == "주흔작":
+            row["do"].append(f"주흔 {g.get('pct')}% {g.get('stat') or '공/마'}작 {g.get('slots')}칸(주흔 {g.get('traces'):,}개 × {g.get('trace_price'):g}메소)")
+        elif g["path"] == "리턴작":
+            row["do"].append(f"놀긍 리턴작 {g.get('mode') or ''} {g.get('slots') or ''}칸".replace("  ", " ").strip())
         elif g["path"] == "심볼":
             row["do"].append(f"{g.get('to_level')}레벨")
         else:
@@ -251,7 +263,7 @@ def _work_text(steps: list[dict]) -> str:
     seen: dict = {}
     for s in steps:
         seen.setdefault(s["path"], set()).add((s.get("slot"), s.get("name"), s.get("kind")))
-    unit = {"스타포스": "부위", "큐브": "부위", "심볼": "개"}
+    unit = {"스타포스": "부위", "큐브": "부위", "심볼": "개", "주흔작": "부위", "리턴작": "부위"}
     parts = [f"{path} {len(v)}{unit.get(path, '번')}" for path, v in seen.items()]
     return f"템 {sum(len(v) for v in seen.values())}개({'·'.join(parts)}) · 한 성·한 레벨씩 센 단계로는 {len(steps)}"
 
@@ -431,7 +443,8 @@ class ToolBox:
         observed = self._observed()
         return self._market_status(service.paths(self._load(name), boss_defense, observed, cooldown_main_pct), observed)
 
-    def _target_roadmap(self, name, target_gain_pct=None, fragment_price=None, boss_defense=300.0, target_power=None):
+    def _target_roadmap(self, name, target_gain_pct=None, fragment_price=None, boss_defense=300.0, target_power=None,
+                        trace_price=None):
         from engine.market.events import Events
         snap = self._load(name)
         power = None
@@ -454,7 +467,9 @@ class ToolBox:
         if not isinstance(target_gain_pct, (int, float)) or isinstance(target_gain_pct, bool) or not 0 < target_gain_pct <= 1000:
             return {"error": "target_gain_pct는 0보다 크고 1000 이하인 숫자(%)" + (" — 목표 전투력이 지금의 11배를 넘는다" if power else "")}
         r = service.target_roadmap(snap, boss_defense, self._market() if self._market else None, 100.0,
-                                   100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0), max_steps=TARGET_MAX_STEPS)
+                                   100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0), max_steps=TARGET_MAX_STEPS,
+                                   flames=True, chaos=True,   # 2026-12-06 사용자: 주문서·추옵까지 다 넣어야지 — 화면 예산 계획과 같은 후보
+                                   trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price))
         r.pop("scouter", None)
         steps = r.get("steps") or []
         # 2026-12-06 운영(전투력 목표): 120단계 6만 자를 받은 모델이 목표에 못 간 계획의 누적 비용을 '끝까지 934억'으로 답했다.

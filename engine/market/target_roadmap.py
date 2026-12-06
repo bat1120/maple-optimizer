@@ -23,7 +23,7 @@ from engine.enhance.starforce_stats import eligible, gain
 from engine.market.events import Events
 from engine.market.paths import upgrade_paths
 from engine.market.recommend import SWAP, _Planner, _valued
-from engine.market.scroll_paths import chaos_plans, chaos_setup
+from engine.market.scroll_paths import chaos_plans, chaos_setup, options as trace_options, with_stats
 from engine.market.hexa_paths import _block, _lines
 from engine.market.symbol_paths import extra_of, step as symbol_step
 from engine.stats import hexa as H
@@ -52,7 +52,7 @@ def apply_star(it, target: int):
 def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed, current_ratio: float,
                    target_ratio: float, max_steps: int = 120, keep_crit: bool = True,
                    budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
-                   chaos: bool = False) -> dict:
+                   chaos: bool = False, trace_price: float | None = None) -> dict:
     """keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
     넥슨 스탯창 크확에는 직업 스킬 크확이 빠져 있어 여유분을 알 수 없다(2026-10-09)."""
     events = events or Events()
@@ -198,6 +198,37 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             if c:
                 cands[("리턴작", slot)] = c
 
+    # 주흔작(2026-12-06 사용자: 주흔 기본값 2700으로 하고 변경 가능하게): 남은 업그레이드 칸에 주문의 흔적을 한 번씩 —
+    # 기대 스탯은 scroll_paths.options(칸 수 × 확률 × 1작 스탯, 나무위키 출처), 비용 = 소모 주흔 × trace_price(사용자 값).
+    # 부위마다 한 번(주흔작이든 리턴작이든 하나를 고르면 그 부위의 다른 주문서 후보는 뺀다)
+    def trace_candidate(slot):
+        if trace_price is None or slot in chaos_done:
+            return None
+        it = raw[slot]
+        now, best = index_of(), None
+        for o in trace_options(it, job.mains, job.attack):
+            if not o["traces"]:
+                continue
+            cost = o["traces"] * trace_price
+            if budget is not None and out["total_cost"] + cost > budget:
+                continue
+            new = with_stats(it, o["expected"])
+            d = (index_of({**raw, slot: new}) / now - 1) * 100
+            if d <= 0:
+                continue
+            c = {"slot": slot, "path": "주흔작", "name": it.name, "pct": o["pct"], "stat": o["stat"], "slots": it.scroll_left,
+                 "traces": o["traces"], "trace_price": trace_price, "cost": cost, "delta_pct": d, "per_100m": d / (cost / 1e8),
+                 "_item": new}
+            if best is None or c["per_100m"] > best["per_100m"]:
+                best = c
+        return best
+
+    if trace_price is not None:
+        for slot in raw:
+            c = trace_candidate(slot)
+            if c:
+                cands[("주흔작", slot)] = c
+
     def symbol_candidate(sym):
         lv = sym_level[sym["name"]]
         st = symbol_step(sym, lv, lv + 1, snap.character_class)
@@ -229,6 +260,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             return symbol_candidate(p["_sym"])
         if p["path"] == "리턴작":
             return chaos_candidate(p["slot"])
+        if p["path"] == "주흔작":
+            return trace_candidate(p["slot"])
         if p["path"] == "큐브":
             new = SWAP[p["kind"]](raw[p["slot"]], p["target"], snap.level)
             if keep_crit and new.stats.cr < raw[p["slot"]].stats.cr:
@@ -280,11 +313,13 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 out["skipped_key"] = key
             continue
         step_no += 1
-        if p["path"] in ("스타포스", "큐브", "리턴작"):
+        if p["path"] in ("스타포스", "큐브", "리턴작", "주흔작"):
             raw[p["slot"]] = p["_item"]
             out["changed"][p["slot"]] = p["_item"]
-            if p["path"] == "리턴작":
+            if p["path"] in ("리턴작", "주흔작"):              # 부위마다 주문서 계획은 하나
                 chaos_done.add(p["slot"])
+                cands.pop(("리턴작", p["slot"]), None)
+                cands.pop(("주흔작", p["slot"]), None)
         elif p["path"] == "HEXA 스탯 종류":
             out["hexa_type_extra"] = p["_hextra"]           # 고른 배치의 스탯 변화(처음 대비) — 다시 재거나 변화량을 복사할 때 쓴다
             for k in ("pct", "nopct"):
@@ -312,7 +347,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             if c:
                 cands[("심볼", sym["name"])] = c
         out["total_cost"] += p["cost"]                  # 다음 스타포스 후보가 남은 돈을 보도록 먼저 더한다
-        if p["path"] in ("스타포스", "큐브", "리턴작"):  # 이 부위의 다음 목표(지금 상태 기준으로 다시)
+        if p["path"] in ("스타포스", "큐브", "리턴작", "주흔작"):  # 이 부위의 다음 목표(지금 상태 기준으로 다시)
             c = sf_candidate(p["slot"])
             if c:
                 cands[("스타포스", p["slot"])] = c

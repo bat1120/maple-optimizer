@@ -80,6 +80,13 @@ def fill_arguments(tool: str, args: dict, cond: Conditions, user_texts: list[str
                 args["fragment_price"] = cond.fragment_price
         elif value != cond.fragment_price and float(value) != DEFAULT_FRAGMENT and float(value) / 1e4 not in said:
             return {"error": f"fragment_price={value}는 사용자가 말한 조각 값이 아니다 — fragment_price를 빼고 다시 부른다(기본 700만)."}
+    if "trace_price" in props:                                   # 주흔 1개 메소(2026-12-06 사용자: 기본 2700, 바꿀 수 있게)
+        value = args.get("trace_price")
+        if value is None:
+            if cond.trace_price is not None:
+                args["trace_price"] = cond.trace_price
+        elif value != cond.trace_price and float(value) not in said:
+            return {"error": f"trace_price={value}는 사용자가 말한 주흔 값이 아니다 — trace_price를 빼고 다시 부른다(기본 2700)."}
     if "target_power" in props:                                  # 목표 전투력(2026-12-06 사용자: 1억 5000이 목표라니까 안 알려 주던데)
         value = args.get("target_power")
         if value is None:

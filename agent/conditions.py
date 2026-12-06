@@ -22,6 +22,9 @@ _DEFENSE = re.compile(r"방어율\s*(\d{2,3})\s*%?|(\d{3})\s*%?\s*(?:짜리\s*)?
 _ERDA = re.compile(r"(?:솔\s*)?에르다(?!\s*조각)\s*(?:는|가|을|를|도)?\s*(\d+)\s*개")
 # 솔 에르다 조각 1개 값: '조각 700만', '조각값 650만', '조각 1개 700만'
 _FRAGMENT = re.compile(r"조각\s*(?:1\s*개\s*)?(?:은|는|이|값|시세|가격|당)?\s*(?:은|는|이)?\s*(\d+(?:\.\d+)?)\s*만")
+# 주문의 흔적 1개 값: '주흔 3000', '주흔 개당 2500', '주흔 시세 2800메소' — 1000개 단위는 '주흔 1000개당 270만'
+_TRACE = re.compile(r"주흔\s*(?:1\s*개\s*|개당\s*|시세\s*|값\s*|가격\s*)?(?:은|는|이|가)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?![\d,])\s*(만)?\s*(?:메소|원)?(?!\s*개)")
+_TRACE_K = re.compile(r"주흔\s*1,?000\s*개\s*(?:당|에)\s*(\d+(?:\.\d+)?)\s*(만)?")
 # 프리셋: '장비 프리셋 2', '2번 프리셋', '하이퍼 3번', '어빌 프리셋 1' — 종류를 안 말하면 장비. '지금 낀 세팅'은 적용 중인 프리셋
 _PRESET = re.compile(r"(장비|하이퍼|어빌(?:리티)?)?\s*프리셋\s*([123])(?!\d)|([123])\s*번\s*(장비|하이퍼|어빌(?:리티)?)?\s*프리셋"
                      r"|(하이퍼|어빌(?:리티)?)\s*([123])\s*번")
@@ -53,6 +56,7 @@ class Conditions:
     boss_defense: float | None = None
     erda: int | None = None                 # 가진 솔 에르다 개수
     fragment_price: float | None = None     # 솔 에르다 조각 1개 메소
+    trace_price: float | None = None        # 주문의 흔적 1개 메소
     preset: dict = dataclasses.field(default_factory=dict)   # {'equipment': 2, 'hyper': 3, ...} 사용자가 고른 프리셋
     active_preset: bool = False             # '지금 낀 세팅' — 적용 중인 프리셋으로
     power_target: int | None = None         # 목표 전투력
@@ -80,6 +84,8 @@ class Conditions:
             said.append(f"목표 전투력 {self.power_said}(target_roadmap의 target_power={self.power_target})")
         if self.power_now is not None:
             said.append(f"지금 전투력 {self.power_now_said}(목표 전투력 계산의 기준)")
+        if self.trace_price is not None:
+            said.append(f"주문의 흔적 1개 {self.trace_price:g}메소(trace_price={self.trace_price:g})")
         if self.active_preset:
             said.append("프리셋은 지금 적용 중인 것으로(캐릭터 도구가 그 프리셋만 계산한다)")
         elif self.preset:
@@ -230,6 +236,10 @@ def read(messages: list[dict]) -> Conditions:
             c.erda = int(m.group(1))
         for m in _FRAGMENT.finditer(body):
             c.fragment_price = float(m.group(1)) * 1e4
+        for m in _TRACE.finditer(body):
+            c.trace_price = float(m.group(1).replace(",", "")) * (1e4 if m.group(2) else 1)
+        for m in _TRACE_K.finditer(body):
+            c.trace_price = float(m.group(1)) * (1e4 if m.group(2) else 1) / 1000
         for m in _PRESET.finditer(body):
             kind, n = (m.group(1), m.group(2)) if m.group(2) else (m.group(4), m.group(3)) if m.group(3) else (m.group(5), m.group(6))
             c.preset[_KIND[kind]] = int(n)

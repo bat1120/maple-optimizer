@@ -123,6 +123,18 @@ def test_erda_fragment_price_and_presets_are_read_from_what_the_user_said():
     assert "솔 에르다 300개(erda=300" in line and "650만 메소(fragment_price=6500000)" in line and "장비 3번" in line
 
 
+def test_fill_arguments_fills_trace_price_and_blocks_invented_ones():
+    """2026-12-06 사용자: 주흔 기본값 2700으로 하고 변경 가능하게 — 말한 값은 채우고, 지어낸 값은 막는다(빼면 도구가 2700)."""
+    texts = ["[조회한 캐릭터: 레테] 주흔 3000이야 전투력 1억 목표"]
+    c = read([{"role": "user", "content": t} for t in texts])
+    args = {"name": "레테"}
+    assert fill_arguments("target_roadmap", args, c, texts) is None and args["trace_price"] == 3000
+    assert "trace_price=5000" in fill_arguments("target_roadmap", {"name": "레테", "trace_price": 5000}, c, texts)["error"]
+    plain = read([{"role": "user", "content": "전투력 1억 목표"}])
+    blank = {"name": "레테"}
+    assert fill_arguments("target_roadmap", blank, plain, ["전투력 1억 목표"]) is None and "trace_price" not in blank
+
+
 def test_fill_arguments_fills_erda_and_fragment_price_and_blocks_invented_ones():
     texts = ["[조회한 캐릭터: 레테] 500억 있고 솔 에르다 300개, 조각 650만"]
     c = read([{"role": "user", "content": t} for t in texts])

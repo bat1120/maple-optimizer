@@ -1,0 +1,105 @@
+"""잠재 없는 템(2026-12-06 사용자: '잠재 없는 건 그냥 깡통으로 쓰라는 거야?' — 주문서·추옵까지 다 넣어야지).
+
+잠재능력(에디셔널) 부여 주문서를 쓰면 레어가 붙으므로, 주문서 칸이 있는 잠재 없는 템은 레어부터 큐브 비용을 센다(주문서 값은 실측이
+없어 비용에서 빼고 from_blank로 알린다). 주문서 칸이 없는 템(훈장·포켓·뱃지)과 시드링은 잠재를 붙일 수 없어 그대로 뺀다."""
+import dataclasses
+
+from agent.tools import _end_state
+from engine.market.cube_value import expected_cost
+from engine.market.recommend import _Planner
+from engine.stats.evaluate import rank_settings
+from helpers import bundle
+from nexon.convert import snapshot
+from server import service
+
+SLOT = "모자"
+
+
+def _with(snap, **change):
+    """보스 세팅의 모자를 바꾼 스냅샷(잠재·에디를 지우고 change를 넣는다)."""
+    setting = rank_settings(snap, service.boss(0.0), service.CATALOG)[0][0]
+    presets = {n: dict(items) for n, items in snap.equipment_presets.items()}
+    for items in presets.values():
+        if SLOT in items:
+            items[SLOT] = dataclasses.replace(items[SLOT], potentials=[], potential_grade=None, additional=[],
+                                              additional_grade=None, after=[], **change)
+    return dataclasses.replace(snap, equipment_presets=presets), setting
+
+
+def _planner(snap, setting):
+    return _Planner(snap, setting, service.boss(0.0), service.CATALOG, None)
+
+
+def test_blank_item_with_scroll_slots_is_cubed_from_rare_and_says_so():
+    snap, setting = _with(snapshot(bundle("레테")))
+    pl = _planner(snap, setting)
+    it = pl.raw[SLOT]
+    assert it.potentials == [] and it.potential_grade is None and it.upgrade_slots > 0
+    assert SLOT in dict(pl.slots())
+    for kind in ("잠재", "에디"):
+        tiers = pl.tiers(SLOT, kind)
+        assert tiers and all(t["from_blank"] for t in tiers), kind
+        t = tiers[0]
+        assert t["cube_cost"] == expected_cost(kind, it.level, "레어", t["grade"], t["reach_probability"])
+
+
+def test_items_that_cannot_hold_potential_stay_out():
+    for change in ({"upgrade_slots": 0}, {"special_ring_level": 4}):      # 훈장·포켓·뱃지처럼 칸이 없거나, 시드링
+        snap, setting = _with(snapshot(bundle("레테")), **change)
+        assert SLOT not in dict(_planner(snap, setting).slots()), change
+
+
+def test_items_with_potential_are_unchanged():
+    snap = snapshot(bundle("레테"))
+    setting = rank_settings(snap, service.boss(0.0), service.CATALOG)[0][0]
+    pl = _planner(snap, setting)
+    for slot, it in pl.slots():
+        if it.potentials:
+            assert not any(t.get("from_blank") for t in pl.tiers(slot, "잠재")), slot
+
+
+def test_end_state_names_the_scroll_and_each_kind():
+    steps = [{"path": "스타포스", "slot": "신발", "name": "신", "from_star": 0, "to_star": 1, "cost": 1e8, "total_cost_text": "1억"},
+             {"path": "스타포스", "slot": "신발", "name": "신", "from_star": 1, "to_star": 2, "cost": 1e8, "total_cost_text": "2억"},
+             {"path": "큐브", "slot": "신발", "name": "신", "kind": "잠재", "grade": "에픽", "target": ["올스탯 +3%"], "from_blank": True, "cost": 2e8},
+             {"path": "큐브", "slot": "신발", "name": "신", "kind": "에디", "grade": "에픽", "target": ["공격력 +11"], "from_blank": True, "cost": 3e8},
+             {"path": "추옵", "slot": "신발", "name": "신", "target_main": 141.8, "cost": 1e7}]
+    (row,) = _end_state(steps)
+    assert row["do"].startswith("0→2성 + 잠재(부여 주문서로 레어부터 — 주문서 값 별도) → 에픽 올스탯 +3%")
+    assert "에디(부여 주문서로 레어부터" in row["do"] and row["do"].endswith("추옵 재설정(주스탯 환산 142 이상)")
+    assert row["cost_text"] == "2억 + 2억 + 3억 + 1000만"
+
+
+def test_spell_traces_join_the_target_plan_at_the_users_price():
+    """2026-12-06 사용자: 주흔 기본값 2700으로 하고 변경 가능하게 — 남은 칸이 있는 템에 주흔작 후보, 비용 = 소모 주흔 × 시세."""
+    from engine.market.events import Events
+    snap, _ = _with(snapshot(bundle("레테")), scroll_left=8, scroll_done=0, upgrade_slots=8)
+    off = service.target_roadmap(snap, 0.0, [], 100.0, 140.0, Events(), max_steps=400, flames=True, chaos=True)
+    assert not any(s["path"] == "주흔작" for s in off["steps"])                     # 시세를 안 주면 넣지 않는다(화면 계획 그대로)
+    on = service.target_roadmap(snap, 0.0, [], 100.0, 140.0, Events(), max_steps=400, flames=True, chaos=True, trace_price=2700.0)
+    traces = [s for s in on["steps"] if s["path"] == "주흔작"]
+    assert traces and all(s["cost"] == s["traces"] * 2700.0 and s["trace_price"] == 2700.0 for s in traces)
+    slots = [s["slot"] for s in on["steps"] if s["path"] in ("주흔작", "리턴작")]
+    assert len(slots) == len(set(slots))                                            # 부위마다 주문서 계획은 하나
+    dear = service.target_roadmap(snap, 0.0, [], 100.0, 140.0, Events(), max_steps=400, flames=True, chaos=True, trace_price=27000.0)
+    cheap = {s["slot"]: s for s in traces}
+    for s in dear["steps"]:
+        if s["path"] == "주흔작" and s["slot"] in cheap:
+            assert s["cost"] == 10 * cheap[s["slot"]]["cost"] and s["traces"] == cheap[s["slot"]]["traces"]
+
+
+def test_trace_price_is_read_from_what_the_user_said():
+    from agent.conditions import read
+    def one(t):
+        return read([{"role": "user", "content": t}]).trace_price
+    assert one("주흔 3000") == 3000 and one("주흔 개당 2500메소") == 2500 and one("주흔 2,700") == 2700
+    assert one("주흔 1000개당 270만") == 2700 and one("주흔은 0.3만") == 3000
+    assert one("주흔 24000개 있어") is None and one("조각 700만") is None
+    assert "trace_price=3000" in read([{"role": "user", "content": "주흔 3000"}]).line()
+
+
+def test_end_state_names_spell_traces():
+    steps = [{"path": "주흔작", "slot": "모자", "name": "모", "pct": 100, "stat": "LUK", "slots": 12, "traces": 10200,
+              "trace_price": 2700.0, "cost": 10200 * 2700.0}]
+    (row,) = _end_state(steps)
+    assert row["do"] == "주흔 100% LUK작 12칸(주흔 10,200개 × 2700메소)" and row["cost_text"] == "2754만"

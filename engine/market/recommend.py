@@ -253,12 +253,18 @@ class _Planner:
                 target = kept + chosen
                 reach = self.reach(slot, kind, tables, kept, chosen, single)
                 cur = it.potential_grade if kind == "잠재" else it.additional_grade
+                # 잠재가 없는 템(2026-12-06 사용자: 잠재 없는 건 깡통으로 쓰라는 거야? — 주문서·추옵까지 다 넣어야지): 잠재능력(에디셔널) 부여
+                # 주문서를 쓰면 레어가 붙는다 — 레어부터 큐브. 주문서 값은 실측이 없어 비용에서 빼고 from_blank로 알린다.
+                # 주문서 슬롯이 없는 템(훈장·포켓·뱃지)과 시드링은 잠재를 붙일 수 없다
+                blank = cur is None and it.upgrade_slots > 0 and not it.special_ring_level
+                if blank:
+                    cur = "레어"
                 # 잠재 재설정이 안 되는 템(PC방 도미네이터 등)은 큐브 비용이 없다 — 큐브 경로에서 빠진다(2026-10-17)
                 cost = None if fixed_reason(it) else expected_cost(kind, it.level, cur, grade, reach, miracle=self.miracle)
                 delta = self.delta(slot, kind, target)
                 out.append({"grade": grade, "lines_good": len(chosen), "target": target, "probability": prob,
                             "reach_probability": reach, "delta_pct": delta, "cube_cost": cost,
-                            "per_100m": delta / (cost / 1e8) if cost else None})
+                            "per_100m": delta / (cost / 1e8) if cost else None} | ({"from_blank": True} if blank else {}))
         return out
 
     def reach(self, slot, kind, tables, kept, chosen, single) -> float:
@@ -295,7 +301,9 @@ class _Planner:
 
     def slots(self):
         for slot, it in self.raw.items():
-            if slot in SKIP_SLOTS or it.core is None or not it.potentials:
+            # 잠재 없는 템도 주문서 칸이 있고 시드링이 아니면 잠재를 붙일 수 있다(2026-12-06, tiers의 from_blank)
+            blank_ok = not it.potentials and it.upgrade_slots > 0 and not it.special_ring_level
+            if slot in SKIP_SLOTS or it.core is None or not (it.potentials or blank_ok):
                 continue
             if not line_tables("잠재", "레전드리", slot, it.level):
                 continue

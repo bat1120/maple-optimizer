@@ -205,7 +205,7 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
                     out.append(_entry(slot, "큐브", t["cube_cost"], t["delta_pct"], kind=kind, name=row["name"],
                                       grade=t["grade"], lines_good=t["lines_good"], target=t["target"],
                                       cube_cost=t["cube_cost"], reach_probability=t["reach_probability"],
-                                      set_change=[]))
+                                      set_change=[], **({"from_blank": True} if t.get("from_blank") else {})))
     out += _starforce_paths(pl, px, events)  # 지금 템 스타포스 강화
     out += _flame_paths(pl, px, catalog, events)  # 지금 템 추옵 재설정(메소 재설정 + 가격을 넣은 불꽃)
     out += hexa_stat_paths(pl, events.fragment_price, events.hexa_sunday)  # HEXA 스탯(조각 시세가 있을 때)
