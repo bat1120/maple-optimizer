@@ -62,7 +62,7 @@ TOOL_DEFS = [
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
     {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
                     "HEXA 스킬 코어는 조각 값(기본 700만)으로 코어마다 몇 레벨까지 올릴지 고른다 — erda(가진 솔 에르다)를 넣으면 그 개수 안에서, 안 넣으면 한도 없이 고르고 erda_used(드는 솔 에르다)를 '이만큼 있을 때'라고 말한다. 목표 전투력(target_power)이면 코어는 전투력을 올리지 않아 빠진다(hexa_core_note). "
-                    "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 할 일은 end_state(slot·name·do·cost_text — 큐브의 '→ 등급 줄'은 띄울 목표이지 지금 상태가 아니다)를 표로 보여 주고, '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
+                    "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 할 일은 end_state(slot·name·do·cost_text — 큐브의 '→ 등급 줄'은 띄울 목표이지 지금 상태가 아니다)를 표로 보여 주고(부위를 합치지 말고, do의 ' + ' 항목 — 스타포스·추옵·주흔/놀긍 작·잠재·에디 — 을 하나도 빼지 않는다. end_state_notes는 표 아래에 한 번), '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(사용자가 말했을 때만, 기본 700만)"},
                                                        "erda": {"type": "integer", "description": "가진 솔 에르다 개수 — 사용자가 말했을 때만"},
@@ -248,21 +248,18 @@ def _end_state(steps: list[dict]) -> list[dict]:
         if g["path"] == "스타포스":
             row["do"].append(f"{g.get('from_star')}→{g.get('to_star')}성")
         elif g["path"] == "큐브":
-            blank = "(부여 주문서로 레어부터 — 주문서 값 별도)" if g.get("from_blank") else ""
+            blank = "(빈 템, 레어부터)" if g.get("from_blank") else ""
             # 2026-12-06 사용자: '에디 12/9 아닌데?' — 지금 상태로 읽혔다. 목표 등급·줄이라는 걸 화살표로 보인다
             row["do"].append(f"{g.get('kind') or '잠재'}{blank} → {g.get('grade') or ''} ".replace("  ", " ") + " / ".join(g.get("target") or []))
         elif g["path"] == "추옵":
             row["do"].append(f"추옵 재설정(주스탯 환산 {g['target_main']:.0f} 이상)" if g.get("target_main") else "추옵 재설정")
         elif g["path"] == "주흔작":
-            white = f" + 실패 칸은 순백으로 복구(평균 {g['whites']:.1f}장) — 전부 성공" if g.get("white") else ""
+            white = f"순백 평균 {g['whites']:.1f}장·" if g.get("white") else ""
             stat = f"{g['stat_any']} 중 하나" if g.get("stat_any") else (g.get("stat") or "공/마")
-            row["do"].append(f"주흔 {g.get('pct')}% {stat}작 {g.get('slots')}칸{white}(주흔 {g.get('traces'):,}개 × {g.get('trace_price'):g}메소)")
+            row["do"].append(f"주흔 {g.get('pct')}% {stat}작 {g.get('slots')}칸({white}주흔 {g.get('traces'):,}개)")
         elif g["path"] == "리턴작" and g.get("target") is None:
-            if g.get("chaos_pct") == 60:
-                how = (f"칸마다 놀긍 60%, 실패 칸은 순백으로 복구(평균 {g.get('whites', 0):.1f}장) — 성공 분포는 100% 놀긍과 같다고 가정")
-            else:
-                how = "칸마다 놀긍 100% 한 장, 리턴 없이"
-            row["do"].append(f"놀긍 떡작 {g.get('slots')}칸({how})" + (" — 아크 이노센트 후" if g.get("mode", "").startswith("아크") else ""))
+            white = f"(순백 평균 {g.get('whites', 0):.1f}장)" if g.get("chaos_pct") == 60 else ""
+            row["do"].append(f"놀긍 {g.get('chaos_pct') or 100}% 떡작 {g.get('slots')}칸{white}" + (" — 아크 이노센트 후" if g.get("mode", "").startswith("아크") else ""))
         elif g["path"] == "리턴작":
             row["do"].append(f"놀긍 리턴작 공/마 {g.get('target')} 이상 {g.get('slots')}칸" + (" — 아크 이노센트 후" if g.get("mode", "").startswith("아크") else ""))
         elif g["path"] == "심볼":
@@ -276,18 +273,41 @@ def _end_state(steps: list[dict]) -> list[dict]:
             for x in rows.values()]
 
 
+def _end_state_notes(steps: list[dict]) -> list[str]:
+    """end_state 줄에서 뺀 가정 — 부위마다 되풀이하면 줄이 길어져 모델이 표로 옮길 때 항목을 통째로 뺐다
+    (2026-12-06 운영 행복누림공익: 계산엔 놀긍 떡작·추옵·장갑 에디가 있었는데 답변 표에는 스타포스·잠재만 남았다)."""
+    notes = []
+    if any(s["path"] == "큐브" and s.get("from_blank") for s in steps):
+        notes.append("'빈 템, 레어부터': 잠재가 없는 템은 부여 주문서로 레어부터 띄운다 — 부여 주문서 값은 비용에 없다")
+    if any(s["path"] == "리턴작" and s.get("target") is None and s.get("chaos_pct") == 60 for s in steps):
+        notes.append("놀긍 60% 떡작: 칸마다 놀긍 60%, 실패 칸은 순백으로 복구 — 성공 분포는 100% 놀긍과 같다고 가정")
+    if any(s["path"] == "리턴작" and s.get("target") is None and s.get("chaos_pct") != 60 for s in steps):
+        notes.append("놀긍 100% 떡작: 칸마다 놀긍 100% 한 장, 리턴 없이")
+    price = next((s.get("trace_price") for s in steps if s["path"] == "주흔작"), None)
+    if price is not None:
+        notes.append(f"주흔작 비용 = 주흔 개수 × {price:g}메소" + (" — 순백은 실패 칸을 복구해 전부 성공할 때까지의 평균" if any(
+            s["path"] == "주흔작" and s.get("white") for s in steps) else ""))
+    return notes
+
+
 def _final_scrolls(steps: list[dict]) -> list[dict]:
     """부위마다 마지막 주문서 계획(주흔작·리턴작)만 남긴다 — 앞의 계획을 '그 대신' 바꾼 단계(replaces)는 더 드는 만큼만 비용이라,
-    남긴 줄의 비용에 앞 계획 비용을 더한다(2026-12-06: 제논 100% STR작 → 놀긍 떡작으로 바뀐 부위가 둘 다 '할 일'로 보였다)."""
-    last = {s.get("slot"): i for i, s in enumerate(steps) if s["path"] in ("주흔작", "리턴작")}
+    남긴 줄의 비용에 앞 계획 비용을 더한다(2026-12-06: 제논 100% STR작 → 놀긍 떡작으로 바뀐 부위가 둘 다 '할 일'로 보였다).
+    큐브도 같다(2026-12-06: 에픽을 고른 뒤 '그 대신' 레전드리로 올린 부위) — 부위·잠재 종류마다 마지막 목표 하나."""
+    def key(s):
+        if s["path"] in ("주흔작", "리턴작"):
+            return ("주문서", s.get("slot"))
+        return ("큐브", s.get("slot"), s.get("kind")) if s["path"] == "큐브" else None
+    last = {key(s): i for i, s in enumerate(steps) if key(s)}
     paid: dict = {}
     out = []
     for i, s in enumerate(steps):
-        if s["path"] in ("주흔작", "리턴작"):
-            paid[s.get("slot")] = paid.get(s.get("slot"), 0.0) + (s.get("cost") or 0.0)
-            if last[s.get("slot")] != i:
+        k = key(s)
+        if k:
+            paid[k] = paid.get(k, 0.0) + (s.get("cost") or 0.0)
+            if last[k] != i:
                 continue
-            s = {**s, "cost": paid[s.get("slot")]}
+            s = {**s, "cost": paid[k]}
         out.append(s)
     return out
 
@@ -507,7 +527,8 @@ class ToolBox:
                                    max_steps=TARGET_MAX_STEPS, hexa_cores=power is None, erda=erda,
                                    flames=True, chaos=True,   # 2026-12-06 사용자: 주문서·추옵까지 다 넣어야지 — 화면 예산 계획과 같은 후보
                                    trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price), spread=True,
-                                   rescroll=True)   # 2026-12-06 사용자: 제논인데 STR작? — 싼 100% 한 스탯 작에 부위가 묶이지 않게
+                                   rescroll=True,   # 2026-12-06 사용자: 제논인데 STR작? — 싼 100% 한 스탯 작에 부위가 묶이지 않게
+                                   recube=True)     # 2026-12-06 사용자: 잠재는 에픽? — 싼 에픽 2줄에 부위가 묶이지 않게
         r.pop("scouter", None)
         steps = r.get("steps") or []
         # 2026-12-06 운영(전투력 목표): 120단계 6만 자를 받은 모델이 목표에 못 간 계획의 누적 비용을 '끝까지 934억'으로 답했다.
@@ -520,6 +541,7 @@ class ToolBox:
         # 2026-12-06 사용자: '173단계라는데 어떻게 173단계야' — 단계는 한 성·한 레벨씩 센 것이라 할 일의 수가 아니다. 템 기준으로 먼저 말한다
         work = _work_text(steps)
         r["end_state"] = _end_state(steps)
+        r["end_state_notes"] = _end_state_notes(_final_scrolls(steps))
         if r.get("reached"):
             r["result"] = f"목표 도달: {work} — 누적 {r.get('total_cost_text')}에 실딜 +{gain:.2f}%"
         else:

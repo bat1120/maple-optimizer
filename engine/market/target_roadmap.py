@@ -20,6 +20,7 @@ import dataclasses
 
 from engine.enhance.starforce import expected_totals, max_star
 from engine.enhance.starforce_stats import eligible, gain
+from engine.market.cube_value import GRADE_ORDER
 from engine.market.events import Events
 from engine.market.paths import upgrade_paths
 from engine.market.recommend import SWAP, _Planner, _valued
@@ -54,7 +55,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                    target_ratio: float, max_steps: int = 120, keep_crit: bool = True,
                    budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
                    chaos: bool = False, trace_price: float | None = None, spread: bool = False,
-                   hexa_cores: bool = True, erda: int | None = None, rescroll: bool = False) -> dict:
+                   hexa_cores: bool = True, erda: int | None = None, rescroll: bool = False,
+                   recube: bool = False) -> dict:
     """keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
     넥슨 스탯창 크확에는 직업 스킬 크확이 빠져 있어 여유분을 알 수 없다(2026-10-09)."""
     events = events or Events()
@@ -216,6 +218,36 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             return raw[slot], 0.0
         base = with_stats(raw[slot], {k: -v for k, v in h["diff"].items()})
         return dataclasses.replace(base, scroll_left=h["left"]), h["cost"]
+
+    # recube(2026-12-06 사용자: '21성 19성이 맞아? 잠재는 에픽으로 되어있던데?'): 부위·잠재 종류마다 큐브 후보가 하나라, 싸서 억당이 높은
+    # 에픽 2줄이 먼저 뽑히면 그 부위가 에픽에 묶였다 — 행복누림공익 신발은 에픽→레전드리(억당 0.017)보다 못한 19→20성(0.009)을 했다.
+    # 켜면 고른 뒤 더 높은 등급을 '그 대신'으로 다시 둔다: 비용은 처음 등급부터의 평균에서 이미 쓴 만큼을 뺀 값(rescroll과 같은 셈)
+    cube_spent: dict = {}   # (slot, kind) → 그 부위·종류에 쓴 큐브 비용 합
+    cube_tiers: dict = {}
+
+    def cube_up_candidate(p):
+        k = (p["slot"], p["kind"])
+        cube_spent[k] = cube_spent.get(k, 0.0) + p["cost"]
+        if k not in cube_tiers:
+            cube_tiers[k] = pl.tiers(p["slot"], p["kind"])
+        best = None
+        for t in cube_tiers[k]:
+            if GRADE_ORDER.index(t["grade"]) <= GRADE_ORDER.index(p["grade"]) or not t.get("cube_cost"):
+                continue
+            cost = t["cube_cost"] - cube_spent[k]
+            new = SWAP[p["kind"]](raw[p["slot"]], t["target"], snap.level)
+            if cost <= 0 or (keep_crit and new.stats.cr < raw[p["slot"]].stats.cr):
+                continue
+            d = (index_of({**raw, p["slot"]: new}) / index_of() - 1) * 100
+            if d <= 0:
+                continue
+            c = {"slot": p["slot"], "path": "큐브", "kind": p["kind"], "name": p.get("name"), "grade": t["grade"],
+                 "lines_good": t["lines_good"], "target": t["target"], "reach_probability": t["reach_probability"],
+                 "cube_cost": t["cube_cost"], "cost": cost, "delta_pct": d, "per_100m": d / (cost / 1e8), "set_change": [],
+                 "replaces": True} | ({"from_blank": True} if t.get("from_blank") else {})
+            if best is None or c["per_100m"] > best["per_100m"]:
+                best = c
+        return best
 
     def stat_note(o):
         """제논처럼 주스탯이 여럿이면 한 스탯 작은 그중 아무거나 같은 값이다."""
@@ -388,6 +420,10 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                                  (("주흔작", p["slot"]), trace_candidate(p["slot"]))):
                         if c:
                             cands[k] = c
+            if p["path"] == "큐브" and recube:
+                c = cube_up_candidate(p)
+                if c:
+                    cands[("큐브", p["slot"], p["kind"])] = c
         elif p["path"] == "HEXA 스탯 종류":
             out["hexa_type_extra"] = p["_hextra"]           # 고른 배치의 스탯 변화(처음 대비) — 다시 재거나 변화량을 복사할 때 쓴다
             for k in ("pct", "nopct"):

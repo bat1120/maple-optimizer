@@ -4,7 +4,7 @@
 없어 비용에서 빼고 from_blank로 알린다). 주문서 칸이 없는 템(훈장·포켓·뱃지)과 시드링은 잠재를 붙일 수 없어 그대로 뺀다."""
 import dataclasses
 
-from agent.tools import _end_state
+from agent.tools import _end_state, _end_state_notes
 from engine.market.cube_value import expected_cost
 from engine.market.recommend import _Planner
 from engine.stats.evaluate import rank_settings
@@ -65,8 +65,9 @@ def test_end_state_names_the_scroll_and_each_kind():
              {"path": "큐브", "slot": "신발", "name": "신", "kind": "에디", "grade": "에픽", "target": ["공격력 +11"], "from_blank": True, "cost": 3e8},
              {"path": "추옵", "slot": "신발", "name": "신", "target_main": 141.8, "cost": 1e7}]
     (row,) = _end_state(steps)
-    assert row["do"].startswith("0→2성 + 잠재(부여 주문서로 레어부터 — 주문서 값 별도) → 에픽 올스탯 +3%")
-    assert "에디(부여 주문서로 레어부터" in row["do"] and row["do"].endswith("추옵 재설정(주스탯 환산 142 이상)")
+    assert row["do"].startswith("0→2성 + 잠재(빈 템, 레어부터) → 에픽 올스탯 +3%")
+    assert "에디(빈 템, 레어부터) → 에픽 공격력 +11" in row["do"] and row["do"].endswith("추옵 재설정(주스탯 환산 142 이상)")
+    assert _end_state_notes(steps) == ["'빈 템, 레어부터': 잠재가 없는 템은 부여 주문서로 레어부터 띄운다 — 부여 주문서 값은 비용에 없다"]
     assert row["cost_text"] == "2억 + 2억 + 3억 + 1000만"
 
 
@@ -102,7 +103,8 @@ def test_end_state_names_spell_traces():
     steps = [{"path": "주흔작", "slot": "모자", "name": "모", "pct": 100, "stat": "LUK", "slots": 12, "traces": 10200,
               "trace_price": 2700.0, "cost": 10200 * 2700.0}]
     (row,) = _end_state(steps)
-    assert row["do"] == "주흔 100% LUK작 12칸(주흔 10,200개 × 2700메소)" and row["cost_text"] == "2754만"
+    assert row["do"] == "주흔 100% LUK작 12칸(주흔 10,200개)" and row["cost_text"] == "2754만"
+    assert _end_state_notes(steps) == ["주흔작 비용 = 주흔 개수 × 2700메소"]
 
 
 def test_white_scroll_options_repeat_each_slot_until_it_succeeds():
@@ -157,9 +159,14 @@ def test_end_state_names_white_and_spread():
              {"path": "리턴작", "slot": "장갑", "name": "장", "target": None, "slots": 8, "mode": "남은 칸", "chaos_pct": 60,
               "whites": 5.333, "assumed": True, "cost": 1}]
     a, b, c = _end_state(steps)
-    assert c["do"] == "놀긍 떡작 8칸(칸마다 놀긍 60%, 실패 칸은 순백으로 복구(평균 5.3장) — 성공 분포는 100% 놀긍과 같다고 가정)"
-    assert a["do"] == "주흔 15% 올스탯작 8칸 + 실패 칸은 순백으로 복구(평균 45.3장) — 전부 성공(주흔 950,000개 × 2700메소)"
-    assert b["do"] == "놀긍 떡작 8칸(칸마다 놀긍 100% 한 장, 리턴 없이)"
+    assert c["do"] == "놀긍 60% 떡작 8칸(순백 평균 5.3장)"
+    assert a["do"] == "주흔 15% 올스탯작 8칸(순백 평균 45.3장·주흔 950,000개)"
+    assert b["do"] == "놀긍 100% 떡작 8칸"
+    # 2026-12-06 운영: 가정을 부위마다 되풀이하던 긴 줄을 모델이 표로 옮기며 떡작·추옵을 통째로 뺐다 — 가정은 표 아래 한 번
+    assert _end_state_notes(steps) == [
+        "놀긍 60% 떡작: 칸마다 놀긍 60%, 실패 칸은 순백으로 복구 — 성공 분포는 100% 놀긍과 같다고 가정",
+        "놀긍 100% 떡작: 칸마다 놀긍 100% 한 장, 리턴 없이",
+        "주흔작 비용 = 주흔 개수 × 2700메소 — 순백은 실패 칸을 복구해 전부 성공할 때까지의 평균"]
 
 
 def test_xenon_plan_can_swap_a_cheap_single_stat_trace_for_a_stronger_scroll_plan():
@@ -190,3 +197,29 @@ def test_xenon_plan_can_swap_a_cheap_single_stat_trace_for_a_stronger_scroll_pla
     assert all(s["stat_any"] == "STR·DEX·LUK" for s in singles)
     r = ToolBox(lambda n, date=None: snap, market=lambda: []).run("target_roadmap", {"name": "x", "target_gain_pct": 30})
     assert "error" not in r and not any("STR작" in e["do"] for e in r["end_state"])
+
+
+def test_plan_can_raise_a_cheaper_cube_grade_later():
+    """2026-12-06 사용자: '21성 19성이 맞아? 잠재는 에픽으로 되어있던데?' — 부위·잠재 종류마다 큐브 후보가 하나라, 싸서 억당이 높은
+    낮은 등급이 먼저 뽑히면 그 부위가 거기 묶였고 남은 돈은 억당이 더 낮은 스타포스로 갔다(운영 행복누림공익: 방어구 에픽 + 21성).
+    recube면 고른 뒤 더 높은 등급을 '그 대신'(처음 등급부터의 평균 − 이미 쓴 큐브 비용)으로 다시 견준다."""
+    from engine.market.events import Events
+    armor = ("모자", "상의", "하의", "신발", "망토", "어깨장식", "장갑")
+    snap = snapshot(bundle("레테"))                                                   # 방어구 잠재를 지운 레테(빈 잠재 → 레어부터)
+    snap = dataclasses.replace(snap, equipment_presets={
+        n: {k: (dataclasses.replace(v, potentials=[], potential_grade=None) if k in armor else v) for k, v in items.items()}
+        for n, items in snap.equipment_presets.items()})
+    args = dict(max_steps=600, flames=True, chaos=True, trace_price=2700.0, spread=True, rescroll=True)
+    off = service.target_roadmap(snap, 0.0, [], 100.0, 1e9, Events(), budget=1e11, **args)
+    on = service.target_roadmap(snap, 0.0, [], 100.0, 1e9, Events(), budget=1e11, recube=True, **args)
+    assert on["final_ratio"] > off["final_ratio"]                                     # 같은 돈으로 더 오른다
+    hat = [s for s in off["steps"] if s["path"] == "큐브" and s["slot"] == "모자" and s["kind"] == "잠재"]
+    assert [s["grade"] for s in hat] == ["유니크"]                                    # 끄면 모자가 유니크에 묶인다(이 픽스처·예산)
+    ups = [s for s in on["steps"] if s["path"] == "큐브" and s["slot"] == "모자" and s["kind"] == "잠재"]
+    order = ("레어", "에픽", "유니크", "레전드리")
+    assert [s["grade"] for s in ups][-1] == "레전드리" and len(ups) > 1
+    assert all(order.index(b["grade"]) > order.index(a["grade"]) for a, b in zip(ups, ups[1:]))
+    assert all(s.get("replaces") and s["cost"] > 0 for s in ups[1:])                 # 더 드는 만큼만 센다
+    assert abs(sum(s["cost"] for s in ups) - ups[-1]["cube_cost"]) < 1                      # 합치면 처음부터 그 등급으로 간 평균과 같다
+    (row,) = [r for r in _end_state(on["steps"]) if r["slot"] == "모자"]
+    assert row["do"].count("잠재") == 1 and "→ 레전드리 " in row["do"]                # 마지막 목표 하나
