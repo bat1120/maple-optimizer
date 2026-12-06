@@ -16,6 +16,8 @@ import json
 import math
 import pathlib
 
+from engine.enhance.fixed import fixed_reason
+
 _D = json.loads((pathlib.Path(__file__).resolve().parents[1] / "data" / "spell_trace.json").read_text(encoding="utf-8"))
 _ARMOR = ("모자", "상의", "하의", "신발", "망토", "어깨장식")
 _ACC = ("반지", "펜던트", "귀고리", "눈장식", "얼굴장식", "벨트")
@@ -65,7 +67,7 @@ def options(it, mains, attack: str) -> list[dict]:
     cat = category(it)
     n = it.scroll_left
     b = bracket(cat, it.level) if cat else None
-    if not b or n <= 0:
+    if not b or n <= 0 or fixed_reason(it):          # PC방 템은 주문서 작을 할 수 없다(2026-12-06 사용자)
         return []
     hp_job = tuple(mains) == ("HP",)                     # 데몬어벤져: 체력 주문서
     # 올스탯: 공용 장비, 그리고 주스탯이 여럿인 제논은 직업 장비에도(2026-12-05 사용자: 제논·데몬어벤져는 전용 주문서가 있다)
@@ -162,7 +164,7 @@ def chaos_setup(it, job) -> dict | None:
     """놀긍 리턴작을 할 수 있는 템이면 그 조건: 남은 칸이 있으면 그 칸, 다 발랐으면 아크 이노센트로 지우고 전체 칸.
     start = 놀긍을 바르기 전 상태(초기화면 주문서 몫을 뺀 템). 계획 엔진(target_roadmap)과 아래 chaos_paths가 같이 쓴다."""
     cat = category(it)
-    if cat not in CHAOS_CATS or it.amazing:
+    if cat not in CHAOS_CATS or it.amazing or fixed_reason(it):   # PC방 템: 놀긍·아크 이노센트 불가(2026-12-06 사용자)
         return None
     reset = it.scroll_left <= 0
     n = it.upgrade_slots if reset else it.scroll_left
@@ -190,15 +192,25 @@ def chaos_plans(it, job) -> list[dict]:
     return out
 
 
-def spread_plan(it, job) -> dict | None:
-    """놀긍 떡작(2026-12-06 사용자: 놀긍 떡작한다는 얘기도 있던 것 같은데 — 제논 등 중·저자본의 흔한 작): 칸마다 놀긍 100%를
-    한 장씩 바르고 리턴하지 않는다. 옵션마다 따로 평균(+1.78, 넥슨 확률 공개)만큼 오른다. 비용 = 칸 수 × 놀긍 메소."""
+def spread_plans(it, job, trace_price: float | None = None) -> list[dict]:
+    """놀긍 떡작(2026-12-06 사용자: 놀긍 떡작한다는 얘기도 있던 것 같은데 — 제논 등 중·저자본의 흔한 작): 칸마다 놀긍을
+    한 장씩 바르고 리턴하지 않는다. 옵션마다 따로 평균(+1.78, 넥슨 확률 공개)만큼 오른다.
+    - 100% 놀긍: 칸 수 × 3억
+    - 60% 놀긍(50만, 사용자 확인): 실패하면 순백(주흔 20,000개)으로 그 칸을 되살려 성공할 때까지 — 칸마다 1/0.6장, 0.4/0.6번 복구.
+      주흔 시세(trace_price)가 있어야 순백 값을 센다. 성공 분포는 100% 놀긍과 같다고 가정(assumed=True)"""
     c = chaos_setup(it, job)
     if c is None:
-        return None
+        return []
     n = c["n"]
     add = {k: (_MEAN * (10 if k == "HP" else 1)) * n for k in c["keys"]}
-    return {"target": None, "attempts": float(n), "expected": add, "item": with_stats(c["start"], add), "cost": n * _C["meso_chaos"]}
+    item = with_stats(c["start"], add)
+    out = [{"target": None, "chaos_pct": 100, "attempts": float(n), "expected": add, "item": item, "cost": n * _C["meso_chaos"]}]
+    if trace_price is not None:
+        p = _C["rate_chaos60"]
+        whites = n * (1 - p) / p
+        out.append({"target": None, "chaos_pct": 60, "attempts": n / p, "whites": whites, "assumed": True, "expected": add, "item": item,
+                    "cost": n / p * _C["meso_chaos60"] + whites * WHITE_TRACES * trace_price})
+    return out
 
 
 WHITE_TRACES = 20000   # 순백의 주문서 100%: 주흔 20,000개로 실패한 칸 1회 복구(넥슨 가이드 articles/374, 2026-12-06 열람)

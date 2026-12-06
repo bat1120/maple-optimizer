@@ -23,7 +23,7 @@ from engine.enhance.starforce_stats import eligible, gain
 from engine.market.events import Events
 from engine.market.paths import upgrade_paths
 from engine.market.recommend import SWAP, _Planner, _valued
-from engine.market.scroll_paths import chaos_plans, chaos_setup, options as trace_options, spread_plan, white_options, with_stats
+from engine.market.scroll_paths import chaos_plans, chaos_setup, options as trace_options, spread_plans, white_options, with_stats
 from engine.market.hexa_paths import _block, _lines
 from engine.market.symbol_paths import extra_of, step as symbol_step
 from engine.stats import hexa as H
@@ -179,8 +179,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         if setup is None:
             return None
         now, best = index_of(), None
-        sp = spread_plan(it, job) if spread else None        # 놀긍 떡작(리턴 없이 칸마다 한 장) — target None. 화면 계획은 아직 안 그린다
-        for o in chaos_plans(it, job) + ([sp] if sp else []):
+        sp = spread_plans(it, job, trace_price) if spread else []   # 놀긍 떡작(리턴 없이 칸마다 한 장) — target None. 화면 계획은 아직 안 그린다
+        for o in chaos_plans(it, job) + sp:
             if budget is not None and out["total_cost"] + o["cost"] > budget:
                 continue
             d = (index_of({**raw, slot: o["item"]}) / now - 1) * 100
@@ -188,7 +188,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 continue
             c = {"slot": slot, "path": "리턴작", "name": it.name, "mode": setup["mode"], "slots": setup["n"], "target": o["target"],
                  "attempts": o["attempts"], "traces": setup["traces"], "removed": setup["removed"], "cost": o["cost"],
-                 "delta_pct": d, "per_100m": d / (o["cost"] / 1e8), "_item": o["item"]}
+                 "delta_pct": d, "per_100m": d / (o["cost"] / 1e8), "_item": o["item"]} \
+                | {k: o[k] for k in ("chaos_pct", "whites", "assumed") if k in o}
             if best is None or c["per_100m"] > best["per_100m"]:
                 best = c
         return best

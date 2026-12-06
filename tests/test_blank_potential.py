@@ -121,21 +121,42 @@ def test_white_scroll_options_repeat_each_slot_until_it_succeeds():
         assert o["expected"] == base["all_success"]                       # 결과는 전부 성공(4번째 성공 공/마 +1 포함)
 
 
-def test_spread_plan_puts_one_chaos_scroll_on_every_slot():
-    """놀긍 떡작: 칸마다 100% 놀긍 한 장, 옵션마다 평균 +1.78(넥슨 확률 공개), 비용 = 칸 수 × 3억."""
-    from engine.market.scroll_paths import _MEAN, chaos_setup, spread_plan
+def test_spread_plans_put_one_chaos_scroll_on_every_slot():
+    """놀긍 떡작: 칸마다 한 장, 옵션마다 평균 +1.78(넥슨 확률 공개).
+    100% 놀긍 = 칸 수 × 3억. 60% 놀긍(50만, 2026-12-06 사용자 확인) = 실패 칸은 순백(주흔 20,000개)으로 복구 — 분포는 같다고 가정."""
+    from engine.market.scroll_paths import _MEAN, WHITE_TRACES, chaos_setup, spread_plans
     from engine.stats.jobs import job_profile
     snap, setting = _with(snapshot(bundle("레테")), scroll_left=8, scroll_done=0, upgrade_slots=8)
     it, job = _planner(snap, setting).raw[SLOT], job_profile(snap.character_class)
-    c, sp = chaos_setup(it, job), spread_plan(it, job)
-    assert sp["target"] is None and sp["cost"] == 8 * 300_000_000
-    assert sp["expected"][job.attack] == _MEAN * 8 and set(sp["expected"]) == set(c["keys"])
+    c = chaos_setup(it, job)
+    (full,) = spread_plans(it, job)                                       # 주흔 시세가 없으면 60%(순백 값)를 셀 수 없다
+    assert full["target"] is None and full["chaos_pct"] == 100 and full["cost"] == 8 * 300_000_000
+    assert full["expected"][job.attack] == _MEAN * 8 and set(full["expected"]) == set(c["keys"])
+    _, sixty = spread_plans(it, job, trace_price=2700.0)
+    assert sixty["chaos_pct"] == 60 and sixty["assumed"] and sixty["expected"] == full["expected"]
+    assert sixty["whites"] == 8 * 0.4 / 0.6
+    assert sixty["cost"] == 8 / 0.6 * 500_000 + sixty["whites"] * WHITE_TRACES * 2700.0
+
+
+def test_pc_bang_items_get_no_scrolls_but_keep_flames():
+    """2026-12-06 사용자: PC방 템은 주문서 작이 안 된다(추옵은 된다)."""
+    from engine.market.scroll_paths import chaos_setup, options, spread_plans, white_options
+    from engine.stats.jobs import job_profile
+    snap, setting = _with(snapshot(bundle("레테")), scroll_left=8, scroll_done=0, upgrade_slots=8)
+    it, job = _planner(snap, setting).raw[SLOT], job_profile(snap.character_class)
+    pc = dataclasses.replace(it, name="도미네이터 펜던트", potentials=["올스탯 +6%", "크리티컬 확률 +6%"])
+    assert options(it, job.mains, job.attack) and chaos_setup(it, job)
+    assert options(pc, job.mains, job.attack) == [] and white_options(pc, job.mains, job.attack) == []
+    assert chaos_setup(pc, job) is None and spread_plans(pc, job, 2700.0) == []
 
 
 def test_end_state_names_white_and_spread():
     steps = [{"path": "주흔작", "slot": "모자", "name": "모", "pct": 15, "stat": "올스탯", "slots": 8, "traces": 950_000,
               "trace_price": 2700.0, "white": True, "whites": 45.33, "cost": 1},
-             {"path": "리턴작", "slot": "신발", "name": "신", "target": None, "slots": 8, "mode": "남은 칸", "cost": 1}]
-    a, b = _end_state(steps)
+             {"path": "리턴작", "slot": "신발", "name": "신", "target": None, "slots": 8, "mode": "남은 칸", "cost": 1},
+             {"path": "리턴작", "slot": "장갑", "name": "장", "target": None, "slots": 8, "mode": "남은 칸", "chaos_pct": 60,
+              "whites": 5.333, "assumed": True, "cost": 1}]
+    a, b, c = _end_state(steps)
+    assert c["do"] == "놀긍 떡작 8칸(칸마다 놀긍 60%, 실패 칸은 순백으로 복구(평균 5.3장) — 성공 분포는 100% 놀긍과 같다고 가정)"
     assert a["do"] == "주흔 15% 올스탯작 8칸 + 실패 칸은 순백으로 복구(평균 45.3장) — 전부 성공(주흔 950,000개 × 2700메소)"
     assert b["do"] == "놀긍 떡작 8칸(칸마다 놀긍 100% 한 장, 리턴 없이)"
