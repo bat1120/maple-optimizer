@@ -22,7 +22,7 @@ from engine.enhance.starforce_stats import eligible
 from engine.enhance.starforce_stats import gain as sf_gain
 from engine.market.cube_value import expected_cost
 from engine.market.events import Events
-from engine.market.hexa_core_paths import baseline_source, core_paths, job_shares, shares_at
+from engine.market.hexa_core_paths import core_paths, shares_for
 from engine.market.hexa_paths import hexa_stat_paths
 from engine.market.symbol_paths import symbol_paths
 from engine.market.listing import item_from_input
@@ -210,12 +210,7 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
     out += _flame_paths(pl, px, catalog, events)  # 지금 템 추옵 재설정(메소 재설정 + 가격을 넣은 불꽃)
     out += hexa_stat_paths(pl, events.fragment_price, events.hexa_sunday)  # HEXA 스탯(조각 시세가 있을 때)
     # 직업 기준값은 상위 랭커 기록이라 내 코어 레벨에 맞춘다(2026-11-29 — 추천 조합과 같은 지분·같은 숫자. engine/market/hexa_core_paths.shares_at)
-    if snap.own_shares:
-        shares, source = snap.own_shares, "내 연무장 기록"
-    else:
-        shares = (job_shares(snap.character_class) or {}).get("shares") or {}
-        shares, source = (shares_at(snap, shares, boss.defense) if shares else shares,
-                          baseline_source(snap.character_class))
+    shares, source = shares_for(snap, boss.defense)
     out += core_paths(snap, shares, events.fragment_price, boss.defense, source)  # HEXA 스킬 코어
     out += symbol_paths(pl)  # 아케인·어센틱 심볼(다음 레벨부터 최대 레벨까지, 강화 메소)
     for obs in observed or []:

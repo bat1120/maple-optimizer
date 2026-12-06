@@ -1,4 +1,5 @@
 """엔진 호출을 API 응답 형태로 묶는다. 계산은 전부 engine이 한다."""
+import dataclasses
 from dataclasses import asdict
 
 from engine.market.listing import DEFAULT_FEE_RATE, Listing, NoDamage, item_from_input, net_resale, rank_listings
@@ -446,7 +447,7 @@ def vision_items(snap: CharacterSnapshot | None, setting: Setting | None, defens
 def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, current_ratio: float,
                    target_ratio: float, events=None, budget: float | None = None, flames: bool = False,
                    max_steps: int = 120, prefer: tuple | None = None, chaos: bool = False, trace_price: float | None = None,
-                   spread: bool = False) -> dict:
+                   spread: bool = False, hexa_cores: bool = True, erda: int | None = None) -> dict:
     """목표 배율 로드맵 + 사람이 읽는 장비 변화량(변화량 복사: 큐브·스타포스·HEXA 스탯·심볼. HEXA 코어는 칸이 없어 빠진다)."""
     from engine.market.events import Events
     from engine.market.hexa_paths import _block, _lines
@@ -458,7 +459,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     b = boss(defense)
     chosen = rank_settings(snap, b, CATALOG)[0][0]
     r = build(snap, chosen, b, CATALOG, events, observed or [], current_ratio, target_ratio, max_steps=max_steps, budget=budget, flames=flames,
-              prefer=prefer, chaos=chaos, trace_price=trace_price, spread=spread)
+              prefer=prefer, chaos=chaos, trace_price=trace_price, spread=spread, hexa_cores=hexa_cores, erda=erda)
     job = job_profile(snap.character_class)
     extra = None
     for core in snap.hexa_stat:
@@ -492,25 +493,27 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "reached": r["reached"], "final_ratio": r["final_ratio"], "total_cost": r["total_cost"],
             "total_cost_text": meso_text(r["total_cost"]), "steps": steps, "equipment_steps": eq,
             "scouter": scouter, "hexa_core_multiplier": mult_core, "skipped_first": r["skipped_first"], "skipped_key": r.get("skipped_key"),
-            "cube_candidates": r["cube_candidates"],
+            "cube_candidates": r["cube_candidates"], "erda_used": r.get("erda_used", 0), "erda_have": erda,
             "note": ("스페어 값·썬데이 이벤트·추옵(환생의 불꽃)은 아직 로드맵에 넣지 않아요 — 실제 비용은 이보다 클 수 있어요. "
                      "숫자는 지금 보스 실딜을 100으로 놓은 우리 계산값이에요 — 다른 계산기의 배율이 아니에요(레벨 보정은 그대로, 포스 보정은 고른 보스의 요구 포스로 계산 — 심볼로 포스가 오르면 실딜에 들어가요). 스타포스는 한 성씩, 심볼은 한 레벨씩 이어서"
                      "(심볼 비용은 강화 메소만 — 심볼 개수는 단계마다 따로), "
-                     "큐브·HEXA는 부위·코어마다 한 단계. 경매장 구매는 넣지 않았어요. 변화량 복사에는 HEXA 코어가 빠져요"
+                     "큐브는 부위마다 한 단계, HEXA 코어는 코어마다 몇 레벨까지 갈지(솔 에르다는 erda_used개 — 거래 불가). 경매장 구매는 넣지 않았어요. 변화량 복사에는 HEXA 코어가 빠져요"
                      "(입력칸이 없어요) — 그 몫은 hexa_core_multiplier.")}
 
 
 MIN_BUDGET = 10_000  # 이보다 작은 예산은 '50억'을 50으로 넣은 단위 실수다
 PLAN_STEPS = 16  # 메소를 넣지 않았을 때 계산하는 단계 수(화면은 앞의 몇 줄과 경매장에서 살 수 있는 첫 줄을 보여 준다)
 _BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target", "flame", "from_star", "to_star", "from_level", "to_level", "labels",
-                "cost", "cost_text", "delta_pct", "per_100m", "total_cost_text", "mode", "slots", "attempts", "traces", "removed")
+                "cost", "cost_text", "delta_pct", "per_100m", "total_cost_text", "mode", "slots", "attempts", "traces", "removed",
+                "erda", "fragments")
 
 
 BUDGET_STEPS = 300
+PLAN_FRAGMENT_PRICE = 7e6   # 솔 에르다 조각 1개 메소 — 추천 조합 기본값과 같다(시세 출처 없음, 화면에 적는다)
 
 
 def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, budget: float | None = None,
-                   steps: int | None = None, events=None) -> dict:
+                   steps: int | None = None, events=None, fragment_price: float | None = None, erda: int | None = None) -> dict:
     """업그레이드 계획 하나(2026-11-23 사용자: 계획 하나로 합친다). 목표 배율 로드맵 엔진의 예산 모드 —
     억당 효율 순으로 쌓는다(추옵 재설정 포함). budget(가진 메소)이 있으면 남은 돈으로 못 하는 단계는 건너뛰어 예산을 채우고,
     없으면 효율 순서 앞의 steps개(기본 PLAN_STEPS). 큐브 단계에는 route(경매장에서 살 수 있는 템인지)를 붙인다."""
@@ -521,14 +524,23 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     # 가진 메소를 넣었으면 단계 상한을 300으로(2026-12-01 점검: 120단계에서 멈춰 300억 중 184억이 남은 채 끝난 캐릭터가 있었다 — 샤이닝으로
     # 강화가 싸지면 작은 단계가 많아져 그 상한에 먼저 걸린다). 메소를 안 넣은 기본 화면은 전과 같다
     limit = max(1, min(int(steps), 120)) if steps else (BUDGET_STEPS if budget is not None else PLAN_STEPS)
+    # HEXA(2026-12-06 사용자: 내신부레테로 검색했는데 스킬 코어가 안 뜬다): 이 화면은 조각 값을 넘기지 않아 HEXA가 늘 빠졌다.
+    # 추천 조합(consult_best)과 같은 기본 700만 — 솔 에르다는 메소로 못 사니 단계마다 개수를 적는다(erda, erda_used)
+    from engine.market.events import Events
+    # fragment_price: None이면 기본(이벤트에 값이 없을 때 700만), 0이면 HEXA를 뺀다. erda: 가진 솔 에르다(코어는 그 안에서)
+    events = events or Events()
+    if fragment_price is not None:
+        events = dataclasses.replace(events, fragment_price=max(0.0, float(fragment_price)))
+    elif not events.fragment_price:
+        events = dataclasses.replace(events, fragment_price=PLAN_FRAGMENT_PRICE)
     # events(2026-11-30 사용자: 샤타포스가 적용이 안 되어 있다): 스타포스 이벤트(샤이닝 = 30% 할인 + 21성 이하 파괴 30% 감소 등)를 강화 단계 비용에 넣는다
-    r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, chaos=True)
+    r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, chaos=True, erda=erda)
     # 효율 순으로 채우면 큰 한 단계가 예산 밖으로 밀려 합계가 낮아질 수 있다(2026-12-01 점검: 샤이닝을 켜 강화가 싸지자 300억 합계가
     # +67.2% → +61.0%로 내려간 캐릭터가 있었다). 처음 건너뛴 단계를 먼저 하는 계획도 재서 누적 실딜이 큰 쪽을 쓴다
     # 비교는 건너뛴 단계가 큰 한 단계(가진 메소의 10% 이상)일 때만 — 작은 단계는 먼저 해도 합계가 거의 같고, 계획을 한 번 더 재면 첫 응답이 두 배(운영 7.6초)였다
     if budget is not None and r.get("skipped_key") and budget * 0.1 <= r["skipped_first"]["cost"] <= budget:
         alt = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, prefer=r["skipped_key"],
-                             chaos=True)
+                             chaos=True, erda=erda)
         if alt["steps"] and (not r["steps"] or alt["steps"][-1]["multiplier"] > r["steps"][-1]["multiplier"] + 1e-9):
             r = alt
     worn = preset_items(snap, r["evaluation_setting"]["equipment"])
@@ -561,11 +573,16 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "left_text": meso_text(budget - spent) if budget is not None else None,
             "gain_pct": (done[-1]["multiplier"] - 1) * 100 if done else 0.0,
             "auction_pick": auction,
-            "events_label": events.label() if events else "이벤트 없음",
+            "events_label": events.label(),
+            "erda_used": r.get("erda_used", 0), "erda_have": erda, "fragment_price": events.fragment_price,
             "next_step": None if skipped is None else (
                 brief(skipped | {"cost_text": meso_text(skipped["cost"])})
                 | {"short_text": meso_text(skipped["cost"] - (budget - spent))}),
-            "note": ("억당 효율이 높은 단계부터 쌓았어요. 가진 메소를 넣으면 남은 돈으로 못 하는 단계는 건너뛰어 그다음 효율 단계로 예산을 채워요 — "
+            "note": ("억당 효율이 높은 단계부터 쌓았어요. "
+                     + (f"HEXA 코어는 솔 에르다 조각 1개 {meso_text(events.fragment_price)}으로 쳤고, 솔 에르다(거래 불가)는 "
+                        + (f"가진 {erda}개 안에서 골랐어요. " if erda is not None else "erda_used개가 있다고 봤어요. ")
+                        if events.fragment_price else "조각 값이 0이라 HEXA는 넣지 않았어요. ")
+                     + "가진 메소를 넣으면 남은 돈으로 못 하는 단계는 건너뛰어 그다음 효율 단계로 예산을 채워요 — "
                      "next_step은 건너뛴 단계 중 효율이 가장 높은 것, short_text는 그 단계를 하려면 더 필요한 금액이에요. "
                      "비용은 평균 기대값이라 실제로는 더 들거나 덜 들 수 있어요. 추옵은 목표 이상에서 멈췄을 때의 평균 상승(근사)이에요. "
                      "큐브 단계의 비용은 내 템에 큐브를 직접 돌릴 때의 평균이에요 — 경매장에 그 옵션 매물이 이보다 싸면 사는 쪽이 이득이에요. "

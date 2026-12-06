@@ -61,9 +61,11 @@ TOOL_DEFS = [
      "input_schema": {"type": "object", "properties": {"name": _NAME, "boss_defense": {"type": "number"},
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
     {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
+                    "HEXA 스킬 코어는 조각 값(기본 700만)으로 코어마다 몇 레벨까지 올릴지 고른다 — erda(가진 솔 에르다)를 넣으면 그 개수 안에서, 안 넣으면 한도 없이 고르고 erda_used(드는 솔 에르다)를 '이만큼 있을 때'라고 말한다. 목표 전투력(target_power)이면 코어는 전투력을 올리지 않아 빠진다(hexa_core_note). "
                     "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 할 일은 end_state(slot·name·do·cost_text — 큐브의 '→ 등급 줄'은 띄울 목표이지 지금 상태가 아니다)를 표로 보여 주고, '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
-                                                       "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"},
+                                                       "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(사용자가 말했을 때만, 기본 700만)"},
+                                                       "erda": {"type": "integer", "description": "가진 솔 에르다 개수 — 사용자가 말했을 때만"},
                                                        "trace_price": {"type": "number", "description": "주문의 흔적 1개 메소(빼면 기본 2700 — 사용자가 말한 값만)"},
                                                        "boss_defense": _BOSS_DEF,
                                                        "target_power": {"type": "integer", "description": "사용자가 말한 목표 전투력(1억 5000만 → 150000000). "
@@ -88,9 +90,12 @@ TOOL_DEFS = [
                     "six=6/6(주스탯 main 6·공/마 6이 한 장에 같이) 대안. 리턴작은 효율이 되면 steps에 path '리턴작'으로 들어간다(mode·slots·attempts·traces) — "
                     "그 칸의 scrolls·chaos 줄에는 plan_step(계획의 몇 번째 단계)이 붙고, 주문서 작과 리턴작은 같은 칸이라 둘 중 하나다. "
                     "plan_step이 없는 chaos 줄은 계획에 못 든 것 — per_100m를 steps와 견줘 말한다. "
-                    "주문서 작·놀긍·리턴작 질문에도 이 도구를 쓴다 — 예산을 말하지 않았으면 budget을 빼고 부른다(효율 순서 앞 단계만).",
+                    "주문서 작·놀긍·리턴작 질문에도 이 도구를 쓴다 — 예산을 말하지 않았으면 budget을 빼고 부른다(효율 순서 앞 단계만). "
+                    "HEXA 코어 단계(from_level→to_level, erda=솔 에르다·fragments=조각)는 조각 1개 기본 700만으로 쳤다 — erda를 안 넣으면 erda_used개가 있다고 본 것이라 그렇게 말한다.",
      "input_schema": {"type": "object", "properties": {"name": _NAME,
                                                        "budget": {"type": "integer", "description": "메소 정수(50억 → 5000000000). 사용자가 말한 금액 — 말하지 않았으면 뺀다"},
+                                                       "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(사용자가 말했을 때만, 기본 700만, 0이면 HEXA 제외)"},
+                                                       "erda": {"type": "integer", "description": "가진 솔 에르다 개수 — 사용자가 말했을 때만"},
                                                        "boss_defense": _BOSS_DEF},
                       "required": ["name"]}},
     {"name": "refresh_market", "description": "웹 경매장을 검색해 관측 시세를 갱신한다(로컬 연결 시만). 로드맵 다음 단계 조건으로 판매 중·판매 완료(체결가)를 찾는다. 일일 검색 한도(100회)를 쓰므로 시세가 필요할 때만, max_searches는 작게(기본 10), 질문 하나에 두 번까지. 갱신 뒤 upgrade_paths를 다시 부른다.",
@@ -204,6 +209,9 @@ def _by_item(steps: list[dict]) -> list[dict]:
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
         g["_cost"] += s.get("cost") or 0.0
+        for k in ("erda", "fragments"):                    # HEXA 코어: 그 코어에 드는 솔 에르다·조각 합
+            if s.get("path") == "HEXA 코어" and s.get(k):
+                g[k] = g.get(k, 0) + s[k]
         for k in ("to_star", "to_level"):
             if s.get(k) is not None:
                 g[k] = s[k]
@@ -258,6 +266,8 @@ def _end_state(steps: list[dict]) -> list[dict]:
             row["do"].append(f"놀긍 리턴작 공/마 {g.get('target')} 이상 {g.get('slots')}칸" + (" — 아크 이노센트 후" if g.get("mode", "").startswith("아크") else ""))
         elif g["path"] == "심볼":
             row["do"].append(f"{g.get('to_level')}레벨")
+        elif g["path"] == "HEXA 코어":
+            row["do"].append(f"HEXA 코어 {g.get('from_level')}→{g.get('to_level')}레벨(솔 에르다 {g.get('erda', 0):,}개·조각 {g.get('fragments', 0):,}개)")
         else:
             row["do"].append(g["path"])
         row["_cost"].append(g.get("cost_text"))
@@ -270,7 +280,7 @@ def _work_text(steps: list[dict]) -> str:
     seen: dict = {}
     for s in steps:
         seen.setdefault(s["path"], set()).add((s.get("slot"), s.get("name"), s.get("kind")))
-    unit = {"스타포스": "부위", "큐브": "부위", "심볼": "개", "주흔작": "부위", "리턴작": "부위"}
+    unit = {"스타포스": "부위", "큐브": "부위", "심볼": "개", "주흔작": "부위", "리턴작": "부위", "HEXA 코어": "개"}
     parts = [f"{path} {len(v)}{unit.get(path, '번')}" for path, v in seen.items()]
     return f"템 {sum(len(v) for v in seen.values())}개({'·'.join(parts)}) · 한 성·한 레벨씩 센 단계로는 {len(steps)}"
 
@@ -451,7 +461,7 @@ class ToolBox:
         return self._market_status(service.paths(self._load(name), boss_defense, observed, cooldown_main_pct), observed)
 
     def _target_roadmap(self, name, target_gain_pct=None, fragment_price=None, boss_defense=300.0, target_power=None,
-                        trace_price=None):
+                        trace_price=None, erda=None):
         from engine.market.events import Events
         snap = self._load(name)
         power = None
@@ -474,7 +484,10 @@ class ToolBox:
         if not isinstance(target_gain_pct, (int, float)) or isinstance(target_gain_pct, bool) or not 0 < target_gain_pct <= 1000:
             return {"error": "target_gain_pct는 0보다 크고 1000 이하인 숫자(%)" + (" — 목표 전투력이 지금의 11배를 넘는다" if power else "")}
         r = service.target_roadmap(snap, boss_defense, self._market() if self._market else None, 100.0,
-                                   100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0), max_steps=TARGET_MAX_STEPS,
+                                   # 2026-12-06 사용자: '헥사 스킬 강화는 적용 안 되어 있어?' — 조각 값을 안 말하면 0이라 HEXA가 통째로 빠졌다.
+                                   # consult_best와 같은 기본 700만. 전투력 목표면 코어(스킬 최종뎀)는 전투력에 안 잡혀 뺀다(POWER_ASSUMPTION)
+                                   100.0 + target_gain_pct, Events(fragment_price=7e6 if fragment_price is None else float(fragment_price)),
+                                   max_steps=TARGET_MAX_STEPS, hexa_cores=power is None, erda=erda,
                                    flames=True, chaos=True,   # 2026-12-06 사용자: 주문서·추옵까지 다 넣어야지 — 화면 예산 계획과 같은 후보
                                    trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price), spread=True)
         r.pop("scouter", None)
@@ -497,6 +510,7 @@ class ToolBox:
             r["result"] = (f"목표 못 감 — {work}(누적 {r.get('total_cost_text')})을 다 해도 실딜 +{gain:.2f}%까지(목표 +{target_gain_pct:.2f}%). "
                            f"{why}. total_cost_text는 목표까지의 비용이 아니라 여기까지의 비용이다")
         if power:
+            r["hexa_core_note"] = "HEXA 스킬 코어(마스터리·강화)는 인게임 전투력에 안 잡혀 전투력 목표 계획에서 뺐다 — 보스 실딜은 오르니 실딜 목표(target_gain_pct)로 물으면 들어간다"
             power["estimated_power_after"] = int(power["current_power"] * r.get("final_ratio", 100.0) / 100)
             power["estimated_power_after_text"] = power_text(power["estimated_power_after"]) + "(추정 — 가정 참고)"
             del power["estimated_power_after"]
@@ -529,10 +543,10 @@ class ToolBox:
                           f"계산 기준 보스 세팅({_presets_text(chosen)})과의 실딜 비율(방어율 0)로 바꿨다. 사용자가 그 세팅의 실제 전투력을 "
                           "말하면('지금 전투력 1억 2000') 그 값으로 다시 계산한다")
 
-    def _budget_roadmap(self, name, budget=None, boss_defense=300.0):
+    def _budget_roadmap(self, name, budget=None, boss_defense=300.0, fragment_price=None, erda=None):
         if budget is not None and (not isinstance(budget, (int, float)) or isinstance(budget, bool)):
             raise ValueError(f"budget은 메소 정수다(50억 → 5000000000): {budget}")
-        r = service.budget_roadmap(self._load(name), boss_defense, self._observed(), budget)
+        r = service.budget_roadmap(self._load(name), boss_defense, self._observed(), budget, fragment_price=fragment_price, erda=erda)
         r = {k: v for k, v in r.items() if k not in ("boss", "basis_warning", "budget")}
         # 화면용 주문서 작·놀긍은 부위마다 한 줄씩(놀긍만 15줄 8천 자) — 모델에게는 효율 상위 몇 줄과 답에 쓰는 값만 준다
         r["scrolls"] = [{k: x[k] for k in _SCROLL_FIELDS if x.get(k) is not None} for x in (r.get("scrolls") or [])[:SIDE_TOP]]

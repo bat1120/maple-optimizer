@@ -845,16 +845,18 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     @app.get("/api/character/{name}/budget-roadmap")
     def budget_roadmap(name: str, budget: float | None = None, steps: int | None = None, boss_defense: float = 300.0,
                        date: str | None = None, boss: str | None = None,
-                       arcane_force: int | None = None, authentic_force: int | None = None, sf: str | None = None):
-        """업그레이드 계획: 억당 효율 순 단계와 누적 실딜. budget(가진 메소)이 있으면 그 안에서, 없으면 앞의 steps개."""
+                       arcane_force: int | None = None, authentic_force: int | None = None, sf: str | None = None,
+                       fragment_price: float | None = Query(None, ge=0, le=1e10), erda: int | None = Query(None, ge=0, le=100000)):
+        """업그레이드 계획: 억당 효율 순 단계와 누적 실딜. budget(가진 메소)이 있으면 그 안에서, 없으면 앞의 steps개.
+        fragment_price: 솔 에르다 조각 1개 메소(빼면 700만, 0이면 HEXA 제외), erda: 가진 솔 에르다(HEXA 코어는 그 안에서)."""
         if budget is not None and not service.MIN_BUDGET <= budget <= 1e13:
             raise ApiError(400, "BAD_BUDGET", "예산은 메소로 넣어 주세요(50억 → 5000000000).")
         if steps is not None and not 1 <= steps <= 120:
             raise ApiError(400, "BAD_STEPS", "단계 수는 1~120 사이여야 해요.")
         events = sf_events(sf) if sf else None           # sf: 스타포스 이벤트(쉼표 — shining, discount30, destroy_down30, guarantee_5_10_15 …)
         snap, b = pick(load(name, date), boss_defense, boss, arcane_force, authentic_force)
-        return memo("budget-roadmap", name, date, (boss_defense, boss, arcane_force, authentic_force, budget, steps, events),
-                    lambda: service.budget_roadmap(snap, b, prices.rows(), budget, steps, events))
+        return memo("budget-roadmap", name, date, (boss_defense, boss, arcane_force, authentic_force, budget, steps, events, fragment_price, erda),
+                    lambda: service.budget_roadmap(snap, b, prices.rows(), budget, steps, events, fragment_price, erda))
 
     class MarketRefreshIn(BaseModel):
         name: str

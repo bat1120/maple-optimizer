@@ -122,7 +122,8 @@ def test_budget_plan_puts_chaos_in_steps_once_per_slot_and_marks_the_side_lists(
     계획(budget_roadmap)이 리턴작을 메소 단계로 같이 고르고, 같은 칸의 주문서 작·리턴작 목록에는 몇 번째 단계인지 붙인다."""
     from server import service
     snap = snapshot(bundle("레테"))
-    r = service.budget_roadmap(snap, 300.0, [], 500e9)
+    # 2026-12-06: 계획에 HEXA 코어(조각 기본 700만, 솔 에르다 한도 없음)가 들어오면 이 픽스처의 500억은 코어가 먼저 쓴다 — 리턴작은 HEXA를 뺀 계획에서 본다
+    r = service.budget_roadmap(snap, 300.0, [], 500e9, fragment_price=0)
     chaos = [(i + 1, s) for i, s in enumerate(r["steps"]) if s["path"] == "리턴작"]
     assert chaos, "500억이면 레테 계획에 리턴작이 들어간다"
     slots = [s["slot"] for _, s in chaos]

@@ -204,3 +204,62 @@ def test_shares_scale_from_the_rankers_real_core_levels_when_they_were_collected
     assert shares_at(snap, ref, 300.0, ref_levels=mine) == pytest.approx(ref)        # rankers at my levels: nothing to scale
     low = shares_at(snap, ref, 300.0, ref_levels={"앱솔루트 레인": 10})
     assert at30["앱솔루트 레인"] < low["앱솔루트 레인"] < ref["앱솔루트 레인"]       # a lower ranker level shrinks my share less
+
+
+def test_target_plan_raises_cores_past_one_level_within_the_erda_you_have():
+    """2026-12-06 사용자: '헥사 스킬 강화는 적용 안 되어 있어?' — 목표 계획은 코어마다 다음 1레벨에서 멈췄고, AI는 조각 값을 안 말하면
+    HEXA를 통째로 뺐다. 코어마다 몇 레벨까지 갈지 고르고(같은 core_paths·같은 지분), erda를 주면 솔 에르다 합이 그 안이다."""
+    from engine.market.events import Events
+    from engine.market.hexa_core_paths import shares_for
+    from server import service
+    snap = snapshot(bundle("레테"))
+    shares, source = shares_for(snap, 300.0)
+    cum = {}
+    for p in core_paths(snap, shares, 7_000_000, 300.0, source, all_levels=True):
+        name, lv = p["name"].rsplit(" ", 1)
+        cum[(name, int(lv.removesuffix("레벨").split("→")[1]))] = p
+    r = service.target_roadmap(snap, 300.0, [], 100.0, 400.0, Events(fragment_price=7e6), max_steps=400)
+    cores = [s for s in r["steps"] if s["path"] == "HEXA 코어"]
+    assert cores and r["erda_used"] == sum(s["erda"] for s in cores) > 0
+    last = {}
+    for s in cores:                                                  # 같은 코어는 이어서(앞 단계의 to_level에서 시작)
+        assert s["from_level"] == last.get(s["name"], s["from_level"]) and s["to_level"] > s["from_level"]
+        last[s["name"]] = s["to_level"]
+    start = {c["name"]: c["level"] for c in snap.hexa_cores}
+    assert any(to - start[n] > 1 for n, to in last.items())          # 1레벨에서 멈추지 않는다
+    for n, to in last.items():                                       # 코어 배율 = 지금 → 마지막 레벨 누적과 같다
+        mult = 1.0
+        for s in cores:
+            if s["name"] == n:
+                mult *= 1 + s["delta_pct"] / 100
+        assert abs(mult - (1 + cum[(n, to)]["delta_pct"] / 100)) < 1e-9
+        assert sum(s["erda"] for s in cores if s["name"] == n) == cum[(n, to)]["erda"]
+    cap = r["erda_used"] // 3
+    capped = service.target_roadmap(snap, 300.0, [], 100.0, 400.0, Events(fragment_price=7e6), max_steps=400, erda=cap)
+    assert 0 < capped["erda_used"] <= cap
+    off = service.target_roadmap(snap, 300.0, [], 100.0, 400.0, Events(fragment_price=7e6), max_steps=400, hexa_cores=False)
+    assert not any(s["path"] == "HEXA 코어" for s in off["steps"]) and off["erda_used"] == 0
+
+
+def test_plan_screen_includes_skill_cores_with_the_default_fragment_price():
+    """2026-12-06 사용자: '내신부레테로 검색해 보니 스킬 코어가 안 뜬다' — 업그레이드 계획 화면은 조각 값을 넘기지 않아 HEXA가 늘 빠졌다.
+    추천 조합과 같은 기본 700만으로 넣고, 줄마다 솔 에르다·조각 개수, 합은 erda_used."""
+    from server import service
+    snap = snapshot(bundle("레테"))
+    r = service.budget_roadmap(snap, 300.0, [], 300e8)
+    cores = [s for s in r["steps"] if s["path"] == "HEXA 코어"]
+    assert cores and r["fragment_price"] == 7e6
+    assert all(s["erda"] > 0 and s["fragments"] > 0 and s["to_level"] > s["from_level"] for s in cores)
+    assert r["erda_used"] == sum(s["erda"] for s in cores)
+
+
+def test_ai_budget_plan_groups_core_levels_with_erda():
+    """AI 예산 계획도 같은 계획 — 코어는 템마다 묶음(by_item)에 from_level→to_level과 솔 에르다·조각 합이 붙는다."""
+    from agent.tools import ToolBox
+    snap = snapshot(bundle("레테"))
+    r = ToolBox(lambda n, date=None: snap, market=lambda: []).run("budget_roadmap", {"name": "레테", "budget": 500_000_000_000})
+    cores = [g for g in r["by_item"] if g["path"] == "HEXA 코어"]
+    assert cores and all(g["to_level"] > g["from_level"] and g["erda"] > 0 and g["fragments"] > 0 for g in cores)
+    assert r["erda_used"] == sum(g["erda"] for g in cores) and "솔 에르다" in r["note"]
+    capped = ToolBox(lambda n, date=None: snap, market=lambda: []).run("budget_roadmap", {"name": "레테", "budget": 500_000_000_000, "erda": 10})
+    assert capped["erda_used"] <= 10 and "가진 10개 안에서" in capped["note"]

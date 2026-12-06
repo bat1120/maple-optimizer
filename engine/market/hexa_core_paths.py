@@ -218,6 +218,14 @@ def shares_at(snap, shares: dict, boss_defense: float, ref_level: int = 30, ref_
     return {k: v * f.get(k, 1.0) / total * whole for k, v in shares.items()} if total > 0 else dict(shares)
 
 
+def shares_for(snap, boss_defense: float) -> tuple[dict, str]:
+    """경로 비교·목표 계획이 같이 쓰는 지분: 내 연무장 기록, 없으면 직업 기준값을 내 코어 레벨에 맞춘 것(shares_at)."""
+    if snap.own_shares:
+        return snap.own_shares, "내 연무장 기록"
+    shares = (job_shares(snap.character_class) or {}).get("shares") or {}
+    return (shares_at(snap, shares, boss_defense) if shares else shares), baseline_source(snap.character_class)
+
+
 def core_paths(snap, shares: dict, fragment_price: float, boss_defense: float, source: str, all_levels: bool = False) -> list[dict]:
     """shares: 스킬 이름 → 딜 지분(%). snap.hexa_skills: 6차 스킬 이름 → {level, effect, next, description}.
     all_levels: 코어마다 다음 1레벨만이 아니라 30레벨까지 목표 레벨마다 하나씩(비용은 그 사이 레벨의 합)."""

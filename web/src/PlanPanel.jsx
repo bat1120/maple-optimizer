@@ -24,12 +24,12 @@ export function stepLabel(s) {
   // 자리 이름('펜던트2')보다 템 이름이 먼저(2026-12-02 사용자: 헷갈린다) — 자리는 아래 작은 글씨로
   if (s.path === "추옵") return `${s.name || s.slot} 추옵 재설정`;
   if (s.path === "큐브") return `${s.name || s.slot} ${s.kind} ${s.grade || ""}${s.lines_good ? ` ${s.lines_good}줄` : ""}`.trim();
-  if (s.path === "심볼") return s.from_level != null ? `${s.name} ${s.from_level}→${s.to_level}레벨` : s.name;
+  if (s.path === "심볼" || s.path === "HEXA 코어") return s.from_level != null ? `${s.name} ${s.from_level}→${s.to_level}레벨` : s.name;
   if (s.path === "리턴작") return `${s.name} 놀긍 리턴작 · 공/마 ${s.target}${s.target < 6 ? " 이상" : ""}`;
   return s.name;
 }
 // 그 줄을 어디서 하는지 — 목록만 있고 다음 행동이 없었다(심사 2회차)
-export const HOW = { 리턴작: "게임에서 놀긍 100% + 리턴 스크롤", 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경" };
+export const HOW = { 리턴작: "게임에서 놀긍 100% + 리턴 스크롤", 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경", "HEXA 코어": "게임 HEXA 매트릭스에서 코어 강화" };
 const how = (s) => (s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
   : HOW[s.path] || (String(s.path).startsWith("HEXA") ? "게임에서 HEXA 강화" : s.path));
 // 0성 템 스타포스(2026-12-04): 어느 스탯에 붙는지 실측 규칙으로 정했다 — 가정을 줄에 적는다
@@ -37,6 +37,8 @@ const ZERO_SF = "0성 템 — 스탯은 실측 규칙으로 계산";
 const stepSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}`
   : s.path === "스타포스" && s.from_star === 0 ? `${s.slot} · ${ZERO_SF}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
   : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억"
+  // HEXA 코어(2026-12-06 사용자: 스킬 코어가 안 뜬다): 비용은 조각 × 700만 — 솔 에르다는 거래가 안 돼 개수만 적는다
+  : s.path === "HEXA 코어" ? `조각 ${(s.fragments || 0).toLocaleString("ko-KR")}개(1개 700만) · 솔 에르다 ${(s.erda || 0).toLocaleString("ko-KR")}개 필요`
   // 리턴작(2026-12-05): 몇 칸에 평균 몇 번 — 다 바른 템은 아크 이노센트 주흔이 메소와 따로 든다
   : s.path === "리턴작" ? `${s.slot} · ${s.mode} ${s.slots}칸 · 평균 ${Math.round(s.attempts)}번${s.traces ? ` · 아크 이노센트 주흔 ${s.traces.toLocaleString("ko-KR")}개 따로` : ""}` : null);
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
@@ -249,7 +251,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
   const shown = steps.map((s, i) => ({ s, i })).filter(({ i }) => all || i < first || keep.has(i));
   // 이어지는 강화(2026-12-02 화면 평가 14회차: 20→21성이 19→20성보다 효율이 높아 순서가 틀린 것처럼 보였다) — 앞 단계 번호를 적는다
   const after = (s, i) => {
-    if (s.path !== "스타포스" && s.path !== "심볼") return null;
+    if (s.path !== "스타포스" && s.path !== "심볼" && s.path !== "HEXA 코어") return null;
     const from = s.path === "스타포스" ? s.from_star : s.from_level;
     const j = steps.findIndex((t, k) => k < i && t.path === s.path && t.name === s.name && (s.path === "스타포스" ? t.to_star : t.to_level) === from);
     return j >= 0 ? `${j + 1}번 다음에` : null;
@@ -391,6 +393,10 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                   {all ? "처음 단계만 보기" : `${done}단계 모두 보기`}
                 </button>
               ) : null}
+              {/* 솔 에르다(2026-12-06): 계획 첫 줄을 밀지 않게 목록 아래에 — 첫 줄 위치는 화면 검증(PC 1050px)이 본다 */}
+              {data.erda_used > 0 && (
+                <p className="muted small plan-erda" role="note">HEXA 코어 줄은 솔 에르다 조각 1개 {Math.round(data.fragment_price / 1e4).toLocaleString("ko-KR")}만 메소로 쳤어요 — 솔 에르다 <strong>{data.erda_used.toLocaleString("ko-KR")}개</strong>(거래 불가)가 있어야 해요.</p>
+              )}
             </>
           )}
           <SwapChoices swaps={swaps} steps={data.steps || []} />

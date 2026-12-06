@@ -2,7 +2,7 @@
 
 - 배율(예: MapleScouter 효율·보스컷의 익스트림 스우 34.52%)은 사용자가 넣는다 — 우리 엔진은 상대 실딜만 계산하므로
   '배율은 실딜 %만큼 비례해서 오른다'고 본다(레벨 보정은 그대로, 포스 보정은 고른 보스·심볼 포스로 계산)
-- 후보: 큐브(부위·잠재/에디마다 효율이 가장 좋은 단계 1개), HEXA 코어(다음 1레벨), HEXA 스탯(코어마다 1개),
+- 후보: 큐브(부위·잠재/에디마다 효율이 가장 좋은 단계 1개), HEXA 코어(2026-12-06부터 코어마다 지금 레벨에서 몇 레벨까지 갈지 억당 최고 — 고른 뒤 다음 목표를 다시, erda면 솔 에르다 합 한도 안에서), HEXA 스탯(코어마다 1개),
   스타포스(같은 부위를 한 성씩 이어서 — 2026-12-04부터 17성 아래면 17성까지 여러 성을 한 번에 가는 목표도 견준다 — 고를 때마다 지금 상태 기준으로 실딜·비용을 다시 계산),
   심볼(2026-10-11: 같은 심볼을 한 레벨씩 이어서 — 비용은 강화 메소, 실딜은 그때까지 오른 심볼 스탯·포스 기준으로 다시)
 - (2026-10-17) 후보는 고르기 직전에 지금 상태 기준으로 다시 잰다(지연 탐욕) — 처음 상태 실딜을 그대로 곱하면
@@ -24,6 +24,7 @@ from engine.market.events import Events
 from engine.market.paths import upgrade_paths
 from engine.market.recommend import SWAP, _Planner, _valued
 from engine.market.scroll_paths import chaos_plans, chaos_setup, options as trace_options, spread_plans, white_options, with_stats
+from engine.market.hexa_core_paths import core_paths, shares_for
 from engine.market.hexa_paths import _block, _lines
 from engine.market.symbol_paths import extra_of, step as symbol_step
 from engine.stats import hexa as H
@@ -52,14 +53,16 @@ def apply_star(it, target: int):
 def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed, current_ratio: float,
                    target_ratio: float, max_steps: int = 120, keep_crit: bool = True,
                    budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
-                   chaos: bool = False, trace_price: float | None = None, spread: bool = False) -> dict:
+                   chaos: bool = False, trace_price: float | None = None, spread: bool = False,
+                   hexa_cores: bool = True, erda: int | None = None) -> dict:
     """keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
     넥슨 스탯창 크확에는 직업 스킬 크확이 빠져 있어 여유분을 알 수 없다(2026-10-09)."""
     events = events or Events()
     need = target_ratio / current_ratio if current_ratio > 0 else float("inf")
     out = {"current_ratio": current_ratio, "target_ratio": target_ratio, "needed_multiplier": need, "steps": [],
            "reached": need <= 1, "final_ratio": current_ratio, "total_cost": 0.0, "changed": {}, "hexa_stat": {},
-           "symbols": {}, "skipped_first": None, "skipped_key": None, "cube_candidates": [], "hexa_type_extra": None}
+           "symbols": {}, "skipped_first": None, "skipped_key": None, "cube_candidates": [], "hexa_type_extra": None,
+           "erda_used": 0}
     if need <= 1:
         return out
     pl = _Planner(snap, setting, boss, catalog, None, events.miracle)
@@ -110,7 +113,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 if new.stats.cr < raw[p["slot"]].stats.cr:
                     continue
         elif p["path"] == "HEXA 코어":
-            key = ("HEXA 코어", p["name"].rsplit(" ", 1)[0])
+            continue  # 아래 core_candidate가 코어마다 여러 레벨을 견준다(2026-12-06 사용자: 헥사 스킬 강화는 적용 안 되어 있어?)
         elif p["path"] == "HEXA 스탯":
             key = ("HEXA 스탯", p["core"])
         elif p["path"] == "추옵" and flames:
@@ -124,6 +127,38 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
     # 실제 캐릭터에서 추옵·스타포스·심볼만으로 계획이 차서 경매장으로 이어지는 줄이 없었다)
     out["cube_candidates"] = sorted(({k: v for k, v in p.items() if not k.startswith("_")} for key, p in cands.items() if key[0] == "큐브"),
                                     key=lambda p: p["per_100m"], reverse=True)
+
+    # HEXA 스킬 코어(2026-12-06): 경로 비교는 다음 1레벨뿐이라 목표 계획에서 코어마다 1레벨에서 멈췄다. 같은 계산(core_paths,
+    # 같은 지분 shares_for)으로 30레벨까지의 누적을 받아, 지금 고른 레벨 → 목표 레벨의 증가분 중 억당 최고를 후보로 둔다
+    ladders: dict = {}
+    if hexa_cores and events.fragment_price:
+        shares, source = shares_for(snap, boss.defense)
+        for e in core_paths(snap, shares, events.fragment_price, boss.defense, source, all_levels=True):
+            name, lv = e["name"].rsplit(" ", 1)
+            frm, to = (int(x) for x in lv.removesuffix("레벨").split("→"))
+            ladders.setdefault(name, {"level": frm, "start": frm, "gain": 0.0, "cost": 0.0, "erda": 0, "fragments": 0, "by": {}})["by"][to] = e
+    erda_used = [0]
+
+    def core_candidate(name):
+        c = ladders[name]
+        best = None
+        for to, e in c["by"].items():
+            if to <= c["level"]:
+                continue
+            d = ((1 + e["delta_pct"] / 100) / (1 + c["gain"] / 100) - 1) * 100
+            cost, need_erda = e["cost"] - c["cost"], e["erda"] - c["erda"]
+            if d <= 0 or cost <= 0 or (erda is not None and erda_used[0] + need_erda > erda):
+                continue
+            if best is None or d / (cost / 1e8) > best["per_100m"]:
+                best = {"slot": "HEXA 코어", "path": "HEXA 코어", "name": name, "from_level": c["level"], "to_level": to,
+                        "cost": cost, "delta_pct": d, "per_100m": d / (cost / 1e8), "erda": need_erda,
+                        "fragments": e["fragments"] - c["fragments"], "share_source": e["share_source"], "_cum": e}
+        return best
+
+    for name in ladders:
+        c = core_candidate(name)
+        if c:
+            cands[("HEXA 코어", name)] = c
 
     def sf_candidate(slot):
         """다음 한 성, 17성 아래면 17성까지의 목표 중 억당 최고(2026-12-04: 0성 템을 한 성씩만 보면 12~14성에서 멈췄다 —
@@ -281,7 +316,9 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 hx = {k: hexa[k] + ex[k] for k in ("pct", "nopct")}
                 d = (index_of(hx=hx) / index_of() - 1) * 100
                 return {**p, "delta_pct": d, "per_100m": d / (p["cost"] / 1e8), "_hextra": ex}
-        return p  # HEXA 코어(스킬 최종뎀 — 스탯과 곱으로 독립)·'강화 계속'은 그대로
+        if p["path"] == "HEXA 코어":                      # 스킬 최종뎀이라 스탯과 독립 — 솔 에르다 한도만 다시 본다
+            return core_candidate(p["name"])
+        return p  # '강화 계속'은 그대로
 
     step_no, fresh = 0, {}  # fresh[key] = 그 후보를 마지막으로 다시 잰 단계 번호
     guard = 0
@@ -335,7 +372,16 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                     hexa[k] = hexa[k] + p["_hextra"][k]
             else:
                 fixed[0] *= 1 + p["delta_pct"] / 100
-        elif p["path"] in ("HEXA 코어", "추옵"):
+        elif p["path"] == "HEXA 코어":
+            fixed[0] *= 1 + p["delta_pct"] / 100
+            c, e = ladders[p["name"]], p["_cum"]
+            c.update(level=p["to_level"], gain=e["delta_pct"], cost=e["cost"], erda=e["erda"], fragments=e["fragments"])
+            erda_used[0] += p["erda"]
+            out["erda_used"] = erda_used[0]
+            nxt = core_candidate(p["name"])
+            if nxt:
+                cands[key] = nxt
+        elif p["path"] == "추옵":
             fixed[0] *= 1 + p["delta_pct"] / 100
         elif p["path"] == "심볼":  # 같은 심볼의 다음 1레벨(지금까지 오른 스탯 기준으로 다시)
             sym = p["_sym"]

@@ -12,6 +12,7 @@ function stepLabel(s) {
   if (s.path === "스타포스") return `${s.name} ${s.from_star}→${s.to_star}성`;
   if (s.path === "큐브") return `${s.name || s.slot} ${s.kind} ${s.grade} ${s.lines_good}줄`;
   if (s.path === "심볼") return `${s.name} ${s.from_level}→${s.to_level}레벨${s.remaining_symbols > 0 ? ` (심볼 ${s.remaining_symbols.toLocaleString("ko-KR")}개 더)` : ""}`;
+  if (s.path === "HEXA 코어" && s.from_level != null) return `${s.name} ${s.from_level}→${s.to_level}레벨`;
   return s.name;
 }
 

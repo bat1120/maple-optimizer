@@ -187,7 +187,9 @@ def test_plan_without_budget_lists_the_first_steps_and_marks_buyable_cube_steps(
     eff = [s["per_100m"] for s in body["steps"]]
     assert eff[0] == max(eff)
     # 2026-11-29: HEXA 스탯 종류 바꾸기가 계획에 들어오면서 첫 큐브 단계가 16번째 밖(17번째)으로 밀렸다 — 큐브 단계의 표시는 24단계에서 본다
-    cube = [s for s in c.get("/api/character/레테/budget-roadmap", params={"steps": 24}).json()["steps"] if s["path"] == "큐브"]
+    # 2026-12-06: 계획에 HEXA 코어(조각 기본 700만)가 들어오면서 큐브 단계가 24단계 밖으로 밀렸다 — 큐브 표시는 HEXA를 뺀 계획에서 본다
+    # (HEXA가 든 계획은 tests/test_hexa_core.py::test_plan_screen_includes_skill_cores_with_the_default_fragment_price)
+    cube = [s for s in c.get("/api/character/레테/budget-roadmap", params={"steps": 24, "fragment_price": 0}).json()["steps"] if s["path"] == "큐브"]
     assert cube and all(s["route"] in ("경매장", "큐브") and s["target"] and s["lines_good"] for s in cube)
     assert len(c.get("/api/character/레테/budget-roadmap", params={"steps": 1}).json()["steps"]) == 1
     assert c.get("/api/character/레테/budget-roadmap", params={"steps": 0}).status_code == 400
