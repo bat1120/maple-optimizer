@@ -283,8 +283,9 @@ def test_budget_roadmap_stops_inside_the_budget():
     """재화에 맞춰 어디까지 올릴지(2026-11-23 사용자: 프로젝트 목적) — 누적 비용이 예산을 넘지 않는 데까지 자른다."""
     from server.service import meso_text
     # 2026-12-06: HEXA 코어가 계획에 들어오면 50억도 12단계를 넘는다 — 짧은 계획·자르기 규칙은 HEXA를 뺀 계획에서 본다
-    r = _box().run("budget_roadmap", {"name": "레테", "budget": 5_000_000_000, "fragment_price": 0})
-    assert "error" not in r and r["steps"] and r["budget_text"] == "50억"
+    # 2026-12-06: 계획에 놀긍 60% 떡작(장당 2억대)이 들어오면 50억도 12단계를 넘는다 — 짧은 계획은 30억에서 본다
+    r = _box().run("budget_roadmap", {"name": "레테", "budget": 3_000_000_000, "fragment_price": 0})
+    assert "error" not in r and r["steps"] and r["budget_text"] == "30억"
     assert "by_item" not in r and r["spent_text"] == r["steps"][-1]["total_cost_text"]      # 짧은 계획은 단계 전부
     gains = [s["gain_pct_after"] for s in r["steps"]]
     assert gains == sorted(gains) and r["gain_pct"] == gains[-1] > 0

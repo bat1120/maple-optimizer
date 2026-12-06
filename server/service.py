@@ -507,15 +507,17 @@ MIN_BUDGET = 10_000  # 이보다 작은 예산은 '50억'을 50으로 넣은 단
 PLAN_STEPS = 16  # 메소를 넣지 않았을 때 계산하는 단계 수(화면은 앞의 몇 줄과 경매장에서 살 수 있는 첫 줄을 보여 준다)
 _BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target", "flame", "from_star", "to_star", "from_level", "to_level", "labels",
                 "cost", "cost_text", "delta_pct", "per_100m", "total_cost_text", "mode", "slots", "attempts", "traces", "removed",
-                "erda", "fragments")
+                "erda", "fragments", "replaces", "pct", "stat", "stat_any", "chaos_pct", "white", "whites", "trace_price", "assumed")
 
 
 BUDGET_STEPS = 300
+PLAN_TRACE_PRICE = 2700.0   # 주문의 흔적 1개 메소 — 시세 출처가 없어 사용자가 정한 기본값(2026-12-06), AI 목표 계획과 같다
 PLAN_FRAGMENT_PRICE = 7e6   # 솔 에르다 조각 1개 메소 — 추천 조합 기본값과 같다(시세 출처 없음, 화면에 적는다)
 
 
 def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, budget: float | None = None,
-                   steps: int | None = None, events=None, fragment_price: float | None = None, erda: int | None = None) -> dict:
+                   steps: int | None = None, events=None, fragment_price: float | None = None, erda: int | None = None,
+                   trace_price: float | None = PLAN_TRACE_PRICE) -> dict:
     """업그레이드 계획 하나(2026-11-23 사용자: 계획 하나로 합친다). 목표 배율 로드맵 엔진의 예산 모드 —
     억당 효율 순으로 쌓는다(추옵 재설정 포함). budget(가진 메소)이 있으면 남은 돈으로 못 하는 단계는 건너뛰어 예산을 채우고,
     없으면 효율 순서 앞의 steps개(기본 PLAN_STEPS). 큐브 단계에는 route(경매장에서 살 수 있는 템인지)를 붙인다."""
@@ -536,13 +538,18 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     elif not events.fragment_price:
         events = dataclasses.replace(events, fragment_price=PLAN_FRAGMENT_PRICE)
     # events(2026-11-30 사용자: 샤타포스가 적용이 안 되어 있다): 스타포스 이벤트(샤이닝 = 30% 할인 + 21성 이하 파괴 30% 감소 등)를 강화 단계 비용에 넣는다
-    r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, chaos=True, erda=erda)
+    # rescroll·recube(2026-12-06 사용자: 업그레이드 화면도 똑같이): 먼저 고른 싼 단계(에픽 2줄·낮은 리턴작 목표)에 부위가 묶이지 않게 —
+    # 고른 뒤 더 높은 등급·목표를 '그 대신'(더 드는 만큼)으로 다시 견준다. AI 목표 계획과 같은 셈
+    # 주문서(2026-12-06 사용자: 떡작도 넣어봐): 주흔작(순백 포함)·놀긍 떡작도 같은 순서에 — 주흔은 1개 PLAN_TRACE_PRICE로 친다
+    # trace_price=None이면 주흔이 드는 단계(주흔작·떡작)를 빼고 예전처럼 리턴작만
+    again = dict(rescroll=True, recube=True, trace_price=trace_price, spread=trace_price is not None)
+    r = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, chaos=True, erda=erda, **again)
     # 효율 순으로 채우면 큰 한 단계가 예산 밖으로 밀려 합계가 낮아질 수 있다(2026-12-01 점검: 샤이닝을 켜 강화가 싸지자 300억 합계가
     # +67.2% → +61.0%로 내려간 캐릭터가 있었다). 처음 건너뛴 단계를 먼저 하는 계획도 재서 누적 실딜이 큰 쪽을 쓴다
     # 비교는 건너뛴 단계가 큰 한 단계(가진 메소의 10% 이상)일 때만 — 작은 단계는 먼저 해도 합계가 거의 같고, 계획을 한 번 더 재면 첫 응답이 두 배(운영 7.6초)였다
     if budget is not None and r.get("skipped_key") and budget * 0.1 <= r["skipped_first"]["cost"] <= budget:
         alt = target_roadmap(snap, defense, observed, 100.0, 1e9, events, budget=budget, flames=True, max_steps=limit, prefer=r["skipped_key"],
-                             chaos=True, erda=erda)
+                             chaos=True, erda=erda, **again)
         if alt["steps"] and (not r["steps"] or alt["steps"][-1]["multiplier"] > r["steps"][-1]["multiplier"] + 1e-9):
             r = alt
     worn = preset_items(snap, r["evaluation_setting"]["equipment"])
@@ -554,7 +561,24 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
         return out
 
     done, spent, skipped = r["steps"], r["total_cost"], r["skipped_first"]
-    planned = {s["slot"]: i + 1 for i, s in enumerate(done) if s["path"] == "리턴작"}   # 계획에서 리턴작을 하는 칸 → 몇 번째 단계
+    # 뒤에서 '그 대신'으로 바뀐 줄(2026-12-06): 주문서는 되돌릴 수 없어 앞 줄을 하면 손해다 — 바꾸는 줄 번호를 붙여 화면이 '건너뛰라'고 적는다.
+    # 큐브는 이어서 돌리면 되니 '몇 번째에서 더 높은 등급으로'만 알린다
+    group = lambda s: (("주문서", s["slot"]) if s["path"] in ("리턴작", "주흔작")       # noqa: E731
+                       else ("큐브", s["slot"], s.get("kind")) if s["path"] == "큐브" else None)
+    replaced_by: dict = {}
+    for i, s in enumerate(done):
+        if s.get("replaces") and group(s):
+            for j in range(i - 1, -1, -1):
+                if group(done[j]) == group(s) and j not in replaced_by:
+                    replaced_by[j] = i + 1
+                    break
+    for j in replaced_by:                                       # 여러 번 바뀌면 마지막 줄로(16 → 39 → 64면 16도 64로)
+        while replaced_by[j] - 1 in replaced_by:
+            replaced_by[j] = replaced_by[replaced_by[j] - 1]
+    # 계획에서 주문서(리턴작·떡작·주흔작)를 하는 칸 → 마지막으로 고른 단계 번호와 종류(앞 계획을 '그 대신' 바꾼 칸은 뒤의 것)
+    planned = {s["slot"]: i + 1 for i, s in enumerate(done) if s["path"] in ("리턴작", "주흔작")}
+    plan_path = {s["slot"]: ("놀긍 떡작" if s["path"] == "리턴작" and s.get("target") is None else s["path"])
+                 for s in done if s["path"] in ("리턴작", "주흔작")}
     per_pct = main_stat_of(snap, r["evaluation_setting"], 1.0) if done else 0.0     # 실딜 1%가 주스탯으로 얼마인지(상승률에 비례한다)
     # 경매장에서 찾는다면: 살 수 있는 큐브 후보 중 억당이 가장 좋은 것(계획에 이미 있어도 준다 — 화면이 겹치면 안 그린다)
     # 1억당 +0.0005%가 안 되는 후보는 권하지 않는다(2026-12-01 화면 평가 2회차: 300레벨 랭커에게 '장갑 에디 레전드리 3줄 +0.000% · 1조 3428억'이
@@ -564,19 +588,20 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     return {"evaluation_setting": r["evaluation_setting"], "boss": r["boss"], "basis_warning": r.get("basis_warning"),
             "budget": budget, "budget_text": meso_text(budget) if budget is not None else None,
             # 같은 칸(2026-12-05): 계획이 리턴작으로 쓰는 칸은 주문서 작·리턴작 목록에 표시한다(둘 중 하나라서)
-            "scrolls": [x | ({"plan_step": planned[x["slot"]]} if x["slot"] in planned else {})
+            "scrolls": [x | ({"plan_step": planned[x["slot"]], "plan_path": plan_path[x["slot"]]} if x["slot"] in planned else {})
                         for x in scroll_rows(snap, Setting(**r["evaluation_setting"]), defense)],
-            "chaos": [x | ({"plan_step": planned[x["slot"]]} if x["slot"] in planned else {})
+            "chaos": [x | ({"plan_step": planned[x["slot"]], "plan_path": plan_path[x["slot"]]} if x["slot"] in planned else {})
                       for x in chaos_rows(snap, Setting(**r["evaluation_setting"]), defense)],
             # 주스탯으로 치면(2026-12-01): 상승폭을 유저가 쓰는 단위로도 준다 — 줄마다 '여기까지'(main_stat_after)와 계획 전체(main_stat)
-            "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100, "main_stat_after": (s["multiplier"] - 1) * 100 * per_pct} for s in done],
+            "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100, "main_stat_after": (s["multiplier"] - 1) * 100 * per_pct}
+                      | ({"replaced_by": replaced_by[i]} if i in replaced_by else {}) for i, s in enumerate(done)],
             "main_stat": (done[-1]["multiplier"] - 1) * 100 * per_pct if done else 0.0,
             "spent_text": (meso_text(spent) if spent else "0"),
             "left_text": meso_text(budget - spent) if budget is not None else None,
             "gain_pct": (done[-1]["multiplier"] - 1) * 100 if done else 0.0,
             "auction_pick": auction,
             "events_label": events.label(),
-            "erda_used": r.get("erda_used", 0), "erda_have": erda, "fragment_price": events.fragment_price,
+            "erda_used": r.get("erda_used", 0), "erda_have": erda, "fragment_price": events.fragment_price, "trace_price": trace_price,
             "next_step": None if skipped is None else (
                 brief(skipped | {"cost_text": meso_text(skipped["cost"])})
                 | {"short_text": meso_text(skipped["cost"] - (budget - spent))}),
@@ -586,6 +611,9 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                         if events.fragment_price else "조각 값이 0이라 HEXA는 넣지 않았어요. ")
                      + "가진 메소를 넣으면 남은 돈으로 못 하는 단계는 건너뛰어 그다음 효율 단계로 예산을 채워요 — "
                      "next_step은 건너뛴 단계 중 효율이 가장 높은 것, short_text는 그 단계를 하려면 더 필요한 금액이에요. "
+                     f"주문서는 주문의 흔적 1개 {trace_price or 0:g}메소로 쳤어요(시세 출처 없음) — 주흔작의 순백은 실패 칸을 복구해 전부 성공할 때까지의 평균, "
+                     "놀긍 60% 떡작은 실패 칸을 순백으로 복구하고 성공 분포는 100% 놀긍과 같다고 봤어요. "
+                     "같은 부위의 앞 단계를 더 높은 등급·목표로 바꾸는 줄(replaces)은 더 드는 만큼만 비용이에요. "
                      "비용은 평균 기대값이라 실제로는 더 들거나 덜 들 수 있어요. 추옵은 목표 이상에서 멈췄을 때의 평균 상승(근사)이에요. "
                      "큐브 단계의 비용은 내 템에 큐브를 직접 돌릴 때의 평균이에요 — 경매장에 그 옵션 매물이 이보다 싸면 사는 쪽이 이득이에요. "
                      "스타포스 이벤트는 위에서 켠 것만 강화 비용에 들어가요. 스타포스 스페어 값·경매장 구매는 들어 있지 않아요 — "
@@ -594,7 +622,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
 
 def scroll_rows(snap: CharacterSnapshot, setting: Setting, defense: float) -> list[dict]:
     """주문서 작(2026-12-05): 남은 업그레이드 칸에 주문의 흔적을 바르면 — engine/market/scroll_paths.
-    주흔 시세를 몰라 계획 순서에는 넣지 않는다(화면이 '주흔 1,000개당 얼마 이하면 효율'로 보여 준다)."""
+    계획 순서에는 주흔 1개 PLAN_TRACE_PRICE로 들어간다(2026-12-06) — 이 목록은 칸마다 한 번씩 바른 기대값과 '주흔 1,000개당 얼마 이하면 효율'."""
     from engine.market.recommend import _Planner
     from engine.market.scroll_paths import scroll_paths
     b = boss(defense)

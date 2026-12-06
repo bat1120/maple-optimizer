@@ -236,7 +236,7 @@ _PRESET_KO = (("equipment", "장비"), ("hyper", "하이퍼"), ("ability", "어�
 # 2026-12-06 사용자: '목표 전투력에 어떻게 도달하는지 알려 주질 않으니 답답하다' — 화면 기본 120단계에서 끊기면 목표까지의 길이 안 보인다.
 # 400단계(한 성·한 레벨씩)면 실측 캐릭터의 +116% 목표가 161단계에 닿는다(4초). 이만큼 쌓고 멈췄으면 할 일이 더 남아 있을 수 있다
 TARGET_MAX_STEPS = 400
-DEFAULT_TRACE_PRICE = 2700.0    # 주문의 흔적 1개 메소 — 시세 출처가 없어 사용자가 정한 기본값(2026-12-06), 대화에서 바꿀 수 있다
+DEFAULT_TRACE_PRICE = service.PLAN_TRACE_PRICE    # 주문의 흔적 1개 메소(업그레이드 화면 계획과 같은 기본값), 대화에서 바꿀 수 있다
 
 
 def _end_state(steps: list[dict]) -> list[dict]:

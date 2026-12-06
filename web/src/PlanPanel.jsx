@@ -25,21 +25,32 @@ export function stepLabel(s) {
   if (s.path === "추옵") return `${s.name || s.slot} 추옵 재설정`;
   if (s.path === "큐브") return `${s.name || s.slot} ${s.kind} ${s.grade || ""}${s.lines_good ? ` ${s.lines_good}줄` : ""}`.trim();
   if (s.path === "심볼" || s.path === "HEXA 코어") return s.from_level != null ? `${s.name} ${s.from_level}→${s.to_level}레벨` : s.name;
+  // 떡작·주흔작(2026-12-06 사용자: 떡작도 넣어봐): 놀긍을 칸마다 한 장 / 주흔을 칸마다(순백으로 실패 칸 복구)
+  if (s.path === "리턴작" && s.target == null) return `${s.name} 놀긍 ${s.chaos_pct || 100}% 떡작 ${s.slots}칸`;
   if (s.path === "리턴작") return `${s.name} 놀긍 리턴작 · 공/마 ${s.target}${s.target < 6 ? " 이상" : ""}`;
+  if (s.path === "주흔작") return `${s.name} 주흔 ${s.pct}% ${s.stat_any ? `${s.stat_any} 중 하나` : s.stat || "공/마"}작 ${s.slots}칸`;
   return s.name;
 }
 // 그 줄을 어디서 하는지 — 목록만 있고 다음 행동이 없었다(심사 2회차)
-export const HOW = { 리턴작: "게임에서 놀긍 100% + 리턴 스크롤", 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경", "HEXA 코어": "게임 HEXA 매트릭스에서 코어 강화" };
-const how = (s) => (s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
+export const HOW = { 리턴작: "게임에서 놀긍 100% + 리턴 스크롤", 주흔작: "게임에서 주문의 흔적 작", 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경", "HEXA 코어": "게임 HEXA 매트릭스에서 코어 강화" };
+const how = (s) => (s.path === "리턴작" && s.target == null ? "게임에서 놀긍 칸마다 한 장" : s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
   : HOW[s.path] || (String(s.path).startsWith("HEXA") ? "게임에서 HEXA 강화" : s.path));
 // 0성 템 스타포스(2026-12-04): 어느 스탯에 붙는지 실측 규칙으로 정했다 — 가정을 줄에 적는다
 const ZERO_SF = "0성 템 — 스탯은 실측 규칙으로 계산";
-const stepSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}`
+// 그 대신(2026-12-06 사용자: 업그레이드 화면도 똑같이): 앞에서 고른 같은 부위 큐브·리턴작을 더 높은 등급·목표로 바꾸는 줄 — 비용은 더 드는 만큼
+const REPLACES = "앞 단계 대신 · 더 드는 만큼만";
+// 뒤에서 바뀌는 줄: 주문서는 되돌릴 수 없어 건너뛰라고, 큐브는 그 단계에서 이어서 돌리면 된다고
+const replacedBy = (s) => (!s.replaced_by ? null : s.path === "큐브" ? `${s.replaced_by}번째 단계에서 더 높은 등급으로 이어서 돌려요`
+  : `주문서는 되돌릴 수 없어요 — 이 줄은 건너뛰고 ${s.replaced_by}번째 단계로 바로`);
+const stepSub = (s) => [replacedBy(s), s.replaces ? REPLACES : null, baseSub(s)].filter(Boolean).join(" · ") || null;
+const baseSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}`
   : s.path === "스타포스" && s.from_star === 0 ? `${s.slot} · ${ZERO_SF}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
   : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억"
   // HEXA 코어(2026-12-06 사용자: 스킬 코어가 안 뜬다): 비용은 조각 × 700만 — 솔 에르다는 거래가 안 돼 개수만 적는다
   : s.path === "HEXA 코어" ? `조각 ${(s.fragments || 0).toLocaleString("ko-KR")}개 · 솔 에르다 ${(s.erda || 0).toLocaleString("ko-KR")}개`
   // 리턴작(2026-12-05): 몇 칸에 평균 몇 번 — 다 바른 템은 아크 이노센트 주흔이 메소와 따로 든다
+  : s.path === "리턴작" && s.target == null ? `${s.slot} · ${s.mode}${s.whites ? ` · 실패 칸은 순백으로 복구(평균 ${s.whites.toFixed(1)}장)` : " · 100% 놀긍"}${s.traces ? ` · 주흔 ${s.traces.toLocaleString("ko-KR")}개` : ""}`
+  : s.path === "주흔작" ? `${s.slot} · 주흔 ${(s.traces || 0).toLocaleString("ko-KR")}개${s.whites ? ` · 실패 칸은 순백으로 복구(평균 ${s.whites.toFixed(1)}장)` : ""}`
   : s.path === "리턴작" ? `${s.slot} · ${s.mode} ${s.slots}칸 · 평균 ${Math.round(s.attempts)}번${s.traces ? ` · 아크 이노센트 주흔 ${s.traces.toLocaleString("ko-KR")}개 따로` : ""}` : null);
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
 
@@ -91,7 +102,7 @@ export function SwapChoices({ swaps, steps }) {
 
 // 주문서 작(2026-12-05 사용자: 주문서 작 같은 건 업그레이드 계획에 안 뜬다) — 남은 업그레이드 칸에 주문의 흔적을 칸마다 한 번씩 바른 기대 실딜.
 // 주흔 시세는 출처가 없어 순서에 넣지 않고 '주흔 1,000개당 얼마 이하면 계획 몇 번보다 효율'을 적는다(서버 budget-roadmap의 scrolls)
-export function ScrollChoices({ scrolls, steps }) {
+export function ScrollChoices({ scrolls, steps, tracePrice }) {
   const abbr = useAbbr();
   const icons = useIcons();
   const rows = (scrolls || []).filter((r) => r.delta_pct > 0.005);
@@ -102,7 +113,7 @@ export function ScrollChoices({ scrolls, steps }) {
   const total = rows.reduce((m, r) => m * (1 + r.delta_pct / 100), 1);
   return (
     <section className="plan-swaps plan-scrolls" aria-label="주문서 작">
-      <h3 className="plan-swaps-title">주문서 작 <span className="muted small">— 남은 업그레이드 칸에 주문의 흔적을 바르면. 위 순서에는 들어 있지 않아요(주흔 시세를 몰라서요)</span></h3>
+      <h3 className="plan-swaps-title">주문서 작 <span className="muted small">— 남은 업그레이드 칸에 주문의 흔적을 바르면. {tracePrice ? `위 순서에는 주흔 1개 ${tracePrice.toLocaleString("ko-KR")}메소로 쳐서 들어 있어요` : "위 순서에는 들어 있지 않아요(주흔 시세를 몰라서요)"}</span></h3>
       <p className="muted small plan-swaps-basis">칸마다 같은 주문서를 한 번씩 발라 실패한 칸은 그대로 둔 기대값이에요(순백 복구·피버·손재주는 빼고 계산). 다 바르면 모두 합쳐 <strong>{pct((total - 1) * 100)}</strong>예요.</p>
       <ul className="plan-swaps-list">
         {rows.map((r) => (
@@ -112,7 +123,7 @@ export function ScrollChoices({ scrolls, steps }) {
               <span className="muted small plan-sub-full">{r.slot} · 남은 칸 {r.left} · {r.pct < 100 ? `다 성공하면 ${pct(r.delta_all)}` : "100% 확정"}
                 {r.traces ? ` · 주흔 ${r.traces.toLocaleString("ko-KR")}개` : " · 소모량 출처 없음"}
                 {r.best_if_all ? ` · ${r.best_if_all.pct}% ${r.best_if_all.stat || (r.per_success?.MATK ? "마력" : "공격력")} 주흔으로 다 성공하면 ${pct(r.best_if_all.delta_all)}` : ""}
-                {r.plan_step ? ` · 위 계획은 이 칸을 ${r.plan_step}번째 단계 리턴작으로 써요(둘 중 하나)` : ""}</span></span>
+                {r.plan_step ? ` · 위 계획은 이 칸을 ${r.plan_step}번째 단계 ${r.plan_path || "리턴작"}으로 써요(둘 중 하나)` : ""}</span></span>
             <span className="plan-swaps-gain"><strong className="num">{pct(r.delta_pct)}</strong></span>
             <span className="plan-swaps-price small">{top && r.traces ? <>주흔 1,000개당 <strong>{per1000(r, top)}</strong> 이하면 1번보다{last && last !== top ? <>, <strong>{per1000(r, last)}</strong> 이하면 {real.length}번보다</> : ""} 효율이 높아요</> : "계획 단계가 없거나 소모량을 몰라 값 기준은 못 적어요"}</span>
           </li>
@@ -407,7 +418,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
             </>
           )}
           <SwapChoices swaps={swaps} steps={data.steps || []} />
-          <ScrollChoices scrolls={data.scrolls} steps={data.steps || []} />
+          <ScrollChoices scrolls={data.scrolls} steps={data.steps || []} tracePrice={data.trace_price} />
           <ChaosChoices chaos={data.chaos} steps={data.steps || []} />
           {data.basis_warning && <p role="note" className="error small">{data.basis_warning}</p>}
           <details className="note basis">

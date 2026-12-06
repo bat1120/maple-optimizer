@@ -123,9 +123,11 @@ def test_budget_plan_puts_chaos_in_steps_once_per_slot_and_marks_the_side_lists(
     from server import service
     snap = snapshot(bundle("레테"))
     # 2026-12-06: 계획에 HEXA 코어(조각 기본 700만, 솔 에르다 한도 없음)가 들어오면 이 픽스처의 500억은 코어가 먼저 쓴다 — 리턴작은 HEXA를 뺀 계획에서 본다
-    r = service.budget_roadmap(snap, 300.0, [], 500e9, fragment_price=0)
+    # 2026-12-06: 계획에 주흔작·60% 떡작(주흔 기본 2700)이 들어오면 이 픽스처는 떡작을 고른다 — 리턴작 셈은 주흔 값을 뺀 계획에서 본다
+    # 같은 날: 고른 잠재 등급을 더 높은 등급으로 바꿀 수 있게(recube) 되자 500억은 큐브가 먼저 쓴다 — 1조에서 본다
+    r = service.budget_roadmap(snap, 300.0, [], 1e12, fragment_price=0, trace_price=None)
     chaos = [(i + 1, s) for i, s in enumerate(r["steps"]) if s["path"] == "리턴작"]
-    assert chaos, "500억이면 레테 계획에 리턴작이 들어간다"
+    assert chaos, "1조면 레테 계획에 리턴작이 들어간다"
     slots = [s["slot"] for _, s in chaos]
     assert len(slots) == len(set(slots))                                                    # 한 부위에 한 번
     for i, s in chaos:
@@ -138,5 +140,47 @@ def test_budget_plan_puts_chaos_in_steps_once_per_slot_and_marks_the_side_lists(
         assert side[s["slot"]]["plan_step"] == i
     assert all("plan_step" not in x for x in r["chaos"] if x["slot"] not in slots)
     assert r["spent_text"] == r["steps"][-1]["total_cost_text"]
+    # 2조면 같은 칸의 리턴작 목표를 올린다(3 → 4, 2026-12-06 rescroll): 비용은 더 드는 만큼, 앞 줄에는 바꾸는 줄 번호(화면이 '건너뛰라'고 적는다)
+    more = service.budget_roadmap(snap, 300.0, [], 2e12, fragment_price=0, trace_price=None)["steps"]
+    ups = [(i + 1, s) for i, s in enumerate(more) if s["path"] == "리턴작" and s.get("replaces")]
+    assert ups
+    for i, s in ups:
+        (j, prev), = [(k + 1, t) for k, t in enumerate(more[:i - 1]) if t["path"] == "리턴작" and t["slot"] == s["slot"]]
+        full = lambda t: t["slots"] / S.chaos_target(t["target"])[0] * 7e8                      # noqa: E731
+        assert s["target"] > prev["target"] and s["cost_text"] == service.meso_text(full(s) - full(prev))
+        assert prev["replaced_by"] == i and "replaced_by" not in s
     plain = service.target_roadmap(snap, 300.0, [], 100.0, 1e9, None, budget=500e9, flames=True, max_steps=300)
     assert all(s["path"] != "리턴작" for s in plain["steps"])                                 # 목표 로드맵 화면은 예전 그대로(chaos=False)
+
+
+def test_budget_plan_puts_spread_and_traces_in_the_order_and_says_which_line_to_skip():
+    """2026-12-06 사용자: '떡작도 넣어봐 — 다른 캐릭터들은 안 뜨고 제논만 뜨는 거 아니야?' — 업그레이드 화면 계획에도 주흔작·놀긍 떡작이
+    주흔 1개 2700메소(기본)로 들어간다. 주문서는 되돌릴 수 없어, 뒤에서 '그 대신'으로 바뀐 앞 줄에는 바꾸는 줄 번호를 붙인다."""
+    import dataclasses
+    from server import service
+    armor = ("모자", "상의", "하의", "신발", "망토", "어깨장식")
+    for cls in ("제논", "나이트로드"):                                                     # 주스탯이 여럿인 직업만이 아니다
+        snap = snapshot(bundle(cls))
+        snap = dataclasses.replace(snap, equipment_presets={
+            n: {k: (dataclasses.replace(v, scroll_left=v.upgrade_slots, scroll_done=0) if k in armor else v) for k, v in items.items()}
+            for n, items in snap.equipment_presets.items()})
+        r = service.budget_roadmap(snap, 300.0, [], 3e11, fragment_price=0)
+        steps = r["steps"]
+        assert r["trace_price"] == service.PLAN_TRACE_PRICE == 2700.0 and "주문의 흔적 1개 2700메소" in r["note"]
+        assert any(s["path"] == "리턴작" and s.get("target") is None for s in steps), cls    # 놀긍 떡작이 계획에 있다
+        final = {}
+        for i, s in enumerate(steps, 1):
+            if s["path"] in ("리턴작", "주흔작"):
+                if s.get("replaces"):
+                    assert s["slot"] in final                                                 # 바꾸는 줄 앞에는 같은 칸의 계획이 있다
+                final[s["slot"]] = i
+        for i, s in enumerate(steps, 1):
+            if s["path"] in ("리턴작", "주흔작"):
+                if final[s["slot"]] == i:
+                    assert "replaced_by" not in s
+                else:
+                    assert s["replaced_by"] == final[s["slot"]]                              # 여러 번 바뀌어도 마지막 줄로
+        side = {x["slot"]: x for x in r["scrolls"] + r["chaos"]}
+        for slot, i in final.items():
+            if slot in side:
+                assert side[slot]["plan_step"] == i

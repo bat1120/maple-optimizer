@@ -60,6 +60,38 @@ describe("PlanPanel — 이어지는 강화(2026-12-02 화면 평가 14회차)",
     expect(r[1].textContent).toContain("1번 다음에");
     expect(r[2].textContent).toContain("2번 다음에");
   });
+
+  it("앞에서 고른 같은 부위 큐브를 더 높은 등급으로 바꾸는 줄은 '앞 단계 대신 · 더 드는 만큼만'이라고 적는다", async () => {
+    // 2026-12-06 사용자: '잠재는 에픽으로 되어있던데?' — 에픽에 묶이지 않고 뒤에 레전드리로 바꾸는 줄이 온다
+    const c = (grade, extra) => ({ ...cube, slot: "신발", name: "아케인셰이드 시프슈즈", grade, target: ["올스탯 +9%", "올스탯 +6%"],
+                                   cost_text: "1억", total_cost_text: "1억", per_100m: 0.02, delta_pct: 0.5, gain_pct_after: 0.5, ...extra });
+    mock({ ...plan, steps: [c("에픽"), c("레전드리", { replaces: true })] });
+    render(<PlanPanel name="레테" defense={300} />);
+    await screen.findByText("아케인셰이드 시프슈즈 잠재 레전드리 2줄");
+    const r = rows();
+    expect(r[0].textContent).not.toContain("앞 단계 대신");
+    expect(r[1].textContent).toContain("앞 단계 대신 · 더 드는 만큼만 · 신발 · 올스탯 +9% / 올스탯 +6%");
+  });
+
+  it("주흔작·놀긍 떡작 줄을 보여 주고, 뒤에서 바뀌는 주문서 줄에는 '건너뛰고 N번째 단계로'라고 적는다", async () => {
+    // 2026-12-06 사용자: 떡작도 넣어봐 — 주문서는 되돌릴 수 없어 앞 줄을 따라 하면 손해다
+    const base = { slot: "신발", name: "아케인셰이드 시프슈즈", cost_text: "1억", total_cost_text: "1억", per_100m: 0.02, delta_pct: 0.5, gain_pct_after: 0.5 };
+    mock({ ...plan, steps: [
+      { ...base, path: "주흔작", pct: 100, stat: "STR", stat_any: "STR·DEX·LUK", slots: 8, traces: 2800, replaced_by: 2 },
+      { ...base, path: "리턴작", mode: "남은 칸", slots: 8, chaos_pct: 60, whites: 5.333, replaces: true },
+      { ...base, slot: "장갑", name: "아케인셰이드 시프글러브", path: "주흔작", pct: 15, slots: 8, traces: 964267, whites: 45.33 },
+      { ...cube, slot: "모자", name: "에테르넬 시프반다나", grade: "에픽", cost_text: "1억", total_cost_text: "1억", per_100m: 0.02, gain_pct_after: 0.5, replaced_by: 9 },
+    ] });
+    render(<PlanPanel name="레테" defense={300} />);
+    await screen.findByText("아케인셰이드 시프슈즈 주흔 100% STR·DEX·LUK 중 하나작 8칸");
+    expect(screen.getByText("아케인셰이드 시프슈즈 놀긍 60% 떡작 8칸")).toBeInTheDocument();
+    expect(screen.getByText("아케인셰이드 시프글러브 주흔 15% 공/마작 8칸")).toBeInTheDocument();
+    const r = rows();
+    expect(r[0].textContent).toContain("주문서는 되돌릴 수 없어요 — 이 줄은 건너뛰고 2번째 단계로 바로");
+    expect(r[1].textContent).toContain("앞 단계 대신 · 더 드는 만큼만 · 신발 · 남은 칸 · 실패 칸은 순백으로 복구(평균 5.3장)");
+    expect(r[2].textContent).toContain("장갑 · 주흔 964,267개 · 실패 칸은 순백으로 복구(평균 45.3장)");
+    expect(r[3].textContent).toContain("9번째 단계에서 더 높은 등급으로 이어서 돌려요");
+  });
 });
 
 describe("PlanPanel — 계획 하나", () => {
