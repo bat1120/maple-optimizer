@@ -204,7 +204,7 @@ def _by_item(steps: list[dict]) -> list[dict]:
         if g is None:
             g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "labels",
                                                   "mode", "slots", "attempts", "traces", "from_star", "from_level", "from_blank", "target_main",
-                                                  "pct", "stat", "trace_price", "white", "whites", "chaos_pct", "assumed")
+                                                  "pct", "stat", "trace_price", "white", "whites", "chaos_pct", "assumed", "stat_any", "replaces")
                                if s.get(k) is not None}
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
@@ -243,7 +243,7 @@ def _end_state(steps: list[dict]) -> list[dict]:
     """계획을 다 했을 때 부위마다 할 일 한 줄(2026-12-06 사용자: 마지막 단계에 어떤 템들이 있어야 되는지 보여 달라).
     스타포스는 처음→마지막 성, 큐브는 목표 잠재 줄, 심볼은 마지막 레벨 — 바뀌지 않는 부위는 없다(지금 그대로)."""
     rows: dict = {}
-    for g in _by_item(steps):
+    for g in _by_item(_final_scrolls(steps)):
         row = rows.setdefault((g.get("slot"), g.get("name")), {"slot": g.get("slot"), "name": g.get("name"), "do": [], "_cost": []})
         if g["path"] == "스타포스":
             row["do"].append(f"{g.get('from_star')}→{g.get('to_star')}성")
@@ -255,7 +255,8 @@ def _end_state(steps: list[dict]) -> list[dict]:
             row["do"].append(f"추옵 재설정(주스탯 환산 {g['target_main']:.0f} 이상)" if g.get("target_main") else "추옵 재설정")
         elif g["path"] == "주흔작":
             white = f" + 실패 칸은 순백으로 복구(평균 {g['whites']:.1f}장) — 전부 성공" if g.get("white") else ""
-            row["do"].append(f"주흔 {g.get('pct')}% {g.get('stat') or '공/마'}작 {g.get('slots')}칸{white}(주흔 {g.get('traces'):,}개 × {g.get('trace_price'):g}메소)")
+            stat = f"{g['stat_any']} 중 하나" if g.get("stat_any") else (g.get("stat") or "공/마")
+            row["do"].append(f"주흔 {g.get('pct')}% {stat}작 {g.get('slots')}칸{white}(주흔 {g.get('traces'):,}개 × {g.get('trace_price'):g}메소)")
         elif g["path"] == "리턴작" and g.get("target") is None:
             if g.get("chaos_pct") == 60:
                 how = (f"칸마다 놀긍 60%, 실패 칸은 순백으로 복구(평균 {g.get('whites', 0):.1f}장) — 성공 분포는 100% 놀긍과 같다고 가정")
@@ -275,10 +276,26 @@ def _end_state(steps: list[dict]) -> list[dict]:
             for x in rows.values()]
 
 
+def _final_scrolls(steps: list[dict]) -> list[dict]:
+    """부위마다 마지막 주문서 계획(주흔작·리턴작)만 남긴다 — 앞의 계획을 '그 대신' 바꾼 단계(replaces)는 더 드는 만큼만 비용이라,
+    남긴 줄의 비용에 앞 계획 비용을 더한다(2026-12-06: 제논 100% STR작 → 놀긍 떡작으로 바뀐 부위가 둘 다 '할 일'로 보였다)."""
+    last = {s.get("slot"): i for i, s in enumerate(steps) if s["path"] in ("주흔작", "리턴작")}
+    paid: dict = {}
+    out = []
+    for i, s in enumerate(steps):
+        if s["path"] in ("주흔작", "리턴작"):
+            paid[s.get("slot")] = paid.get(s.get("slot"), 0.0) + (s.get("cost") or 0.0)
+            if last[s.get("slot")] != i:
+                continue
+            s = {**s, "cost": paid[s.get("slot")]}
+        out.append(s)
+    return out
+
+
 def _work_text(steps: list[dict]) -> str:
     """'템 30개(스타포스 14부위·심볼 6개·큐브 9부위·HEXA 1) · 한 성·한 레벨씩 센 단계로는 161'."""
     seen: dict = {}
-    for s in steps:
+    for s in _final_scrolls(steps):
         seen.setdefault(s["path"], set()).add((s.get("slot"), s.get("name"), s.get("kind")))
     unit = {"스타포스": "부위", "큐브": "부위", "심볼": "개", "주흔작": "부위", "리턴작": "부위", "HEXA 코어": "개"}
     parts = [f"{path} {len(v)}{unit.get(path, '번')}" for path, v in seen.items()]
@@ -489,7 +506,8 @@ class ToolBox:
                                    100.0 + target_gain_pct, Events(fragment_price=7e6 if fragment_price is None else float(fragment_price)),
                                    max_steps=TARGET_MAX_STEPS, hexa_cores=power is None, erda=erda,
                                    flames=True, chaos=True,   # 2026-12-06 사용자: 주문서·추옵까지 다 넣어야지 — 화면 예산 계획과 같은 후보
-                                   trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price), spread=True)
+                                   trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price), spread=True,
+                                   rescroll=True)   # 2026-12-06 사용자: 제논인데 STR작? — 싼 100% 한 스탯 작에 부위가 묶이지 않게
         r.pop("scouter", None)
         steps = r.get("steps") or []
         # 2026-12-06 운영(전투력 목표): 120단계 6만 자를 받은 모델이 목표에 못 간 계획의 누적 비용을 '끝까지 934억'으로 답했다.

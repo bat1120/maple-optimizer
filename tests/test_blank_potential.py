@@ -160,3 +160,33 @@ def test_end_state_names_white_and_spread():
     assert c["do"] == "놀긍 떡작 8칸(칸마다 놀긍 60%, 실패 칸은 순백으로 복구(평균 5.3장) — 성공 분포는 100% 놀긍과 같다고 가정)"
     assert a["do"] == "주흔 15% 올스탯작 8칸 + 실패 칸은 순백으로 복구(평균 45.3장) — 전부 성공(주흔 950,000개 × 2700메소)"
     assert b["do"] == "놀긍 떡작 8칸(칸마다 놀긍 100% 한 장, 리턴 없이)"
+
+
+def test_xenon_plan_can_swap_a_cheap_single_stat_trace_for_a_stronger_scroll_plan():
+    """2026-12-06 사용자: '행복누림공익 제논인데 STR작하라고 나오는데 맞아?' — 부위마다 처음 고른 주문서 계획에 묶여, 싸서 억당이 높은
+    100% 한 스탯 작이 먼저 뽑히면 제논(STR·DEX·LUK 모두 주스탯)에게 훨씬 센 놀긍 떡작·올스탯 30%로 갈 수 없었다.
+    rescroll이면 '그 대신'을 더 드는 비용으로 고르고, AI 결과는 부위마다 마지막 계획 하나(비용은 합친 값)."""
+    from agent.tools import ToolBox, _end_state
+    from engine.market.events import Events
+    snap = snapshot(bundle("제논"))                                                   # 픽스처는 23성 완작 — 방어구 칸을 새 템처럼 되돌린다
+    armor = ("모자", "상의", "하의", "신발", "망토", "어깨장식")
+    snap = dataclasses.replace(snap, equipment_presets={
+        n: {k: (dataclasses.replace(v, scroll_left=v.upgrade_slots, scroll_done=0) if k in armor else v) for k, v in items.items()}
+        for n, items in snap.equipment_presets.items()})
+    args = dict(max_steps=400, flames=True, chaos=True, trace_price=2700.0, spread=True)
+    off = service.target_roadmap(snap, 0.0, [], 100.0, 1e9, Events(), budget=3e11, **args)
+    on = service.target_roadmap(snap, 0.0, [], 100.0, 1e9, Events(), budget=3e11, rescroll=True, **args)
+    assert on["final_ratio"] >= off["final_ratio"]                                    # 같은 돈으로 덜 오르지 않는다
+    swaps = [s for s in on["steps"] if s.get("replaces")]
+    assert swaps                                                                      # 이 픽스처에서 실제로 바꾼 부위가 있다
+    for s in swaps:
+        before = [t for t in on["steps"][:on["steps"].index(s)] if t["slot"] == s["slot"] and t["path"] in ("주흔작", "리턴작")]
+        assert before and s["cost"] > 0                                               # 앞 계획이 있고, 더 드는 만큼만 센다
+    rows = _end_state(on["steps"])
+    for slot in {s["slot"] for s in swaps}:
+        (row,) = [r for r in rows if r["slot"] == slot]
+        assert row["do"].count("주흔 ") + row["do"].count("놀긍 ") == 1                # 부위마다 주문서 계획은 한 줄
+    singles = [s for s in on["steps"] if s["path"] == "주흔작" and s.get("stat") in ("STR", "DEX", "LUK")]
+    assert all(s["stat_any"] == "STR·DEX·LUK" for s in singles)
+    r = ToolBox(lambda n, date=None: snap, market=lambda: []).run("target_roadmap", {"name": "x", "target_gain_pct": 30})
+    assert "error" not in r and not any("STR작" in e["do"] for e in r["end_state"])

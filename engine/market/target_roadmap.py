@@ -54,7 +54,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                    target_ratio: float, max_steps: int = 120, keep_crit: bool = True,
                    budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
                    chaos: bool = False, trace_price: float | None = None, spread: bool = False,
-                   hexa_cores: bool = True, erda: int | None = None) -> dict:
+                   hexa_cores: bool = True, erda: int | None = None, rescroll: bool = False) -> dict:
     """keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
     넥슨 스탯창 크확에는 직업 스킬 크확이 빠져 있어 여유분을 알 수 없다(2026-10-09)."""
     events = events or Events()
@@ -204,26 +204,44 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                                        "_hextra": ex}
 
     chaos_done: set = set()
+    # rescroll(2026-12-06 사용자: '제논인데 STR작하라고 나오는데 맞아?'): 부위마다 처음 고른 주문서 계획에 묶이면, 싸서 억당이 높은
+    # 100% 한 스탯 작이 먼저 뽑혀 제논처럼 올스탯 30%·놀긍 떡작이 훨씬 센 부위가 거기서 멈췄다. 켜면 이미 고른 부위도 '그 대신 이것'을
+    # 후보로 둔다 — 비교는 주문서 전 상태에서, 비용은 더 드는 만큼(계획은 다 했을 때의 모습이라 처음부터 그걸로 하는 것과 같다)
+    scroll_hist: dict = {}   # slot → {"diff": 주문서로 바뀐 스탯, "left": 원래 남은 칸, "cost": 그 계획 전체 비용}
+
+    def scroll_base(slot):
+        """주문서 전 상태(그 뒤의 스타포스·큐브는 그대로)와 이미 쓴 주문서 비용."""
+        h = scroll_hist.get(slot)
+        if h is None:
+            return raw[slot], 0.0
+        base = with_stats(raw[slot], {k: -v for k, v in h["diff"].items()})
+        return dataclasses.replace(base, scroll_left=h["left"]), h["cost"]
+
+    def stat_note(o):
+        """제논처럼 주스탯이 여럿이면 한 스탯 작은 그중 아무거나 같은 값이다."""
+        return {"stat_any": "·".join(job.mains)} if len(job.mains) > 1 and o.get("stat") in job.mains else {}
 
     def chaos_candidate(slot):
         """놀긍 리턴작: 목표 공/마 6·4·3 이상 중 지금 상태 기준 억당 최고. 한 부위에 한 번(고른 뒤에는 다시 보지 않는다)."""
-        if slot in chaos_done:
+        if slot in chaos_done and not rescroll:
             return None
-        it = raw[slot]
+        it, spent = scroll_base(slot) if rescroll else (raw[slot], 0.0)
         setup = chaos_setup(it, job)
         if setup is None:
             return None
         now, best = index_of(), None
         sp = spread_plans(it, job, trace_price) if spread else []   # 놀긍 떡작(리턴 없이 칸마다 한 장) — target None. 화면 계획은 아직 안 그린다
         for o in chaos_plans(it, job) + sp:
-            if budget is not None and out["total_cost"] + o["cost"] > budget:
+            cost = o["cost"] - spent
+            if cost <= 0 or (budget is not None and out["total_cost"] + cost > budget):
                 continue
             d = (index_of({**raw, slot: o["item"]}) / now - 1) * 100
             if d <= 0:
                 continue
             c = {"slot": slot, "path": "리턴작", "name": it.name, "mode": setup["mode"], "slots": setup["n"], "target": o["target"],
-                 "attempts": o["attempts"], "traces": setup["traces"], "removed": setup["removed"], "cost": o["cost"],
-                 "delta_pct": d, "per_100m": d / (o["cost"] / 1e8), "_item": o["item"]} \
+                 "attempts": o["attempts"], "traces": setup["traces"], "removed": setup["removed"], "cost": cost,
+                 "delta_pct": d, "per_100m": d / (cost / 1e8), "_item": o["item"], "_base": it, "_total": o["cost"]} \
+                | ({"replaces": True} if spent else {}) \
                 | {k: o[k] for k in ("chaos_pct", "whites", "assumed") if k in o}
             if best is None or c["per_100m"] > best["per_100m"]:
                 best = c
@@ -239,15 +257,16 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
     # 기대 스탯은 scroll_paths.options(칸 수 × 확률 × 1작 스탯, 나무위키 출처), 비용 = 소모 주흔 × trace_price(사용자 값).
     # 부위마다 한 번(주흔작이든 리턴작이든 하나를 고르면 그 부위의 다른 주문서 후보는 뺀다)
     def trace_candidate(slot):
-        if trace_price is None or slot in chaos_done:
+        if trace_price is None or (slot in chaos_done and not rescroll):
             return None
-        it = raw[slot]
+        it, spent = scroll_base(slot) if rescroll else (raw[slot], 0.0)
         now, best = index_of(), None
         for o in trace_options(it, job.mains, job.attack) + white_options(it, job.mains, job.attack):
             if not o["traces"]:
                 continue
-            cost = o["traces"] * trace_price
-            if budget is not None and out["total_cost"] + cost > budget:
+            total = o["traces"] * trace_price
+            cost = total - spent
+            if cost <= 0 or (budget is not None and out["total_cost"] + cost > budget):
                 continue
             new = with_stats(it, o["expected"])
             d = (index_of({**raw, slot: new}) / now - 1) * 100
@@ -255,7 +274,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 continue
             c = {"slot": slot, "path": "주흔작", "name": it.name, "pct": o["pct"], "stat": o["stat"], "slots": it.scroll_left,
                  "traces": o["traces"], "trace_price": trace_price, "cost": cost, "delta_pct": d, "per_100m": d / (cost / 1e8),
-                 "_item": new} | ({"white": True, "whites": o["whites"]} if o.get("white") else {})
+                 "_item": new, "_base": it, "_total": total} | ({"white": True, "whites": o["whites"]} if o.get("white") else {}) \
+                | ({"replaces": True} if spent else {}) | stat_note(o)
             if best is None or c["per_100m"] > best["per_100m"]:
                 best = c
         return best
@@ -359,6 +379,15 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 chaos_done.add(p["slot"])
                 cands.pop(("리턴작", p["slot"]), None)
                 cands.pop(("주흔작", p["slot"]), None)
+                if rescroll:                                   # 이 계획 대신 더 센 계획(더 드는 만큼)을 다시 후보로
+                    b, new = p["_base"], p["_item"]
+                    keys = set(b.stats.flat) | set(new.stats.flat)
+                    scroll_hist[p["slot"]] = {"diff": {k: new.stats.flat.get(k, 0.0) - b.stats.flat.get(k, 0.0) for k in keys},
+                                              "left": b.scroll_left, "cost": p["_total"]}
+                    for k, c in ((("리턴작", p["slot"]), chaos_candidate(p["slot"]) if chaos else None),
+                                 (("주흔작", p["slot"]), trace_candidate(p["slot"]))):
+                        if c:
+                            cands[k] = c
         elif p["path"] == "HEXA 스탯 종류":
             out["hexa_type_extra"] = p["_hextra"]           # 고른 배치의 스탯 변화(처음 대비) — 다시 재거나 변화량을 복사할 때 쓴다
             for k in ("pct", "nopct"):
