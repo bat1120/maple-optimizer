@@ -60,7 +60,8 @@ TOOL_DEFS = [
     {"name": "upgrade_paths", "description": "'뭐부터 올려', 구매·직작·큐브·스타포스 중 무엇을 할지 추천할 때 먼저 쓴다. 업그레이드 경로 비교: 구매(관측 매물)·직작(매물+큐브)·지금 템 큐브·스타포스(from_star→to_star, 파괴 시 스페어 비용 제외, expected_destroys=평균 파괴 횟수)를 억당 실딜(per_100m)로 정렬한다. 세트 효과 변화(set_change)가 실딜에 들어가 있다. best_by_slot은 부위별 최선 경로. sold=true는 체결 시세, false는 호가. cost_text를 그대로 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "boss_defense": {"type": "number"},
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
-    {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
+    {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
+                    "result 문장을 그대로 따른다 — '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"},
                                                        "boss_defense": _BOSS_DEF,
@@ -203,7 +204,8 @@ def _by_item(steps: list[dict]) -> list[dict]:
         for k in ("to_star", "to_level"):
             if s.get(k) is not None:
                 g[k] = s[k]
-        g.update(end_step=i, end_total_cost_text=s.get("total_cost_text"), end_gain_pct=s.get("gain_pct_after"))
+        g.update(end_step=i, end_total_cost_text=s.get("total_cost_text"))
+        g.update({"end_gain_pct": s["gain_pct_after"]} if s.get("gain_pct_after") is not None else {"end_ratio_after": s.get("ratio_after")})
     out = []
     for g in groups.values():
         cost = g.pop("_cost")
@@ -218,8 +220,13 @@ def _meso_texts(amounts: dict) -> dict:
 
 
 POWER_ASSUMPTION = ("우리 엔진은 전투력을 계산하지 않는다 — 전투력이 방어율 0 기준 실딜과 같은 비율로 오른다고 보고 목표를 바꿨다. "
-                    "전투력에는 HEXA 스킬 코어(마스터리·강화) 레벨이 안 잡혀 그 단계는 인게임 전투력을 거의 올리지 않고, "
-                    "지금 전투력은 넥슨 스탯창(지금 낀 프리셋) 값이다")
+                    "전투력에는 HEXA 스킬 코어(마스터리·강화) 레벨이 안 잡혀 그 단계는 인게임 전투력을 거의 올리지 않는다")
+_PRESET_KO = (("equipment", "장비"), ("hyper", "하이퍼"), ("ability", "어빌"))
+TARGET_MAX_STEPS = 120          # service.target_roadmap 기본 max_steps — 이만큼 쌓고 멈췄으면 할 일이 더 남아 있을 수 있다
+
+
+def _presets_text(setting) -> str:
+    return "·".join(f"{ko}{getattr(setting, k)}" for k, ko in _PRESET_KO)
 
 
 def power_text(v: float) -> str:
@@ -232,8 +239,11 @@ class ToolBox:
     """질문 하나에 하나씩 만든다 — refresh_market 횟수 같은 질문 단위 한도를 여기서 센다."""
 
     def __init__(self, load: Callable[..., CharacterSnapshot], market: Callable[[], list[dict]] | None = None,
-                 refresh: Callable[..., dict] | None = None):
+                 refresh: Callable[..., dict] | None = None, power: Callable[..., dict | None] | None = None):
         self._raw_load = load
+        # power(name, equipment, hyper, ability) → {"value", "date"} | None: 그 세팅을 끼고 있던 날의 인게임 전투력(서버가 이미 찾아 둔 값만 —
+        # 넥슨을 새로 부르지 않는다). 넥슨 스탯창 전투력은 지금 낀 프리셋 값이라 계산 기준(보스 세팅)과 다를 수 있다
+        self._power = power
         self._load = self._narrowed  # 대화 조건의 프리셋(장비·하이퍼·어빌)으로 좁힌 스냅샷 — 모든 도구가 그 프리셋으로만 계산
         self._refresh = refresh  # 웹 경매장 검색(maple-auction-mcp)으로 관측 시세 갱신 — 일일 검색 한도 소진
         self._market = market  # 관측 시세(화면 분석으로 쌓인 매물 가격)
@@ -399,10 +409,10 @@ class ToolBox:
             # 넥슨 스탯창의 지금 전투력과의 비율을 실딜 목표로 바꾸고, 가정을 결과에 싣는다
             if not isinstance(target_power, (int, float)) or isinstance(target_power, bool) or target_power <= 0:
                 return {"error": "target_power는 전투력 정수다(1억 5000만 → 150000000)"}
-            current = snap.final.combat_power
-            if not current:
-                return {"error": "넥슨 기록에 지금 전투력이 없다 — 사용자에게 올릴 실딜(%)로 다시 묻는다"}
-            power = {"current_power": current, "current_power_text": power_text(current),
+            current, source = self._current_power(name, snap)
+            if current is None:
+                return {"error": source}
+            power = {"current_power": current, "current_power_text": power_text(current), "current_power_source": source,
                      "target_power": int(target_power), "target_power_text": power_text(target_power),
                      "assumption": POWER_ASSUMPTION}
             if target_power <= current:
@@ -415,9 +425,47 @@ class ToolBox:
         r = service.target_roadmap(snap, boss_defense, self._market() if self._market else None, 100.0,
                                    100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0))
         r.pop("scouter", None)
+        steps = r.get("steps") or []
+        # 2026-12-06 운영(전투력 목표): 120단계 6만 자를 받은 모델이 목표에 못 간 계획의 누적 비용을 '끝까지 934억'으로 답했다.
+        # 앞 단계와 템마다 묶음만 주고, 목표에 닿았는지를 한 문장으로 준다
+        r.pop("equipment_steps", None)                       # 화면 '변화량 복사'용
+        if len(steps) > FIRST_STEPS:
+            r["steps"], r["steps_total"], r["by_item"] = steps[:FIRST_STEPS], len(steps), _by_item(steps)
+        r["steps"] = [{k: v for k, v in x.items() if k not in ("cost", "total_cost", "multiplier")} for x in r["steps"]]
+        gain = r.get("final_ratio", 100.0) - 100.0
+        if r.get("reached"):
+            r["result"] = f"목표 도달: {len(steps)}단계(누적 {r.get('total_cost_text')})에 실딜 +{gain:.2f}%"
+        else:
+            why = (f"단계 한도({TARGET_MAX_STEPS}단계)에서 멈춰 계산하지 않은 할 일이 더 있을 수 있다" if len(steps) >= TARGET_MAX_STEPS
+                   else "더 올릴 단계가 없다(경매장 구매·직작은 이 로드맵에 없다)")
+            r["result"] = (f"목표 못 감 — {len(steps)}단계(누적 {r.get('total_cost_text')})를 다 해도 실딜 +{gain:.2f}%까지(목표 +{target_gain_pct:.2f}%). "
+                           f"{why}. total_cost_text는 목표까지의 비용이 아니라 여기까지의 비용이다")
         if power:
+            power["estimated_power_after"] = int(power["current_power"] * r.get("final_ratio", 100.0) / 100)
+            power["estimated_power_after_text"] = power_text(power["estimated_power_after"]) + "(추정 — 가정 참고)"
+            del power["estimated_power_after"]
             r["power"] = power
         return r
+
+    def _current_power(self, name, snap) -> tuple[int | None, str]:
+        """목표 전투력 계산의 지금 전투력과 출처. 계산 기준은 보스에 가장 센 세팅이라, 넥슨 스탯창 값(지금 낀 프리셋)은
+        그 세팅을 끼고 있을 때만 쓴다(2026-12-06 운영: 다른 프리셋을 낀 캐릭터의 5361만을 보스 세팅 전투력으로 썼다)."""
+        c = self.conditions
+        if c is not None and getattr(c, "power_now", None):
+            return c.power_now, f"사용자가 말한 지금 전투력 {c.power_now_said}"
+        from engine.stats.evaluate import rank_settings
+        chosen = rank_settings(snap, service.boss(0.0), service.CATALOG)[0][0]
+        worn = snap.active_setting
+        same = all(getattr(chosen, k) == getattr(worn, k) for k, _ in _PRESET_KO)
+        if same and snap.final.combat_power:
+            return snap.final.combat_power, f"넥슨 스탯창(지금 낀 세팅 {_presets_text(worn)} = 계산 기준 세팅)"
+        found = self._power(name, chosen.equipment, chosen.hyper, chosen.ability) if self._power else None
+        if found and found.get("value"):
+            return int(found["value"]), f"넥슨 기록에서 계산 기준 세팅({_presets_text(chosen)})을 끼고 있던 {found.get('date')}의 전투력"
+        stat = f" 넥슨 스탯창 전투력 {power_text(snap.final.combat_power)}은 지금 낀 세팅({_presets_text(worn)}) 값이라 쓰지 않았다." \
+            if snap.final.combat_power else ""
+        return None, (f"계산 기준인 보스 세팅({_presets_text(chosen)})의 지금 전투력을 모른다.{stat} 사용자에게 그 세팅을 꼈을 때의 "
+                      "지금 전투력을 물어본다('지금 전투력 1억 2000'처럼 말하면 그 값으로 계산한다)")
 
     def _budget_roadmap(self, name, budget=None, boss_defense=300.0):
         if budget is not None and (not isinstance(budget, (int, float)) or isinstance(budget, bool)):

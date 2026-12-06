@@ -174,6 +174,7 @@ def test_power_target_is_read_and_money_amounts_are_not():
     assert power_of("전투력 1억 5천 찍고 싶어") == (150_000_000, "1억 5000만")
     assert power_of("전투력 목표 8000만") == (80_000_000, "8000만")
     assert power_of("전투력 2억까지") == (200_000_000, "2억")
+    assert power_of("지금 전투력 1억 2000") is None and power_of("50억까지 써도 돼") is None   # 지금 값·메소는 목표가 아니다
     for money in ("50억 있어", "1억 5000만 메소 있어", "300억짜리 템", "1억당 효율"):
         assert power_of(money) is None, money
     c = read([{"role": "user", "content": "[조회한 캐릭터: 레테] 1억 5000이 목표라니까"}])
@@ -192,15 +193,49 @@ def test_fill_arguments_fills_target_power_and_blocks_invented_ones():
 
 
 def test_target_roadmap_turns_a_power_target_into_a_gain_at_zero_defense_and_states_the_assumption():
-    tb = ToolBox(lambda name, date=None: snapshot(bundle("레테")), market=lambda: [])   # 넥슨 스탯창 전투력 72,267,618
-    r = tb.run("target_roadmap", {"name": "레테", "target_power": 80_000_000})
+    """레테는 지금 장비1·하이퍼1·어빌1을 끼고 있고(스탯창 전투력 72,267,618) 보스 계산 기준은 장비2·하이퍼3·어빌2다."""
+    load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
+    worn = ToolBox(load, market=lambda: [])
+    worn.conditions = read([{"role": "user", "content": "지금 낀 세팅으로 전투력 8000만이 목표"}])   # 기준 = 지금 낀 세팅 → 스탯창 값
+    r = worn.run("target_roadmap", {"name": "레테", "target_power": 80_000_000})
     p = r["power"]
     assert p["current_power"] == 72_267_618 and p["current_power_text"] == "7226만" and p["target_power_text"] == "8000만"
+    assert "넥슨 스탯창" in p["current_power_source"]
     assert p["target_gain_pct"] == round((80_000_000 / 72_267_618 - 1) * 100, 2)
     assert "전투력을 계산하지 않는다" in p["assumption"] and "HEXA 스킬 코어" in p["assumption"]
-    same = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": (80_000_000 / 72_267_618 - 1) * 100, "boss_defense": 0})
-    assert [s.get("label") or s.get("name") for s in r["steps"]] == [s.get("label") or s.get("name") for s in same["steps"]]
+    same = worn.run("target_roadmap", {"name": "레테", "target_gain_pct": (80_000_000 / 72_267_618 - 1) * 100, "boss_defense": 0})
+    assert [s.get("name") for s in r["steps"]] == [s.get("name") for s in same["steps"]]
     assert r["steps"] and r["final_ratio"] == same["final_ratio"]
-    low = tb.run("target_roadmap", {"name": "레테", "target_power": 70_000_000})
+    low = worn.run("target_roadmap", {"name": "레테", "target_power": 70_000_000})
     assert low["power"]["reached"] is True and "steps" not in low
-    assert "11배" in tb.run("target_roadmap", {"name": "레테", "target_power": 10**10})["error"]
+    assert "11배" in worn.run("target_roadmap", {"name": "레테", "target_power": 10**10})["error"]
+
+
+def test_power_target_uses_the_power_of_the_setting_the_plan_is_built_on():
+    """2026-12-06 운영: 다른 프리셋을 낀 캐릭터의 스탯창 전투력(5361만)을 보스 세팅 전투력으로 썼다 — 출처가 맞을 때만 쓴다."""
+    load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
+    err = ToolBox(load, market=lambda: []).run("target_roadmap", {"name": "레테", "target_power": 80_000_000})["error"]
+    assert "장비2·하이퍼3·어빌2" in err and "7226만은 지금 낀 세팅(장비1·하이퍼1·어빌1)" in err and "지금 전투력을 물어본다" in err
+    asked = []
+    def power(name, eq, hy, ab):
+        asked.append((eq, hy, ab))
+        return {"status": "found", "value": 76_000_000, "date": "2026-12-01"}
+    found = ToolBox(load, market=lambda: [], power=power).run("target_roadmap", {"name": "레테", "target_power": 80_000_000})["power"]
+    assert asked == [(2, 3, 2)] and found["current_power"] == 76_000_000 and "2026-12-01" in found["current_power_source"]
+    said = ToolBox(load, market=lambda: [], power=power)
+    said.conditions = read([{"role": "user", "content": "지금 전투력 7800만인데 8000만이 목표"}])
+    assert said.conditions.power_target == 80_000_000 and said.conditions.power_now == 78_000_000
+    p = said.run("target_roadmap", {"name": "레테", "target_power": 80_000_000})["power"]
+    assert p["current_power"] == 78_000_000 and "사용자가 말한" in p["current_power_source"]   # 사용자가 말한 값이 먼저
+
+
+def test_target_roadmap_says_whether_the_target_is_reached_and_keeps_the_plan_short():
+    """2026-12-06 운영: 목표에 못 간 120단계 계획의 누적 비용을 '끝까지 934억'으로 답했다."""
+    tb = ToolBox(lambda name, date=None: snapshot(bundle("레테")), market=lambda: [])
+    far = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": 900})
+    assert far["reached"] is False and far["result"].startswith("목표 못 감")
+    assert "목표까지의 비용이 아니라" in far["result"] and far["total_cost_text"] in far["result"]
+    assert len(far["steps"]) <= 12 and far["steps_total"] > 12 and far["by_item"]
+    assert all("end_ratio_after" in g for g in far["by_item"]) and "equipment_steps" not in far
+    near = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": 3})
+    assert near["reached"] is True and near["result"].startswith("목표 도달")

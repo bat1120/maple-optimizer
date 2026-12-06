@@ -29,8 +29,14 @@ _ACTIVE = re.compile(r"(?:지금|현재)\s*(?:낀|끼고\s*있는|쓰는|착용�
 # 목표 전투력: '전투력 1억 5000(만)', '1억 5천이 목표' — 억 뒤의 만 없는 숫자는 만 단위(전투력은 그렇게 부른다).
 # 메소 예산 뜻이 있으면(budget_of) 전투력으로 읽지 않는다
 _POWER_NUM = r"(\d+(?:\.\d+)?)\s*억\s*(?:(\d+)\s*(천만|천|만)?)?|(\d+)\s*(천만|만)"
-_POWER = re.compile(r"전투력\s*(?:을|를|은|는|이|가|목표|목표는|목표가)?\s*(?:" + _POWER_NUM + r")"
-                    r"|(?:" + _POWER_NUM + r")\s*(?:이|가|을|를|까지|정도)?\s*(?:목표|찍|만들|달성)")
+# 목표는 목표·찍·까지 같은 말이 있어야 한다 — '지금 전투력 1억 2000'은 목표가 아니라 지금 값(2026-12-06: 넥슨 스탯창 전투력은
+# 지금 낀 프리셋 값이라 계산 기준인 보스 세팅과 다를 수 있다 — 사용자가 말한 지금 전투력이 있으면 그걸 쓴다)
+_CUE = r"\s*(?:이|가|을|를|정도)?\s*(?:까지|목표|찍|만들|달성|넘기|넘게)"
+_POWER = re.compile(r"전투력\s*(?:목표|목표는|목표가)\s*(?:" + _POWER_NUM + r")"
+                    r"|목표\s*(?:는|가)?\s*전투력\s*(?:은|는|이|가)?\s*(?:" + _POWER_NUM + r")"
+                    r"|전투력\s*(?:을|를|은|는|이|가)?\s*(?:" + _POWER_NUM + r")" + _CUE +
+                    r"|(?:" + _POWER_NUM + r")" + _CUE.replace("까지|", ""))
+_POWER_NOW = re.compile(r"(?:지금|현재|내|제)\s*전투력\s*(?:은|는|이|가)?\s*(?:" + _POWER_NUM + r")")
 _KIND = {"장비": "equipment", "하이퍼": "hyper", "어빌": "ability", "어빌리티": "ability", None: "equipment"}
 _KIND_KO = {"equipment": "장비", "hyper": "하이퍼", "ability": "어빌리티"}
 _DIFFS = ("이지", "노멀", "하드", "카오스", "익스트림")
@@ -51,6 +57,8 @@ class Conditions:
     active_preset: bool = False             # '지금 낀 세팅' — 적용 중인 프리셋으로
     power_target: int | None = None         # 목표 전투력
     power_said: str | None = None
+    power_now: int | None = None            # 사용자가 말한 지금 전투력(넥슨 스탯창 값보다 먼저 쓴다)
+    power_now_said: str | None = None
     ambiguous: str | None = None            # 정하지 못한 조건 — 모델이 사용자에게 묻는다
     ambiguous_last: bool = False            # 그 조건이 마지막 사용자 글에서 생겼는지(그때는 모델을 부르지 않고 바로 묻는다)
     pending_boss: str | None = None         # 정하지 못한 보스 이름 — 다음 글의 '2페'·'하드'만으로 정한다
@@ -70,6 +78,8 @@ class Conditions:
             said.append(f"솔 에르다 조각 1개 {self.fragment_price / 1e4:g}만 메소(fragment_price={int(self.fragment_price)})")
         if self.power_target is not None:
             said.append(f"목표 전투력 {self.power_said}(target_roadmap의 target_power={self.power_target})")
+        if self.power_now is not None:
+            said.append(f"지금 전투력 {self.power_now_said}(목표 전투력 계산의 기준)")
         if self.active_preset:
             said.append("프리셋은 지금 적용 중인 것으로(캐릭터 도구가 그 프리셋만 계산한다)")
         elif self.preset:
@@ -112,14 +122,28 @@ def power_of(text: str) -> tuple[int, str] | None:
     """사용자 글의 목표 전투력(마지막 것). 메소 예산으로 읽힌 금액이면 전투력이 아니다."""
     found = None
     for m in _POWER.finditer(text):
-        groups = m.groups()[:5] if any(m.groups()[:5]) else m.groups()[5:]
-        value = _power_value(groups)
+        g = m.groups()
+        value = _power_value(next(g[i:i + 5] for i in range(0, len(g), 5) if any(g[i:i + 5])))
         if value and value >= 10**6:
             span = m.group(0)
             if budget_of(span + text[m.end():m.end() + 12]) and "전투력" not in span:
                 continue
-            eok, man = value // 10**8, value % 10**8 // 10**4
-            found = (value, " ".join(p for p in (f"{eok}억" if eok else "", f"{man}만" if man else "") if p))
+            found = (value, _power_said(value))
+    return found
+
+
+def _power_said(value: int) -> str:
+    eok, man = value // 10**8, value % 10**8 // 10**4
+    return " ".join(p for p in (f"{eok}억" if eok else "", f"{man}만" if man else "") if p)
+
+
+def power_now_of(text: str) -> tuple[int, str] | None:
+    """사용자가 말한 지금 전투력('지금 전투력 1억 2000') — 마지막 것."""
+    found = None
+    for m in _POWER_NOW.finditer(text):
+        value = _power_value(m.groups())
+        if value and value >= 10**6:
+            found = (value, _power_said(value))
     return found
 
 
@@ -199,6 +223,9 @@ def read(messages: list[dict]) -> Conditions:
         power = power_of(body)
         if power:
             c.power_target, c.power_said = power
+        now = power_now_of(body)
+        if now:
+            c.power_now, c.power_now_said = now
         for m in _ERDA.finditer(body):
             c.erda = int(m.group(1))
         for m in _FRAGMENT.finditer(body):

@@ -431,6 +431,12 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
             for k in [k for k, (_, until) in power_vals.items() if until < clock()]:
                 del power_vals[k]
 
+    def cached_power(name: str, equipment: int, hyper: int, ability: int) -> dict | None:
+        """이미 찾아 둔 세팅 전투력만(AI 목표 전투력용, 2026-12-06) — 넥슨을 새로 부르지 않는다."""
+        with power_lock:
+            hit = power_vals.get((name.casefold(), equipment, hyper, ability))
+        return hit[0] if hit and hit[1] >= clock() and hit[0].get("status") == "found" else None
+
     @app.get("/api/character/{name}/setting-power")
     def setting_power(name: str, equipment: int = Query(..., ge=1, le=3), hyper: int = Query(..., ge=1, le=3),
                       ability: int = Query(..., ge=1, le=3)):
@@ -690,7 +696,7 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
                 yield {"type": "done", "unverified_numbers": []}
                 return
             yield from run_agent(agent_client, ToolBox(lambda name, date=None: load(name, date), market=prices.rows,
-                                                      refresh=_agent_refresh if is_admin else None), messages,
+                                                      refresh=_agent_refresh if is_admin else None, power=cached_power), messages,
                                  on_usage=usage.add, max_tokens=None if is_admin else agent_public_request_tokens,
                                  max_turns=8 if is_admin else 6, exclude_tools=() if is_admin else ("refresh_market",),
                                  tracer=agent_tracer, trace_user="admin" if is_admin else who,
