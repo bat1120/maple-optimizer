@@ -214,7 +214,8 @@ def test_target_roadmap_turns_a_power_target_into_a_gain_at_zero_defense_and_sta
     assert p["current_power"] == 72_267_618 and p["current_power_text"] == "7226만" and p["target_power_text"] == "8000만"
     assert "넥슨 스탯창" in p["current_power_source"]
     assert p["target_gain_pct"] == round((80_000_000 / 72_267_618 - 1) * 100, 2)
-    assert "전투력을 계산하지 않는다" in p["assumption"] and "HEXA 스킬 코어" in p["assumption"]
+    # 2026-12-07 사용자: '인게임에서 보여 주는 전투력으로 맞추자' — 가정은 실측으로 맞춘 전투력 공식
+    assert "전투력 공식" in p["assumption"] and "HEXA 스킬 코어" in p["assumption"]
     same = worn.run("target_roadmap", {"name": "레테", "target_gain_pct": (80_000_000 / 72_267_618 - 1) * 100, "boss_defense": 0})
     assert [s.get("name") for s in r["steps"]] == [s.get("name") for s in same["steps"]]
     assert r["steps"] and r["final_ratio"] == same["final_ratio"]
@@ -223,25 +224,41 @@ def test_target_roadmap_turns_a_power_target_into_a_gain_at_zero_defense_and_sta
     assert "11배" in worn.run("target_roadmap", {"name": "레테", "target_power": 10**10})["error"]
 
 
+def _power_value(snap, setting):
+    """인게임 전투력 공식 값을 테스트에서 따로 계산한다: 최대 스탯공격력 ÷ (1+데미지) × (1+데미지+보공) × (1.35+크뎀)."""
+    from engine.stats.evaluate import predict_setting
+    from engine.stats.formula import stat_attack_max
+    from engine.stats.jobs import job_profile
+    from engine.stats.residual import preset_items
+    from server import service
+    f = predict_setting(snap, setting, service.CATALOG)
+    sa = stat_attack_max(f, job_profile(snap.character_class), preset_items(snap, setting.equipment)["무기"].part)
+    return sa / (1 + f.dmg / 100) * (1 + (f.dmg + f.boss) / 100) * (1.35 + f.cd / 100)
+
+
 def test_power_target_uses_the_power_of_the_setting_the_plan_is_built_on():
     """2026-12-06 운영: 다른 프리셋을 낀 캐릭터의 스탯창 전투력(5361만)을 보스 세팅 전투력으로 썼다 — 출처가 맞을 때만 쓴다."""
     load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
-    # 2026-12-06 사용자: 알려 주질 않으니 답답하다 — 되묻지 않고 두 세팅의 방어율 0 실딜 비율로 추정한다
-    from engine.stats.evaluate import evaluate_setting, rank_settings
+    # 2026-12-06 사용자: 알려 주질 않으니 답답하다 — 되묻지 않고 추정한다. 2026-12-07 사용자: '인게임에서 보여 주는 전투력으로 맞추자' —
+    # 두 세팅의 전투력 공식 값 비율(실딜이 아니라)
+    from engine.stats.evaluate import rank_settings
     from server import service
     snap, b0 = load("레테"), service.boss(0.0)
     best = rank_settings(snap, b0, service.CATALOG)[0][0]
-    ratio = evaluate_setting(snap, best, b0, service.CATALOG) / evaluate_setting(snap, snap.active_setting, b0, service.CATALOG)
+    ratio = _power_value(snap, best) / _power_value(snap, snap.active_setting)
     est = ToolBox(load, market=lambda: []).run("target_roadmap", {"name": "레테", "target_power": 80_000_000})["power"]
     assert est["current_power"] == int(72_267_618 * ratio) and ratio != 1
-    assert est["current_power_source"].startswith("추정") and "장비2·하이퍼3·어빌2" in est["current_power_source"]
+    assert est["current_power_source"].startswith("오늘 추정") and "장비2·하이퍼3·어빌2" in est["current_power_source"]
+    assert est["current_power"] == service.power_estimate(snap, best)
     assert "7226만은 지금 낀 세팅(장비1·하이퍼1·어빌1)" in est["current_power_source"]
     asked = []
     def power(name, eq, hy, ab):
         asked.append((eq, hy, ab))
         return {"status": "found", "value": 76_000_000, "date": "2026-12-01"}
     found = ToolBox(load, market=lambda: [], power=power).run("target_roadmap", {"name": "레테", "target_power": 80_000_000})["power"]
-    assert asked == [(2, 3, 2)] and found["current_power"] == 76_000_000 and "2026-12-01" in found["current_power_source"]
+    # 2026-12-07 사용자: '전투력도 오늘 거에서 나와야지' — 예전 날의 기록(그 뒤 오른 스펙이 빠진 값)은 참고로만, 숫자는 오늘 추정
+    assert asked == [(2, 3, 2)] and found["current_power"] == est["current_power"]
+    assert "2026-12-01의 게임 기록은 7600만(그 뒤 오른 스펙은 빠진 값)" in found["current_power_source"]
     said = ToolBox(load, market=lambda: [], power=power)
     said.conditions = read([{"role": "user", "content": "지금 전투력 7800만인데 8000만이 목표"}])
     assert said.conditions.power_target == 80_000_000 and said.conditions.power_now == 78_000_000
@@ -266,3 +283,40 @@ def test_target_roadmap_says_whether_the_target_is_reached_and_keeps_the_plan_sh
     ends = far["end_state"]
     assert len({(e["slot"], e["name"]) for e in ends}) == len(ends) and all(e["do"] for e in ends)
     assert any(e["do"].endswith("성") or "성 + 잠재" in e["do"] for e in ends)
+
+
+def test_settings_best_carries_todays_power_estimate_for_the_boss_setting():
+    """2026-12-07 사용자: '검색하면 그 캐릭 정보를 다 불러오잖아 — 전투력도 오늘 거에서 나와야지'. 화면 큰 숫자와 AI 목표 전투력이 같은 값."""
+    from server import service
+    snap = snapshot(bundle("레테"))
+    s = service.settings(snap, 300.0)
+    top = service.Setting(**s["best"]["setting"])
+    want = int(snap.final.combat_power * _power_value(snap, top) / _power_value(snap, snap.active_setting))
+    assert s["best"]["power_estimate"] == want and want != snap.final.combat_power
+    assert service.power_estimate(snap, snap.active_setting) is None                   # 지금 낀 세팅이면 넥슨 값 그대로
+
+
+def test_combat_power_formula_tracks_the_in_game_power_across_settings():
+    """2026-12-07 사용자: '전투력 기준을 제대로 — 인게임에서 보여 주는 전투력으로'. 같은 캐릭터가 보스 세팅·사냥 세팅을 끼고 받은
+    넥슨 전투력(1억 1959만 · 7226만)의 비가 공식 값의 비와 2% 안에서 맞는다 — 넥슨 값 하나에 공식 비율을 곱하는 추정의 근거."""
+    from helpers import pair_bundle
+    from engine.stats.formula import combat_power_index
+    from engine.stats.jobs import job_profile
+    from engine.stats.residual import preset_items
+
+    def both(name):
+        s = snapshot(pair_bundle(name))
+        weapon = preset_items(s, s.active_setting.equipment)["무기"].part
+        return s.final.combat_power, combat_power_index(s.final, job_profile(s.character_class), weapon)
+    (boss_cp, boss_f), (hunt_cp, hunt_f) = both("레테_boss"), both("레테_hunt2")
+    assert boss_cp != hunt_cp
+    assert abs((boss_cp / hunt_cp) / (boss_f / hunt_f) - 1) < 0.02
+
+
+def test_power_target_plan_measures_steps_in_combat_power_not_boss_damage():
+    """전투력 목표 계획은 단계 효과를 전투력 공식으로 잰다 — 방무만 올리는 단계는 전투력을 안 올려 계획에 들어가지 않는다."""
+    load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
+    r = ToolBox(load, market=lambda: []).run("target_roadmap", {"name": "레테", "target_power": 150_000_000})
+    assert "전투력 공식" in r["power"]["assumption"] and r["result"].count("전투력 +") == 1
+    for st in r["steps"] + [x for v in (r.get("by_item") or []) for x in ([v] if isinstance(v, dict) else [])]:
+        assert "방어율 무시" not in str(st.get("target", "")), st

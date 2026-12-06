@@ -1,6 +1,7 @@
 """세팅·교체 평가: 스냅샷을 활성 세팅으로 보정하고, 다른 세팅·교체를 보스 실딜 지수로 비교한다."""
 import itertools
 
+from engine.stats.formula import combat_power_index
 from engine.stats.force import character_force, force_mult, region_damage
 from engine.stats.jobs import job_profile
 from engine.stats.metrics import BossProfile, boss_index
@@ -81,6 +82,14 @@ class Evaluator:
         if extra:
             src = Sources(src.pct + extra.get("pct", StatBlock()), src.nopct + extra.get("nopct", StatBlock()), src.excluded)
         return predict(self._cal, src).ied
+
+    def power(self, items: dict[str, Item], extra: dict | None = None) -> float:
+        """인게임 전투력에 비례하는 값(engine/stats/formula.combat_power_index) — 목표 전투력 계획의 효율을 실딜이 아니라 이걸로 잰다.
+        extra는 index와 같은 모양이지만 포스·지역 데미지는 전투력에 안 들어가 보지 않는다."""
+        src = sources_for(self.snap, self.setting, self.catalog, items)
+        if extra:
+            src = Sources(src.pct + extra.get("pct", StatBlock()), src.nopct + extra.get("nopct", StatBlock()), src.excluded)
+        return combat_power_index(predict(self._cal, src), self._job, items["무기"].part)
 
     def index(self, items: dict[str, Item], extra: dict | None = None) -> float:
         """extra: 장비 밖 스탯 변화 {'pct': StatBlock, 'nopct': StatBlock}(예: HEXA 스탯 바꾸기)

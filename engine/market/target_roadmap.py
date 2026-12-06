@@ -56,8 +56,10 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                    budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
                    chaos: bool = False, trace_price: float | None = None, spread: bool = False,
                    hexa_cores: bool = True, erda: int | None = None, rescroll: bool = False,
-                   recube: bool = False) -> dict:
-    """keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
+                   recube: bool = False, metric: str = "boss") -> dict:
+    """metric: "boss"(보스 실딜 지수, 기본) 또는 "power"(인게임 전투력 — engine/stats/formula.combat_power_index, 2026-12-07 사용자:
+    '인게임에서 보여 주는 전투력으로 맞추자'). 전투력 목표면 방무·크확·포스·지역 데미지처럼 전투력에 안 잡히는 변화는 효과 0으로 잰다.
+    keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
     넥슨 스탯창 크확에는 직업 스킬 크확이 빠져 있어 여유분을 알 수 없다(2026-10-09)."""
     events = events or Events()
     need = target_ratio / current_ratio if current_ratio > 0 else float("inf")
@@ -88,7 +90,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         h = hexa if hx is None else hx
         e["pct"] = e.get("pct", StatBlock()) + h["pct"]
         e["nopct"] = e.get("nopct", StatBlock()) + h["nopct"]
-        return pl.ev.index({s: _valued(it, pl.mains, pl.per_sec) for s, it in (raw if items is None else items).items()}, e)
+        measure = pl.ev.power if metric == "power" else pl.ev.index
+        return measure({s: _valued(it, pl.mains, pl.per_sec) for s, it in (raw if items is None else items).items()}, e)
 
     base = index_of()
 
@@ -117,6 +120,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         elif p["path"] == "HEXA 코어":
             continue  # 아래 core_candidate가 코어마다 여러 레벨을 견준다(2026-12-06 사용자: 헥사 스킬 강화는 적용 안 되어 있어?)
         elif p["path"] == "HEXA 스탯":
+            if metric == "power" and p.get("target_level") is None:
+                continue  # '강화 계속'은 분포 평균 실딜 배율이라 전투력으로 다시 잴 수 없다 — 초기화 경로만 견준다
             key = ("HEXA 스탯", p["core"])
         elif p["path"] == "추옵" and flames:
             key = ("추옵", p["slot"])

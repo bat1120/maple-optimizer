@@ -64,3 +64,13 @@ def stat_attack_max(final: FinalStats, job: JobProfile, weapon_part: str) -> flo
     attack = final.matk if job.attack == "MATK" else final.atk
     return (stat_value(final, job) * attack * (1 + final.dmg / 100) * (1 + final.fd / 100)
             * weapon_constant(weapon_part, job.name))
+
+
+def combat_power_index(final: FinalStats, job: JobProfile, weapon_part: str) -> float:
+    """인게임 스탯창 전투력에 비례하는 값(2026-12-07 사용자: '인게임에서 보여 주는 전투력으로 맞추자').
+    = 최대 스탯공격력 ÷ (1 + 데미지) × (1 + 데미지 + 보공) × (1.35 + 크뎀) — 방무·크확·포스·지역 데미지·스킬 최종뎀은 안 들어간다.
+    넥슨이 공식을 공개하지 않아 실측으로 맞춘 식이다: 같은 날 넥슨 전투력 ÷ 이 값이 제논 3명(5360만~2억 5158만) 0.2325·0.2372·0.2436
+    (변동계수 2.5%), 레테 여러 날 0.2135~0.2223(1.2%)로 직업마다 거의 일정했다. 크확을 넣거나 최종뎀으로 나누면 더 흩어졌다.
+    직업 상수는 모르니 절대값이 아니라 비율(이 값 ÷ 지금 값 × 넥슨 전투력)로만 쓴다."""
+    return (stat_attack_max(final, job, weapon_part) / (1 + final.dmg / 100) * (1 + (final.dmg + final.boss) / 100)
+            * (1.35 + final.cd / 100))

@@ -230,8 +230,9 @@ def _meso_texts(amounts: dict) -> dict:
     return {k: service.meso_text(v) for k, v in amounts.items()}
 
 
-POWER_ASSUMPTION = ("우리 엔진은 전투력을 계산하지 않는다 — 전투력이 방어율 0 기준 실딜과 같은 비율로 오른다고 보고 목표를 바꿨다. "
-                    "전투력에는 HEXA 스킬 코어(마스터리·강화) 레벨이 안 잡혀 그 단계는 인게임 전투력을 거의 올리지 않는다")
+POWER_ASSUMPTION = ("전투력 공식(넥슨 비공개라 실측으로 맞춘 식): 최대 스탯공격력 ÷ (1+데미지) × (1+데미지+보공) × (1.35+크뎀) — "
+                    "같은 날 넥슨 전투력과 이 값의 비가 직업마다 거의 일정했다(제논 3명 변동계수 2.5%). 단계 효과는 이 값의 증가율로 쟀고, "
+                    "방무·크확·포스·지역 데미지는 전투력에 안 들어가 0으로 잡았다. 전투력에는 HEXA 스킬 코어(마스터리·강화) 레벨이 안 잡혀 그 단계는 인게임 전투력을 거의 올리지 않는다")
 _PRESET_KO = (("equipment", "장비"), ("hyper", "하이퍼"), ("ability", "어빌"))
 # 2026-12-06 사용자: '목표 전투력에 어떻게 도달하는지 알려 주질 않으니 답답하다' — 화면 기본 120단계에서 끊기면 목표까지의 길이 안 보인다.
 # 400단계(한 성·한 레벨씩)면 실측 캐릭터의 +116% 목표가 161단계에 닿는다(4초). 이만큼 쌓고 멈췄으면 할 일이 더 남아 있을 수 있다
@@ -517,7 +518,7 @@ class ToolBox:
                 return {"power": power | {"reached": True}, "note": "지금 전투력이 이미 목표 이상이다"}
             target_gain_pct = (target_power / current - 1) * 100
             power["target_gain_pct"] = round(target_gain_pct, 2)
-            boss_defense = 0.0                       # 전투력은 방어율·방무를 보지 않는다 — 방어율 0 실딜로 맞춘다
+            boss_defense = 0.0                       # 전투력은 방어율·방무를 보지 않는다 — 세팅은 방어율 0 보스 기준으로 고른다
         if not isinstance(target_gain_pct, (int, float)) or isinstance(target_gain_pct, bool) or not 0 < target_gain_pct <= 1000:
             return {"error": "target_gain_pct는 0보다 크고 1000 이하인 숫자(%)" + (" — 목표 전투력이 지금의 11배를 넘는다" if power else "")}
         r = service.target_roadmap(snap, boss_defense, self._market() if self._market else None, 100.0,
@@ -528,7 +529,9 @@ class ToolBox:
                                    flames=True, chaos=True,   # 2026-12-06 사용자: 주문서·추옵까지 다 넣어야지 — 화면 예산 계획과 같은 후보
                                    trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price), spread=True,
                                    rescroll=True,   # 2026-12-06 사용자: 제논인데 STR작? — 싼 100% 한 스탯 작에 부위가 묶이지 않게
-                                   recube=True)     # 2026-12-06 사용자: 잠재는 에픽? — 싼 에픽 2줄에 부위가 묶이지 않게
+                                   recube=True,     # 2026-12-06 사용자: 잠재는 에픽? — 싼 에픽 2줄에 부위가 묶이지 않게
+                                   # 2026-12-07 사용자: '인게임에서 보여 주는 전투력으로 맞추자' — 전투력 목표면 효율을 전투력 공식으로 잰다
+                                   metric="power" if power else "boss")
         r.pop("scouter", None)
         steps = r.get("steps") or []
         # 2026-12-06 운영(전투력 목표): 120단계 6만 자를 받은 모델이 목표에 못 간 계획의 누적 비용을 '끝까지 934억'으로 답했다.
@@ -542,12 +545,13 @@ class ToolBox:
         work = _work_text(steps)
         r["end_state"] = _end_state(steps)
         r["end_state_notes"] = _end_state_notes(_final_scrolls(steps))
+        what = "전투력" if power else "실딜"
         if r.get("reached"):
-            r["result"] = f"목표 도달: {work} — 누적 {r.get('total_cost_text')}에 실딜 +{gain:.2f}%"
+            r["result"] = f"목표 도달: {work} — 누적 {r.get('total_cost_text')}에 {what} +{gain:.2f}%"
         else:
             why = (f"단계 한도({TARGET_MAX_STEPS}단계)에서 멈춰 계산하지 않은 할 일이 더 있을 수 있다" if len(steps) >= TARGET_MAX_STEPS
                    else "더 올릴 단계가 없다(경매장 구매·직작은 이 로드맵에 없다)")
-            r["result"] = (f"목표 못 감 — {work}(누적 {r.get('total_cost_text')})을 다 해도 실딜 +{gain:.2f}%까지(목표 +{target_gain_pct:.2f}%). "
+            r["result"] = (f"목표 못 감 — {work}(누적 {r.get('total_cost_text')})을 다 해도 {what} +{gain:.2f}%까지(목표 +{target_gain_pct:.2f}%). "
                            f"{why}. total_cost_text는 목표까지의 비용이 아니라 여기까지의 비용이다")
         if power:
             r["hexa_core_note"] = "HEXA 스킬 코어(마스터리·강화)는 인게임 전투력에 안 잡혀 전투력 목표 계획에서 뺐다 — 보스 실딜은 오르니 실딜 목표(target_gain_pct)로 물으면 들어간다"
@@ -569,19 +573,17 @@ class ToolBox:
         same = all(getattr(chosen, k) == getattr(worn, k) for k, _ in _PRESET_KO)
         if same and snap.final.combat_power:
             return snap.final.combat_power, f"넥슨 스탯창(지금 낀 세팅 {_presets_text(worn)} = 계산 기준 세팅)"
-        found = self._power(name, chosen.equipment, chosen.hyper, chosen.ability) if self._power else None
-        if found and found.get("value"):
-            return int(found["value"]), f"넥슨 기록에서 계산 기준 세팅({_presets_text(chosen)})을 끼고 있던 {found.get('date')}의 전투력"
         if not snap.final.combat_power:
             return None, "넥슨 기록에 지금 전투력이 없다 — 사용자에게 보스 세팅을 꼈을 때의 지금 전투력을 물어본다"
-        # 되묻지 않고 답한다(2026-12-06 사용자: 알려 주질 않으니 답답하다): 스탯창 전투력(지금 낀 세팅)에 두 세팅의 방어율 0 실딜 비율을
-        # 곱한다 — 목표 환산과 같은 가정(전투력 ∝ 방어율 0 실딜)이고, 추정이라고 출처에 적는다
-        from engine.stats.evaluate import evaluate_setting
-        b0 = service.boss(0.0)
-        est = snap.final.combat_power * evaluate_setting(snap, chosen, b0, service.CATALOG) / evaluate_setting(snap, worn, b0, service.CATALOG)
-        return int(est), (f"추정 — 넥슨 스탯창 전투력 {power_text(snap.final.combat_power)}은 지금 낀 세팅({_presets_text(worn)}) 값이라, "
-                          f"계산 기준 보스 세팅({_presets_text(chosen)})과의 실딜 비율(방어율 0)로 바꿨다. 사용자가 그 세팅의 실제 전투력을 "
-                          "말하면('지금 전투력 1억 2000') 그 값으로 다시 계산한다")
+        # 오늘 정보로(2026-12-07 사용자: '전투력도 오늘 거에서 나와야지'): 스탯창 전투력(지금 낀 세팅)에 두 세팅의 전투력 공식 값 비율을
+        # 곱한다 — 그 세팅을 끼고 있던 예전 날의 기록은 그 뒤 오른 스펙이 빠져(12월 1일 6470만 vs 오늘 7185만) 참고로만 적는다
+        est = service.power_estimate(snap, chosen)
+        found = self._power(name, chosen.equipment, chosen.hyper, chosen.ability) if self._power else None
+        old = (f" 참고: 그 세팅을 끼고 있던 {found.get('date')}의 게임 기록은 {power_text(found['value'])}(그 뒤 오른 스펙은 빠진 값)"
+               if found and found.get("value") else "")
+        return est, (f"오늘 추정 — 넥슨 스탯창 전투력 {power_text(snap.final.combat_power)}은 지금 낀 세팅({_presets_text(worn)}) 값이라, "
+                     f"계산 기준 보스 세팅({_presets_text(chosen)})과의 전투력 공식 값 비율(오늘 장비·스탯)로 바꿨다. 사용자가 그 세팅의 실제 전투력을 "
+                     "말하면('지금 전투력 1억 2000') 그 값으로 다시 계산한다." + old)
 
     def _budget_roadmap(self, name, budget=None, boss_defense=300.0, fragment_price=None, erda=None):
         if budget is not None and (not isinstance(budget, (int, float)) or isinstance(budget, bool)):

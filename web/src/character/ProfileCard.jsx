@@ -41,8 +41,14 @@ export default function ProfileCard({ name, summary, best = null, pending = fals
           {/* 2026-11-30 사용자: 큰 숫자는 '보스 세팅 전투력'이어야 한다(스탯공격력 1억 3,342만이 나와 있었다). 세팅별 전투력은 넥슨이 주지 않고
               공식으로 계산하면 실제 기록과 7~15% 어긋나서, 넥슨 기록에서 보스 세팅(장비·하이퍼·어빌 프리셋)을 끼고 있던 가장 최근 날의 전투력을 찾아 보여 준다.
               장비·하이퍼·어빌이 지금과 같으면 지금 기록 그대로. 최근 30일에 그런 날이 없을 때만 스탯공격력(계산값)으로 남긴다 */}
+          {/* 2026-12-07 사용자: '검색하면 그 캐릭 정보를 다 불러오잖아 — 전투력도 오늘 거에서'. 그 세팅을 끼고 있던 예전 날의 기록은 그 뒤 오른 스펙이
+              빠진다(12월 1일 6470만 vs 오늘 7185만) — 오늘 낀 세팅의 전투력 × 두 세팅의 전투력 공식 값 비율(오늘 장비·스탯)을 크게, 예전 기록은 작게 */}
           {best && best.stat_attack != null && !same(best.setting, summary.active_setting) ? (
-            power?.status === "found" ? (
+            best.power_estimate ? (
+              <div className="kpi kpi-primary"><dt>전투력(보스 세팅)</dt><dd>{formatBig(best.power_estimate)}
+                <span className="kpi-sub">오늘 추정 — 지금 낀 세팅 기록 {formatBig(summary.combat_power_reference)} × 전투력 공식 비율(보스 세팅 ÷ 지금 세팅)
+                  {power?.status === "found" ? ` · ${dayText(power.date)} 실제 기록 ${formatBig(power.value)}` : ""}</span></dd></div>
+            ) : power?.status === "found" ? (
               <div className="kpi kpi-primary"><dt>전투력(보스 세팅)</dt><dd>{formatBig(power.value)}
                 <span className="kpi-sub">{dayText(power.date)} 보스 세팅일 때의 게임 기록이에요</span></dd></div>
             ) : power?.status === "none" ? (

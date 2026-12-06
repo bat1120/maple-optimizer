@@ -155,6 +155,28 @@ def free_breakdown(snap: CharacterSnapshot, top: Setting, b: BossProfile) -> lis
     return sorted(rows, key=lambda x: x["relative_to_active"], reverse=True)
 
 
+def power_estimate(snap: CharacterSnapshot, setting) -> int | None:
+    """그 세팅의 오늘 전투력 추정(2026-12-07 사용자: '검색하면 그 캐릭 정보를 다 불러오잖아 — 전투력도 오늘 거에서 나와야지',
+    '인게임에서 보여 주는 전투력으로 맞추자'). 넥슨은 지금 낀 세팅의 전투력 하나만 준다 — 그 값에 두 세팅의 전투력 공식 값
+    (engine/stats/formula.combat_power_index, 오늘 장비·스탯으로 예측) 비율을 곱한다. 직업 상수는 비율에서 지워진다.
+    예전(2026-11-30)에는 그 세팅을 끼고 있던 가장 최근 날의 기록을 썼는데, 그 뒤에 오른 스펙이 빠졌다(행복누림공익: 12월 1일 6470만).
+    넥슨 전투력은 같은 날 스탯과 같이 움직이지 않을 때가 있다(11월 15~18일 전투력은 같은데 스공이 다름 — 마지막 갱신 값).
+    지금 낀 세팅과 같으면 None — 넥슨 값을 그대로 쓴다."""
+    from engine.stats.evaluate import predict_setting
+    from engine.stats.formula import combat_power_index
+    from engine.stats.residual import preset_items
+    setting = setting if isinstance(setting, Setting) else Setting(**setting)
+    worn = snap.active_setting
+    if not snap.final.combat_power or all(getattr(setting, k) == getattr(worn, k) for k in ("equipment", "hyper", "ability")):
+        return None
+    job = job_profile(snap.character_class)
+
+    def value(s):
+        return combat_power_index(predict_setting(snap, s, CATALOG), job, preset_items(snap, s.equipment)["무기"].part)
+    now = value(worn)
+    return int(snap.final.combat_power * value(setting) / now) if now > 0 else None
+
+
 def settings(snap: CharacterSnapshot, defense: float) -> dict:
     from engine.stats.evaluate import predict_setting
     from engine.stats.residual import preset_items
@@ -168,7 +190,7 @@ def settings(snap: CharacterSnapshot, defense: float) -> dict:
     top, top_index = ranked[0]
     pred = predict_setting(snap, top, CATALOG)
     weapon = preset_items(snap, top.equipment)["무기"].part
-    best = {"setting": asdict(top), "stat_attack": stat_attack_max(pred, job, weapon),
+    best = {"setting": asdict(top), "stat_attack": stat_attack_max(pred, job, weapon), "power_estimate": power_estimate(snap, top),
             "final": {"stats": pred.stats, "atk": pred.atk, "matk": pred.matk, "dmg": pred.dmg, "boss": pred.boss,
                       "fd": pred.fd, "cd": pred.cd, "ied": pred.ied}}
     from engine.market.consult import stars_for
@@ -448,7 +470,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                    target_ratio: float, events=None, budget: float | None = None, flames: bool = False,
                    max_steps: int = 120, prefer: tuple | None = None, chaos: bool = False, trace_price: float | None = None,
                    spread: bool = False, hexa_cores: bool = True, erda: int | None = None, rescroll: bool = False,
-                   recube: bool = False) -> dict:
+                   recube: bool = False, metric: str = "boss") -> dict:
     """목표 배율 로드맵 + 사람이 읽는 장비 변화량(변화량 복사: 큐브·스타포스·HEXA 스탯·심볼. HEXA 코어는 칸이 없어 빠진다)."""
     from engine.market.events import Events
     from engine.market.hexa_paths import _block, _lines
@@ -461,7 +483,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     chosen = rank_settings(snap, b, CATALOG)[0][0]
     r = build(snap, chosen, b, CATALOG, events, observed or [], current_ratio, target_ratio, max_steps=max_steps, budget=budget, flames=flames,
               prefer=prefer, chaos=chaos, trace_price=trace_price, spread=spread, hexa_cores=hexa_cores, erda=erda,
-              rescroll=rescroll, recube=recube)
+              rescroll=rescroll, recube=recube, metric=metric)
     job = job_profile(snap.character_class)
     extra = None
     for core in snap.hexa_stat:
