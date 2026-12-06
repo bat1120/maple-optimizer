@@ -247,3 +247,10 @@ def test_target_roadmap_says_whether_the_target_is_reached_and_keeps_the_plan_sh
     assert all("end_ratio_after" in g for g in far["by_item"]) and "equipment_steps" not in far
     near = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": 3})
     assert near["reached"] is True and near["result"].startswith("목표 도달")
+    # 2026-12-06 사용자: '173단계라는데 어떻게 173단계야' — 템 수로 먼저, 단계(한 성·한 레벨씩)는 뒤에
+    assert near["result"].startswith("목표 도달: 템 ") and f"단계로는 {len(near['steps'])}" in near["result"]
+    assert f"단계로는 {far['steps_total']}" in far["result"] and "부위" in far["result"]
+    # 2026-12-06 사용자: 마지막 단계에 어떤 템들이 있어야 되는지 — 부위마다 한 줄, 같은 부위의 스타포스·큐브는 합친다
+    ends = far["end_state"]
+    assert len({(e["slot"], e["name"]) for e in ends}) == len(ends) and all(e["do"] for e in ends)
+    assert any(e["do"].endswith("성") or "성 + 잠재" in e["do"] for e in ends)

@@ -61,7 +61,7 @@ TOOL_DEFS = [
      "input_schema": {"type": "object", "properties": {"name": _NAME, "boss_defense": {"type": "number"},
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
     {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
-                    "result 문장을 그대로 따른다 — '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
+                    "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 상태는 end_state(slot·name·do·cost_text)를 표로 보여 주고, '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(넣으면 HEXA 포함)"},
                                                        "boss_defense": _BOSS_DEF,
@@ -225,6 +225,35 @@ _PRESET_KO = (("equipment", "장비"), ("hyper", "하이퍼"), ("ability", "어�
 # 2026-12-06 사용자: '목표 전투력에 어떻게 도달하는지 알려 주질 않으니 답답하다' — 화면 기본 120단계에서 끊기면 목표까지의 길이 안 보인다.
 # 400단계(한 성·한 레벨씩)면 실측 캐릭터의 +116% 목표가 161단계에 닿는다(4초). 이만큼 쌓고 멈췄으면 할 일이 더 남아 있을 수 있다
 TARGET_MAX_STEPS = 400
+
+
+def _end_state(steps: list[dict]) -> list[dict]:
+    """계획을 다 했을 때 부위마다 할 일 한 줄(2026-12-06 사용자: 마지막 단계에 어떤 템들이 있어야 되는지 보여 달라).
+    스타포스는 처음→마지막 성, 큐브는 목표 잠재 줄, 심볼은 마지막 레벨 — 바뀌지 않는 부위는 없다(지금 그대로)."""
+    rows: dict = {}
+    for g in _by_item(steps):
+        row = rows.setdefault((g.get("slot"), g.get("name")), {"slot": g.get("slot"), "name": g.get("name"), "do": [], "_cost": []})
+        if g["path"] == "스타포스":
+            row["do"].append(f"{g.get('from_star')}→{g.get('to_star')}성")
+        elif g["path"] == "큐브":
+            row["do"].append("잠재 " + " / ".join(g.get("target") or []))
+        elif g["path"] == "심볼":
+            row["do"].append(f"{g.get('to_level')}레벨")
+        else:
+            row["do"].append(g["path"])
+        row["_cost"].append(g.get("cost_text"))
+    return [{"slot": x["slot"], "name": x["name"], "do": " + ".join(x["do"]), "cost_text": " + ".join(c for c in x["_cost"] if c)}
+            for x in rows.values()]
+
+
+def _work_text(steps: list[dict]) -> str:
+    """'템 30개(스타포스 14부위·심볼 6개·큐브 9부위·HEXA 1) · 한 성·한 레벨씩 센 단계로는 161'."""
+    seen: dict = {}
+    for s in steps:
+        seen.setdefault(s["path"], set()).add((s.get("slot"), s.get("name"), s.get("kind")))
+    unit = {"스타포스": "부위", "큐브": "부위", "심볼": "개"}
+    parts = [f"{path} {len(v)}{unit.get(path, '번')}" for path, v in seen.items()]
+    return f"템 {sum(len(v) for v in seen.values())}개({'·'.join(parts)}) · 한 성·한 레벨씩 센 단계로는 {len(steps)}"
 
 
 def _presets_text(setting) -> str:
@@ -435,12 +464,15 @@ class ToolBox:
             r["steps"], r["steps_total"], r["by_item"] = steps[:FIRST_STEPS], len(steps), _by_item(steps)
         r["steps"] = [{k: v for k, v in x.items() if k not in ("cost", "total_cost", "multiplier")} for x in r["steps"]]
         gain = r.get("final_ratio", 100.0) - 100.0
+        # 2026-12-06 사용자: '173단계라는데 어떻게 173단계야' — 단계는 한 성·한 레벨씩 센 것이라 할 일의 수가 아니다. 템 기준으로 먼저 말한다
+        work = _work_text(steps)
+        r["end_state"] = _end_state(steps)
         if r.get("reached"):
-            r["result"] = f"목표 도달: {len(steps)}단계(누적 {r.get('total_cost_text')})에 실딜 +{gain:.2f}%"
+            r["result"] = f"목표 도달: {work} — 누적 {r.get('total_cost_text')}에 실딜 +{gain:.2f}%"
         else:
             why = (f"단계 한도({TARGET_MAX_STEPS}단계)에서 멈춰 계산하지 않은 할 일이 더 있을 수 있다" if len(steps) >= TARGET_MAX_STEPS
                    else "더 올릴 단계가 없다(경매장 구매·직작은 이 로드맵에 없다)")
-            r["result"] = (f"목표 못 감 — {len(steps)}단계(누적 {r.get('total_cost_text')})를 다 해도 실딜 +{gain:.2f}%까지(목표 +{target_gain_pct:.2f}%). "
+            r["result"] = (f"목표 못 감 — {work}(누적 {r.get('total_cost_text')})을 다 해도 실딜 +{gain:.2f}%까지(목표 +{target_gain_pct:.2f}%). "
                            f"{why}. total_cost_text는 목표까지의 비용이 아니라 여기까지의 비용이다")
         if power:
             power["estimated_power_after"] = int(power["current_power"] * r.get("final_ratio", 100.0) / 100)
