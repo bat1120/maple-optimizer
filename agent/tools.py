@@ -199,7 +199,7 @@ def _by_item(steps: list[dict]) -> list[dict]:
         if g is None:
             g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "labels",
                                                   "mode", "slots", "attempts", "traces", "from_star", "from_level", "from_blank", "target_main",
-                                                  "pct", "stat", "trace_price")
+                                                  "pct", "stat", "trace_price", "white", "whites")
                                if s.get(k) is not None}
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
@@ -246,9 +246,12 @@ def _end_state(steps: list[dict]) -> list[dict]:
         elif g["path"] == "추옵":
             row["do"].append(f"추옵 재설정(주스탯 환산 {g['target_main']:.0f} 이상)" if g.get("target_main") else "추옵 재설정")
         elif g["path"] == "주흔작":
-            row["do"].append(f"주흔 {g.get('pct')}% {g.get('stat') or '공/마'}작 {g.get('slots')}칸(주흔 {g.get('traces'):,}개 × {g.get('trace_price'):g}메소)")
+            white = f" + 실패 칸은 순백으로 복구(평균 {g['whites']:.1f}장) — 전부 성공" if g.get("white") else ""
+            row["do"].append(f"주흔 {g.get('pct')}% {g.get('stat') or '공/마'}작 {g.get('slots')}칸{white}(주흔 {g.get('traces'):,}개 × {g.get('trace_price'):g}메소)")
+        elif g["path"] == "리턴작" and g.get("target") is None:
+            row["do"].append(f"놀긍 떡작 {g.get('slots')}칸(칸마다 놀긍 100% 한 장, 리턴 없이)" + (" — 아크 이노센트 후" if g.get("mode", "").startswith("아크") else ""))
         elif g["path"] == "리턴작":
-            row["do"].append(f"놀긍 리턴작 {g.get('mode') or ''} {g.get('slots') or ''}칸".replace("  ", " ").strip())
+            row["do"].append(f"놀긍 리턴작 공/마 {g.get('target')} 이상 {g.get('slots')}칸" + (" — 아크 이노센트 후" if g.get("mode", "").startswith("아크") else ""))
         elif g["path"] == "심볼":
             row["do"].append(f"{g.get('to_level')}레벨")
         else:
@@ -469,7 +472,7 @@ class ToolBox:
         r = service.target_roadmap(snap, boss_defense, self._market() if self._market else None, 100.0,
                                    100.0 + target_gain_pct, Events(fragment_price=fragment_price or 0.0), max_steps=TARGET_MAX_STEPS,
                                    flames=True, chaos=True,   # 2026-12-06 사용자: 주문서·추옵까지 다 넣어야지 — 화면 예산 계획과 같은 후보
-                                   trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price))
+                                   trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price), spread=True)
         r.pop("scouter", None)
         steps = r.get("steps") or []
         # 2026-12-06 운영(전투력 목표): 120단계 6만 자를 받은 모델이 목표에 못 간 계획의 누적 비용을 '끝까지 934억'으로 답했다.

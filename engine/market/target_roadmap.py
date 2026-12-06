@@ -23,7 +23,7 @@ from engine.enhance.starforce_stats import eligible, gain
 from engine.market.events import Events
 from engine.market.paths import upgrade_paths
 from engine.market.recommend import SWAP, _Planner, _valued
-from engine.market.scroll_paths import chaos_plans, chaos_setup, options as trace_options, with_stats
+from engine.market.scroll_paths import chaos_plans, chaos_setup, options as trace_options, spread_plan, white_options, with_stats
 from engine.market.hexa_paths import _block, _lines
 from engine.market.symbol_paths import extra_of, step as symbol_step
 from engine.stats import hexa as H
@@ -52,7 +52,7 @@ def apply_star(it, target: int):
 def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed, current_ratio: float,
                    target_ratio: float, max_steps: int = 120, keep_crit: bool = True,
                    budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
-                   chaos: bool = False, trace_price: float | None = None) -> dict:
+                   chaos: bool = False, trace_price: float | None = None, spread: bool = False) -> dict:
     """keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
     넥슨 스탯창 크확에는 직업 스킬 크확이 빠져 있어 여유분을 알 수 없다(2026-10-09)."""
     events = events or Events()
@@ -179,7 +179,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         if setup is None:
             return None
         now, best = index_of(), None
-        for o in chaos_plans(it, job):
+        sp = spread_plan(it, job) if spread else None        # 놀긍 떡작(리턴 없이 칸마다 한 장) — target None. 화면 계획은 아직 안 그린다
+        for o in chaos_plans(it, job) + ([sp] if sp else []):
             if budget is not None and out["total_cost"] + o["cost"] > budget:
                 continue
             d = (index_of({**raw, slot: o["item"]}) / now - 1) * 100
@@ -206,7 +207,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             return None
         it = raw[slot]
         now, best = index_of(), None
-        for o in trace_options(it, job.mains, job.attack):
+        for o in trace_options(it, job.mains, job.attack) + white_options(it, job.mains, job.attack):
             if not o["traces"]:
                 continue
             cost = o["traces"] * trace_price
@@ -218,7 +219,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 continue
             c = {"slot": slot, "path": "주흔작", "name": it.name, "pct": o["pct"], "stat": o["stat"], "slots": it.scroll_left,
                  "traces": o["traces"], "trace_price": trace_price, "cost": cost, "delta_pct": d, "per_100m": d / (cost / 1e8),
-                 "_item": new}
+                 "_item": new} | ({"white": True, "whites": o["whites"]} if o.get("white") else {})
             if best is None or c["per_100m"] > best["per_100m"]:
                 best = c
         return best

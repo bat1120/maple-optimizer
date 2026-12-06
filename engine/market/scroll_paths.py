@@ -190,6 +190,36 @@ def chaos_plans(it, job) -> list[dict]:
     return out
 
 
+def spread_plan(it, job) -> dict | None:
+    """놀긍 떡작(2026-12-06 사용자: 놀긍 떡작한다는 얘기도 있던 것 같은데 — 제논 등 중·저자본의 흔한 작): 칸마다 놀긍 100%를
+    한 장씩 바르고 리턴하지 않는다. 옵션마다 따로 평균(+1.78, 넥슨 확률 공개)만큼 오른다. 비용 = 칸 수 × 놀긍 메소."""
+    c = chaos_setup(it, job)
+    if c is None:
+        return None
+    n = c["n"]
+    add = {k: (_MEAN * (10 if k == "HP" else 1)) * n for k in c["keys"]}
+    return {"target": None, "attempts": float(n), "expected": add, "item": with_stats(c["start"], add), "cost": n * _C["meso_chaos"]}
+
+
+WHITE_TRACES = 20000   # 순백의 주문서 100%: 주흔 20,000개로 실패한 칸 1회 복구(넥슨 가이드 articles/374, 2026-12-06 열람)
+
+
+def white_options(it, mains, attack) -> list[dict]:
+    """주흔 + 순백(2026-12-06 사용자: 순백까지 넣어야지): 확률이 100% 미만인 주흔을 칸마다 성공할 때까지 — 실패하면 순백(주흔 20,000개)으로
+    그 칸을 되살린다. 칸마다 평균 1/p장 바르고 (1-p)/p번 복구 → 소모 주흔 = 칸 수 × (1회 소모/p + (1-p)/p × 20,000). 결과는 전부 성공."""
+    out = []
+    n = it.scroll_left
+    for o in options(it, mains, attack):
+        p = _D["rates"][str(o["pct"])]
+        if p >= 1 or not o["traces"] or n <= 0:
+            continue
+        per = o["traces"] / n
+        whites = n * (1 - p) / p
+        out.append({**o, "expected": dict(o["all_success"]), "white": True, "whites": whites,
+                    "traces": round(n * per / p + whites * WHITE_TRACES)})
+    return out
+
+
 def six_six_plan(it, job) -> dict | None:
     """'6/6 리턴작'(2026-12-05 사용자: 주스탯 6에 공/마 6) — 한 장마다 주스탯 +6·공/마 +6이 함께 나올 때까지 리턴.
     옵션은 따로 굴러 확률 = P(+6)². 주스탯이 여럿인 제논은 템에 있는 첫 주스탯 하나만 6으로 본다(나머지는 평균)."""

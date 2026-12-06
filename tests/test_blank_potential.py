@@ -103,3 +103,39 @@ def test_end_state_names_spell_traces():
               "trace_price": 2700.0, "cost": 10200 * 2700.0}]
     (row,) = _end_state(steps)
     assert row["do"] == "주흔 100% LUK작 12칸(주흔 10,200개 × 2700메소)" and row["cost_text"] == "2754만"
+
+
+def test_white_scroll_options_repeat_each_slot_until_it_succeeds():
+    """2026-12-06 사용자: 순백까지 넣어야지 — 순백 100% = 주흔 20,000개로 실패 칸 1회 복구(넥슨 가이드). 칸마다 평균 1/p장, (1-p)/p번 복구."""
+    from engine.market.scroll_paths import WHITE_TRACES, options, white_options
+    from engine.stats.jobs import job_profile
+    snap, setting = _with(snapshot(bundle("레테")), scroll_left=8, scroll_done=0, upgrade_slots=8)
+    it, job = _planner(snap, setting).raw[SLOT], job_profile(snap.character_class)
+    plain = {(o["pct"], o["stat"]): o for o in options(it, job.mains, job.attack)}
+    whites = white_options(it, job.mains, job.attack)
+    assert whites and all(o["pct"] < 100 for o in whites)
+    for o in whites:
+        base, p = plain[(o["pct"], o["stat"])], o["pct"] / 100
+        assert o["whites"] == 8 * (1 - p) / p
+        assert o["traces"] == round(base["traces"] / p + o["whites"] * WHITE_TRACES)
+        assert o["expected"] == base["all_success"]                       # 결과는 전부 성공(4번째 성공 공/마 +1 포함)
+
+
+def test_spread_plan_puts_one_chaos_scroll_on_every_slot():
+    """놀긍 떡작: 칸마다 100% 놀긍 한 장, 옵션마다 평균 +1.78(넥슨 확률 공개), 비용 = 칸 수 × 3억."""
+    from engine.market.scroll_paths import _MEAN, chaos_setup, spread_plan
+    from engine.stats.jobs import job_profile
+    snap, setting = _with(snapshot(bundle("레테")), scroll_left=8, scroll_done=0, upgrade_slots=8)
+    it, job = _planner(snap, setting).raw[SLOT], job_profile(snap.character_class)
+    c, sp = chaos_setup(it, job), spread_plan(it, job)
+    assert sp["target"] is None and sp["cost"] == 8 * 300_000_000
+    assert sp["expected"][job.attack] == _MEAN * 8 and set(sp["expected"]) == set(c["keys"])
+
+
+def test_end_state_names_white_and_spread():
+    steps = [{"path": "주흔작", "slot": "모자", "name": "모", "pct": 15, "stat": "올스탯", "slots": 8, "traces": 950_000,
+              "trace_price": 2700.0, "white": True, "whites": 45.33, "cost": 1},
+             {"path": "리턴작", "slot": "신발", "name": "신", "target": None, "slots": 8, "mode": "남은 칸", "cost": 1}]
+    a, b = _end_state(steps)
+    assert a["do"] == "주흔 15% 올스탯작 8칸 + 실패 칸은 순백으로 복구(평균 45.3장) — 전부 성공(주흔 950,000개 × 2700메소)"
+    assert b["do"] == "놀긍 떡작 8칸(칸마다 놀긍 100% 한 장, 리턴 없이)"
