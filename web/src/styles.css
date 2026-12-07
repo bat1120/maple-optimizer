@@ -225,6 +225,46 @@ ul.bullets { margin: 0; padding-left: 18px; line-height: 1.7; }
 .chat .answer ul, .chat .answer ol { margin: 4px 0; padding-left: 22px; }
 .chat .answer-heading { margin-top: var(--sp-2); }
 .chat .answer-table { overflow-x: auto; }
+/* AI 답변 줄 간격·표 — 2026-12-07 사용자: 'AI 답변도 가독성 좋게' */
+.chat .answer { line-height: 1.65; }
+.chat .answer > p:first-child { font-size: var(--fs-md); font-weight: 600; }
+.chat .answer li + li { margin-top: 2px; }
+.chat .answer-table table { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.chat .answer-table td { vertical-align: top; }
+.chat .answer-table tbody tr:nth-child(even) td { background: var(--surface-2); }
+/* 계획 카드(ui/PlanCard.jsx) — 도구 결과 JSON을 그대로 그린다 */
+.plan-card { margin: var(--sp-2) 0; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--surface); }
+.plan-card-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-md); }
+.plan-card-status { padding: 1px 10px; border-radius: 999px; font-size: var(--fs-xs); font-weight: 700; background: var(--surface-3); color: var(--text-2); }
+.plan-card-reached .plan-card-status { background: var(--accent-soft); color: var(--accent); }
+.plan-card-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--sp-2); margin: var(--sp-3) 0 var(--sp-2); }
+.plan-card-kpis > div { padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.plan-card-kpis dt { font-size: var(--fs-xs); color: var(--muted); }
+.plan-card-kpis dd { margin: 2px 0 0; font-weight: 800; font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+.plan-card-work { margin: 0 0 var(--sp-2); }
+.plan-card-rows { list-style: none; margin: 0; padding: 0; }
+.plan-card-rows > li { padding: 10px 0; border-top: 1px solid var(--line); }
+.plan-card-item { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; column-gap: var(--sp-2); }
+.plan-card-slot { font-weight: 800; }
+.plan-card-name { color: var(--text-2); font-size: var(--fs-sm); }
+.plan-card-cost { grid-column: 3; font-weight: 700; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chat .plan-card-do { list-style: none; margin: 4px 0 0; padding-left: 0; font-size: var(--fs-sm); line-height: 1.55; }
+.chat .plan-card-do > li { display: flex; align-items: baseline; gap: var(--sp-3); padding: 1px 0 1px 14px; position: relative; }
+.chat .plan-card-do > li::before { content: ""; position: absolute; left: 3px; top: 0.7em; width: 5px; height: 5px; border-radius: 50%; background: var(--line-strong); }
+.chat .plan-card-do > li > span:first-child { flex: 1; min-width: 0; }
+.plan-card-do-cost { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 600px) {
+  .plan-card { padding: var(--sp-3); }
+  .plan-card-item { grid-template-columns: 1fr auto; }
+  .plan-card-name { grid-column: 1 / -1; grid-row: 2; }
+  .plan-card-cost { grid-column: 2; grid-row: 1; }
+}
+.plan-card-more { margin-top: 2px; }
+.plan-card-more > summary { cursor: pointer; padding: 8px 0; font-size: var(--fs-sm); font-weight: 700; color: var(--accent); border-top: 1px solid var(--line); }
+.plan-card-notes { margin-top: var(--sp-2); font-size: var(--fs-sm); }
+.plan-card-notes > summary { cursor: pointer; color: var(--muted); }
+.chat .plan-card-notes ul { margin: 4px 0 0; padding-left: 18px; color: var(--text-2); }
 
 /* 빈·오류·로딩 */
 .empty-state { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-4); margin: var(--sp-3) 0;

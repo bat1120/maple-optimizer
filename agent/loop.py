@@ -29,7 +29,8 @@ SYSTEM = """메이플스토리(KMS) 장비 최적화 사이트의 상담 도우�
 - 예산을 알면 그 안에서 어디까지 오르는지 보여 준다. 예산을 모르면 효율 순서로 답하고, 쓸 수 있는 메소를 알려 주면 거기에 맞춰 끊어 주겠다고 덧붙인다.
 - 흐름은 추천 → 그 조건으로 경매장 검색 → 화면 공유로 읽은 매물을 실제 실딜로 평가다. 지금 사용자가 어느 단계인지 보고 다음 단계로 이끈다.
 - 장비 이야기는 보스 세팅 기준이다. 도구가 보스 실딜 최적 세팅으로 계산하며, 지금 낀 세팅이 사냥용인 것은 흔한 일이다.
-- 한국어로, 결론 먼저, 근거 수치는 짧게(여러 항목은 표, %는 소수 둘째 자리까지 — 억당 효율은 per_100m_text 그대로)."""
+- 한국어로, 결론 먼저, 근거 수치는 짧게(여러 항목은 표, %는 소수 둘째 자리까지 — 억당 효율은 per_100m_text 그대로).
+- 읽기 쉽게: 첫 줄은 결론 한 문장, 그 아래는 짧은 목록이나 표 하나. 문단은 두 문장을 넘기지 않고, 강조(**)는 핵심 숫자에만. 도구 결과에 card_shown이 있으면 그 표는 화면에 이미 있다."""
 
 def context(messages: list[dict]) -> str:
     """질문마다 달라지는 사실은 프롬프트가 아니라 여기서 만든다: 조회한 캐릭터와 대화 조건(agent/conditions.py)."""
@@ -246,6 +247,11 @@ def _run(client, toolbox, messages, max_turns, on_usage, model, exclude_tools, t
                         t.update(output=out, **({"level": "ERROR", "status_message": str(out["error"])} if failed else {}))
                 seen += [args, out]
                 yield {"type": "tool_result", "name": call.name, "result": out}
+                # 계획 카드(2026-12-07 사용자: 'JSON 형식으로 뿌려 주던가'): 부위별 할 일 표를 모델이 옮겨 쓰지 않고 화면이 바로 그린다.
+                # 공개 사용자에게도 간다(app.py는 tool_result 본문만 뺀다)
+                cards = getattr(toolbox, "cards", None)
+                while cards:
+                    yield {"type": "card", "card": cards.pop(0)}
                 payload = json.dumps(out, ensure_ascii=False, default=str)
                 added += len(payload) // CHARS_PER_TOKEN
                 items.append({"type": "function_call_output", "call_id": call.call_id, "output": payload})

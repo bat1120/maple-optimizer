@@ -62,7 +62,7 @@ TOOL_DEFS = [
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
     {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
                     "HEXA 스킬 코어는 조각 값(기본 700만)으로 코어마다 몇 레벨까지 올릴지 고른다 — erda(가진 솔 에르다)를 넣으면 그 개수 안에서, 안 넣으면 한도 없이 고르고 erda_used(드는 솔 에르다)를 '이만큼 있을 때'라고 말한다. 목표 전투력(target_power)이면 코어는 전투력을 올리지 않아 빠진다(hexa_core_note). "
-                    "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 할 일은 end_state(slot·name·do·cost_text — 큐브의 '→ 등급 줄'은 띄울 목표이지 지금 상태가 아니다)를 표로 보여 주고(부위를 합치지 말고, do의 ' + ' 항목 — 스타포스·추옵·주흔/놀긍 작·잠재·에디 — 을 하나도 빼지 않는다. end_state_notes는 표 아래에 한 번), '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
+                    "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 할 일(end_state — 큐브의 '→ 등급 줄'은 띄울 목표이지 지금 상태가 아니다)은 화면 계획 카드에 표로 보이니 card_shown대로 답을 짧게 쓰고, '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(사용자가 말했을 때만, 기본 700만)"},
                                                        "erda": {"type": "integer", "description": "가진 솔 에르다 개수 — 사용자가 말했을 때만"},
@@ -194,7 +194,7 @@ def with_eff_text(value):
     return value
 
 
-def _by_item(steps: list[dict]) -> list[dict]:
+def _by_item(steps: list[dict], raw_cost: bool = False) -> list[dict]:
     """계획 단계를 템(경로·부위·이름·종류)마다 묶는다: 몇 성→몇 성(심볼은 레벨), 단계 수, 합친 비용, 그 템이 끝나는 단계 번호와
     그때까지의 누적 비용·누적 실딜. 처음 나온 순서대로."""
     groups: dict = {}
@@ -222,7 +222,7 @@ def _by_item(steps: list[dict]) -> list[dict]:
         cost = g.pop("_cost")
         if g["steps"] == 1:                                 # 한 단계짜리는 시작 = 끝(글자 수를 줄인다)
             del g["first_step"], g["steps"]
-        out.append(g | ({"cost_text": service.meso_text(cost)} if cost else {}))
+        out.append(g | ({"cost_text": service.meso_text(cost)} if cost else {}) | ({"cost": cost} if raw_cost else {}))
     return out
 
 
@@ -237,15 +237,20 @@ _PRESET_KO = (("equipment", "장비"), ("hyper", "하이퍼"), ("ability", "어�
 # 2026-12-06 사용자: '목표 전투력에 어떻게 도달하는지 알려 주질 않으니 답답하다' — 화면 기본 120단계에서 끊기면 목표까지의 길이 안 보인다.
 # 400단계(한 성·한 레벨씩)면 실측 캐릭터의 +116% 목표가 161단계에 닿는다(4초). 이만큼 쌓고 멈췄으면 할 일이 더 남아 있을 수 있다
 TARGET_MAX_STEPS = 400
+# 2026-12-07 사용자: 'AI 답변도 가독성 좋게 — JSON 형식으로 뿌려 주던가'. 부위별 할 일 표는 화면 카드(plan_card)가 그린다
+CARD_SHOWN = ("부위별 할 일 표(end_state)·합계·가정은 사용자 화면에 '계획 카드'로 이미 보인다 — 답에 표나 부위 목록을 다시 쓰지 않는다. "
+              "답은 ① 결론 한 문장(도달 여부·누적 비용) ② 먼저 할 일 2~3개(효율이 가장 높은 앞 단계, 한 줄씩) ③ 꼭 알아야 할 주의 1~2개만, "
+              "짧은 목록으로. 카드의 표를 보라고 한 번 말해도 된다")
 DEFAULT_TRACE_PRICE = service.PLAN_TRACE_PRICE    # 주문의 흔적 1개 메소(업그레이드 화면 계획과 같은 기본값), 대화에서 바꿀 수 있다
 
 
-def _end_state(steps: list[dict]) -> list[dict]:
+def _end_state(steps: list[dict], joined: bool = True) -> list[dict]:
     """계획을 다 했을 때 부위마다 할 일 한 줄(2026-12-06 사용자: 마지막 단계에 어떤 템들이 있어야 되는지 보여 달라).
     스타포스는 처음→마지막 성, 큐브는 목표 잠재 줄, 심볼은 마지막 레벨 — 바뀌지 않는 부위는 없다(지금 그대로)."""
     rows: dict = {}
-    for g in _by_item(_final_scrolls(steps)):
-        row = rows.setdefault((g.get("slot"), g.get("name")), {"slot": g.get("slot"), "name": g.get("name"), "do": [], "_cost": []})
+    for g in _by_item(_final_scrolls(steps), raw_cost=True):
+        row = rows.setdefault((g.get("slot"), g.get("name")), {"slot": g.get("slot"), "name": g.get("name"), "do": [], "_cost": [], "_raw": 0.0})
+        row["_raw"] += g.get("cost") or 0.0
         if g["path"] == "스타포스":
             row["do"].append(f"{g.get('from_star')}→{g.get('to_star')}성")
         elif g["path"] == "큐브":
@@ -270,8 +275,45 @@ def _end_state(steps: list[dict]) -> list[dict]:
         else:
             row["do"].append(g["path"])
         row["_cost"].append(g.get("cost_text"))
-    return [{"slot": x["slot"], "name": x["name"], "do": " + ".join(x["do"]), "cost_text": " + ".join(c for c in x["_cost"] if c)}
-            for x in rows.values()]
+    if joined:
+        return [{"slot": x["slot"], "name": x["name"], "do": " + ".join(x["do"]), "cost_text": " + ".join(c for c in x["_cost"] if c)}
+                for x in rows.values()]
+    # 화면 카드: 할 일마다 자기 비용을 옆에, 부위 합계는 따로(2026-12-07 화면 확인: 'A + B + C + D' 비용은 어느 일의 값인지 안 보였다)
+    return [{"slot": x["slot"], "name": x["name"], "do": [{"text": d, "cost_text": c} for d, c in zip(x["do"], x["_cost"])],
+             "cost_text": service.meso_text(x["_raw"]) if x["_raw"] else None} for x in rows.values()]
+
+
+def plan_card(kind: str, r: dict, steps: list[dict], power: dict | None = None) -> dict:
+    """화면에 바로 그리는 계획 카드(2026-12-07 사용자: 'AI 답변도 가독성 좋게 — JSON 형식으로 뿌려 주던가'). 부위별 할 일 표·합계·가정을
+    모델이 옮겨 적지 않고 도구 결과에서 그대로 보낸다 — 모델은 요약만 쓴다(옮기다 줄을 빼먹거나 숫자를 바꾸는 일이 없다)."""
+    final = _final_scrolls(steps)
+    kpis = []
+    if kind == "target":
+        if power:
+            kpis += [{"label": "지금 전투력(보스 세팅)", "value": power.get("current_power_text")},
+                     {"label": "목표 전투력", "value": power.get("target_power_text")}]
+            if power.get("estimated_power_after_text"):
+                kpis.append({"label": "계획 뒤 전투력", "value": power["estimated_power_after_text"].split("(")[0]})
+        gain = r.get("final_ratio", 100.0) - 100.0
+        kpis += [{"label": "누적 비용", "value": r.get("total_cost_text")},
+                 {"label": ("전투력" if power else "보스 실딜") + " 상승", "value": f"+{gain:.2f}%"}]
+        title = (f"목표 전투력 {power.get('target_power_text')}" if power else
+                 f"목표 실딜 +{r.get('target_ratio', 100.0) - r.get('current_ratio', 100.0):g}%") + " 계획"
+        status = "reached" if r.get("reached") else "short"
+    else:
+        kpis += [{"label": "예산", "value": r.get("budget_text")}, {"label": "쓰는 돈", "value": r.get("spent_text")},
+                 {"label": "보스 실딜 상승", "value": f"+{(r.get('gain_pct') or 0):.2f}%"}]
+        title, status = f"예산 {r.get('budget_text')} 계획", "budget"
+    notes = list(_end_state_notes(final))
+    if power:
+        notes.append(power.get("assumption") or "")
+        if power.get("current_power_source"):
+            notes.append("지금 전투력: " + power["current_power_source"])
+    if r.get("hexa_core_note"):
+        notes.append(r["hexa_core_note"])
+    return {"kind": kind, "title": title, "status": status, "summary": r.get("result"),
+            "kpis": [k for k in kpis if k.get("value")], "work": _work_text(steps) if steps else None,
+            "rows": _end_state(steps, joined=False), "notes": [n for n in notes if n]}
 
 
 def _end_state_notes(steps: list[dict]) -> list[str]:
@@ -346,6 +388,7 @@ class ToolBox:
         self._refresh = refresh  # 웹 경매장 검색(maple-auction-mcp)으로 관측 시세 갱신 — 일일 검색 한도 소진
         self._market = market  # 관측 시세(화면 분석으로 쌓인 매물 가격)
         self._refreshes = 0
+        self.cards: list[dict] = []  # 화면에 바로 그릴 계획 카드(plan_card) — loop가 도구를 부른 뒤 꺼내 보낸다
         self.conditions = None  # 대화 조건(agent/conditions.py) — 질문마다 loop가 넣는다. 보스를 골랐으면 방어율 대신 보스(요구 포스 포함)로 계산
 
     def _narrowed(self, name, date=None):
@@ -559,6 +602,8 @@ class ToolBox:
             power["estimated_power_after_text"] = power_text(power["estimated_power_after"]) + "(추정 — 가정 참고)"
             del power["estimated_power_after"]
             r["power"] = power
+        self.cards.append(plan_card("target", r, steps, power))
+        r["card_shown"] = CARD_SHOWN
         return r
 
     def _current_power(self, name, snap) -> tuple[int | None, str]:
@@ -608,6 +653,9 @@ class ToolBox:
         r["steps"] = [{k: v for k, v in x.items() if k != "cost"} for x in r["steps"]]
         if r.get("next_step"):
             r["next_step"] = {k: v for k, v in r["next_step"].items() if k != "cost"}
+        if steps:
+            self.cards.append(plan_card("budget", r, steps))
+            r["card_shown"] = CARD_SHOWN
         return r
 
     def _consult_best(self, name, budget=None, boss_defense=300.0, erda=None, fragment_price=None):

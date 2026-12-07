@@ -338,3 +338,41 @@ def test_efficiency_gets_a_short_text_the_model_can_quote():
     rows = r["steps"] + r["chaos"] + [x["six"] for x in r["chaos"] if x.get("six")]
     assert rows and all(x["per_100m_text"] == eff_text(x["per_100m"]) for x in rows)
     assert "per_100m_text" in SYSTEM
+
+
+def test_plan_tools_send_a_card_the_screen_draws_instead_of_the_model_copying_the_table():
+    """2026-12-07 사용자: 'AI 답변도 가독성 좋게 — JSON 형식으로 뿌려 주던가'. 부위별 할 일·합계·가정은 도구 결과에서 그대로 만든 카드로
+    화면에 가고(공개 사용자 포함 — app.py는 tool_result 본문만 뺀다), 모델에게는 표를 다시 쓰지 말라는 card_shown이 간다."""
+    from types import SimpleNamespace as NS
+    from agent.loop import run_agent
+    turn = NS(output=[NS(type="function_call", id="fc", call_id="c", name="target_roadmap",
+                         arguments=json.dumps({"name": "레테", "target_gain_pct": 5}))],
+              output_text="", status="completed", usage=NS(input_tokens=100, output_tokens=100))
+    client = _Scripted([turn, _answer_turn(100, "목표에 닿아요.")])
+    events = list(run_agent(client, _box(), [{"role": "user", "content": "[조회한 캐릭터: 레테] 실딜 5% 올리려면?"}]))
+    kinds = [e["type"] for e in events]
+    assert kinds.index("tool_result") < kinds.index("card") < kinds.index("text")
+    card = next(e["card"] for e in events if e["type"] == "card")
+    result = next(e["result"] for e in events if e["type"] == "tool_result")
+    assert card["kind"] == "target" and card["title"] == "목표 실딜 +5% 계획" and card["status"] == "reached"
+    assert card["summary"] == result["result"] and card["rows"]
+    # 부위마다 할 일은 목록 그대로 — 모델용 end_state(' + '로 이은 문장)와 같은 내용
+    assert [" + ".join(d["text"] for d in r["do"]) for r in card["rows"]] == [r["do"] for r in result["end_state"]]
+    # 할 일마다 자기 비용, 부위 합계는 따로
+    assert [" + ".join(d["cost_text"] for d in r["do"] if d["cost_text"]) for r in card["rows"]] == [r["cost_text"] for r in result["end_state"]]
+    assert {k["label"] for k in card["kpis"]} >= {"누적 비용", "보스 실딜 상승"}
+    assert "다시 쓰지 않는다" in result["card_shown"]
+    assert sum(k == "card" for k in kinds) == 1                       # 카드는 한 번만(다음 도구 호출에 다시 안 나간다)
+
+
+def test_budget_plan_card_and_power_target_card():
+    box = _box()
+    box.run("budget_roadmap", {"name": "레테", "budget": 5_000_000_000})
+    card = box.cards.pop()
+    assert card["kind"] == "budget" and card["title"] == "예산 50억 계획" and card["rows"]
+    assert [k["label"] for k in card["kpis"]] == ["예산", "쓰는 돈", "보스 실딜 상승"]
+    box.run("target_roadmap", {"name": "레테", "target_power": 150_000_000})
+    card = box.cards.pop()
+    labels = [k["label"] for k in card["kpis"]]
+    assert labels[:2] == ["지금 전투력(보스 세팅)", "목표 전투력"] and "전투력 상승" in labels
+    assert card["title"] == "목표 전투력 1억 5000만 계획" and any("전투력 공식" in n for n in card["notes"])

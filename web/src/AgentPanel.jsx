@@ -2,11 +2,25 @@ import { useEffect, useState } from "react";
 import { adminLogin, getAgentQuota, streamAgent } from "./api.js";
 import ScreenWatch from "./ScreenWatch.jsx";
 import Markdown from "./ui/Markdown.jsx";
+import PlanCard from "./ui/PlanCard.jsx";
 
 // AI 상담 채팅(2026-10-17부터 모두에게, 일반 사용자는 하루 횟수 제한). 숫자는 서버가 도구 결과와 대조하고, 대조되지 않은 숫자는 경고로 보여준다.
 // 화면 분석에서 읽은 매물을 질문에 붙인다. 엔진 평가 숫자는 붙이지 않는다 — 에이전트가 도구로 다시 계산해야
 // 답변 숫자의 출처 검사가 된다.
 const isListOnly = (i) => !Object.keys(i.read?.total || {}).length && !(i.read?.potentials || []).length;
+
+// 계획 카드는 도구를 부른 직후에 오지만, 결론(모델 요약)을 먼저 읽게 그 질문의 답 글 뒤로 옮긴다(2026-12-07 사용자: 'AI 답변도 가독성 좋게')
+export function answerFirst(log) {
+  const out = [];
+  let held = [];
+  for (const ev of log) {
+    if (ev.type === "card") { held.push(ev); continue; }
+    if (ev.type === "user" || ev.type === "done") { out.push(...held); held = []; }
+    out.push(ev);
+    if (ev.type === "text") { out.push(...held); held = []; }
+  }
+  return [...out, ...held];
+}
 
 export function withScreenItems(question, name, items, feeRate = null) {
   const who = name ? `${question}
@@ -134,9 +148,10 @@ export default function AgentPanel({ name = "", screenItems = [], feeRate = null
       </div>
       {/* 답이 오면 화면 읽기 프로그램이 읽는다 — 글자가 흘러오는 동안은 busy로 두어 다 온 뒤 한 번만(2026-12-03 프론트 리뷰) */}
       <div className="chat" role="log" aria-live="polite" aria-busy={busy} aria-label="AI 대화">
-        {log.map((ev, i) => {
+        {answerFirst(log).map((ev, i) => {
           if (ev.type === "user") return <p key={i} className="me">🙋 {ev.text}</p>;
           if (ev.type === "text") return <Markdown key={i} text={ev.text} />;
+          if (ev.type === "card") return <PlanCard key={i} card={ev.card} />;
           if (ev.type === "tool_call" && ev.name === "request_auction_screen")
             return <ScreenRequest key={i} search={ev.input || {}} note={ev.input?.note} name={name} watchProps={watchProps} busy={busy}
                                   onSend={(items) => ask("검색한 경매장 매물이에요. 내 캐릭터 기준으로 평가하고 추천해 줘.", items)} />;
