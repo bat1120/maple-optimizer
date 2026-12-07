@@ -239,7 +239,8 @@ _PRESET_KO = (("equipment", "장비"), ("hyper", "하이퍼"), ("ability", "어�
 TARGET_MAX_STEPS = 400
 # 2026-12-07 사용자: 'AI 답변도 가독성 좋게 — JSON 형식으로 뿌려 주던가'. 부위별 할 일 표는 화면 카드(plan_card)가 그린다
 CARD_SHOWN = ("부위별 할 일 표(end_state)·합계·가정은 사용자 화면에 '계획 카드'로 이미 보인다 — 답에 표나 부위 목록을 다시 쓰지 않는다. "
-              "답은 ① 결론 한 문장(도달 여부·누적 비용) ② 먼저 할 일 2~3개(효율이 가장 높은 앞 단계, 한 줄씩) ③ 꼭 알아야 할 주의 1~2개만, "
+              "답은 ① 결론 한 문장(도달 여부·누적 비용) ② 먼저 할 일 2~3개 — end_state 앞에서부터 템 단위로(예: '신발 0→19성·추옵·잠재 — 115억'), "
+              "한 성씩 센 steps(0→1성)를 옮기지 않는다 ③ 꼭 알아야 할 주의 1~2개만, "
               "짧은 목록으로. 카드의 표를 보라고 한 번 말해도 된다")
 DEFAULT_TRACE_PRICE = service.PLAN_TRACE_PRICE    # 주문의 흔적 1개 메소(업그레이드 화면 계획과 같은 기본값), 대화에서 바꿀 수 있다
 
@@ -251,6 +252,11 @@ def _end_state(steps: list[dict], joined: bool = True) -> list[dict]:
     for g in _by_item(_final_scrolls(steps), raw_cost=True):
         row = rows.setdefault((g.get("slot"), g.get("name")), {"slot": g.get("slot"), "name": g.get("name"), "do": [], "_cost": [], "_raw": 0.0})
         row["_raw"] += g.get("cost") or 0.0
+        if g["path"] == "HEXA 스탯 종류" and g.get("labels"):
+            # 2026-12-07 운영 확인: 'HEXA 스탯 종류'만 보여 무엇을 바꾸는지 몰랐다 — 코어마다 지금 → 바꿀 종류를 한 줄씩(비용은 첫 줄에 합계)
+            row["do"].extend(g["labels"])
+            row["_cost"].extend([g.get("cost_text")] + [None] * (len(g["labels"]) - 1))
+            continue
         if g["path"] == "스타포스":
             row["do"].append(f"{g.get('from_star')}→{g.get('to_star')}성")
         elif g["path"] == "큐브":

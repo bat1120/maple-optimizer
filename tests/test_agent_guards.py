@@ -376,3 +376,14 @@ def test_budget_plan_card_and_power_target_card():
     labels = [k["label"] for k in card["kpis"]]
     assert labels[:2] == ["지금 전투력(보스 세팅)", "목표 전투력"] and "전투력 상승" in labels
     assert card["title"] == "목표 전투력 1억 5000만 계획" and any("전투력 공식" in n for n in card["notes"])
+
+
+def test_hexa_type_change_row_says_what_changes_per_core():
+    """2026-12-07 운영 확인: 카드에 'HEXA 스탯 종류'만 보여 무엇을 바꾸는지 몰랐다 — 코어마다 지금 → 바꿀 종류를 한 줄씩, 비용은 한 번."""
+    from agent.tools import _end_state
+    st = [{"path": "HEXA 스탯 종류", "slot": "HEXA 스탯", "name": "HEXA 스탯 종류 바꾸기", "cost": 2e8, "cost_text": "2억",
+           "labels": ["코어 I: 보공 8 → 주스탯 8", "코어 II: 보공(메인) 5 → 크뎀(메인) 5"], "total_cost_text": "2억", "ratio_after": 101}]
+    card_row = _end_state(st, joined=False)[0]
+    assert [d["text"] for d in card_row["do"]] == st[0]["labels"]
+    assert [d["cost_text"] for d in card_row["do"]] == ["2억", None] and card_row["cost_text"] == "2억"
+    assert _end_state(st)[0]["do"] == "코어 I: 보공 8 → 주스탯 8 + 코어 II: 보공(메인) 5 → 크뎀(메인) 5"
