@@ -31,11 +31,12 @@ class Events:
     fragment_price: float = 0.0  # 솔 에르다 조각 1개 시세(메소) — 있어야 HEXA 경로를 억당으로 비교한다
     hexa_sunday: bool = False    # HEXA 스탯: 메인 5레벨 이상일 때 메인 강화 확률 ×1.2
     flame_prices: tuple = ()     # ((불꽃 이름, 1개 메소), …) — 넣은 불꽃만 추옵 경로에 넣는다(2026-10-11)
+    owned_cubes: tuple = ()      # ((골드|실버|브론즈, 개수), …) — 가진 교환 불가 큐브, 등급 올리기에 먼저 쓴다(2026-12-07, cube_value.OWNED_CUBES)
 
     @classmethod
     def parse(cls, sf: str | None = None, miracle: bool = False, spare_price: float | None = None,
               fragment_price: float | None = None, hexa_sunday: bool = False, spare_by_slot: str | None = None,
-              flame_prices: str | None = None) -> "Events":
+              flame_prices: str | None = None, owned_cubes: str | None = None) -> "Events":
         """sf: 쉼표로 이은 스타포스 조건(SF_FLAGS 이름, 'shining' = 30% 할인 + 파괴 30% 감소).
         flame_prices: '불꽃:메소'를 쉼표로(불꽃 = 강력·타오르는·영원·검은·심연 또는 아이템 이름)."""
         names = {n.strip() for n in (sf or "").split(",") if n.strip()}
@@ -57,7 +58,11 @@ class Events:
                 raise ValueError(f"부위별 스페어 값은 '부위:메소' 형식이에요: {part.strip()}")
         return cls(**{n: True for n in names if n in SF_FLAGS}, miracle=miracle, spare_price=max(0.0, spare_price or 0.0),
                    spare_by_slot=tuple(by_slot), flame_prices=_flame_prices(flame_prices),
-                   fragment_price=max(0.0, fragment_price or 0.0), hexa_sunday=hexa_sunday)
+                   fragment_price=max(0.0, fragment_price or 0.0), hexa_sunday=hexa_sunday, owned_cubes=parse_owned(owned_cubes))
+
+    def owned(self) -> dict:
+        """가진 큐브 이름 → 개수(0개는 뺀다)."""
+        return {n: c for n, c in self.owned_cubes if c > 0}
 
     def spare_for(self, slot: str) -> float:
         """그 부위 스페어 1개 값(메소): 부위별 값이 있으면 그것, 없으면 공통 값."""
@@ -91,4 +96,23 @@ def _flame_prices(text: str | None) -> tuple:
             raise ValueError(f"불꽃 가격은 '불꽃:메소' 형식이에요: {part.strip()}") from None
         if price > 0:
             out.append((name, price))
+    return tuple(out)
+
+
+def parse_owned(text: str | None) -> tuple:
+    """'골드:300,실버:20,브론즈:5' → ((골드, 300), …). 이름은 골드·실버·브론즈(브론즈 에디셔널)."""
+    from engine.market.cube_value import OWNED_CUBES
+    out = []
+    for part in (text or "").split(","):
+        if not part.strip():
+            continue
+        name, sep, val = part.partition(":")
+        name = name.strip().replace(" 큐브", "").replace(" 에디셔널", "")
+        try:
+            count = int(float(val))
+        except ValueError:
+            count = -1
+        if not sep or name not in OWNED_CUBES or count < 0:
+            raise ValueError(f"가진 큐브는 '골드:개수,실버:개수,브론즈:개수' 형식이에요: {part.strip()}")
+        out.append((name, min(count, 1_000_000)))
     return tuple(out)

@@ -204,7 +204,8 @@ def _by_item(steps: list[dict], raw_cost: bool = False) -> list[dict]:
         if g is None:
             g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "labels",
                                                   "mode", "slots", "attempts", "traces", "from_star", "from_level", "from_blank", "target_main",
-                                                  "pct", "stat", "trace_price", "white", "whites", "chaos_pct", "assumed", "stat_any", "replaces")
+                                                  "pct", "stat", "trace_price", "white", "whites", "chaos_pct", "assumed", "stat_any", "replaces",
+                                                  "owned_used")
                                if s.get(k) is not None}
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
@@ -260,9 +261,12 @@ def _end_state(steps: list[dict], joined: bool = True) -> list[dict]:
         if g["path"] == "스타포스":
             row["do"].append(f"{g.get('from_star')}→{g.get('to_star')}성")
         elif g["path"] == "큐브":
-            blank = "(빈 템, 레어부터)" if g.get("from_blank") else ""
+            blank = ("(빈 템, 에픽 주문서부터)" if (g.get("kind") or "잠재") == "잠재" else "(빈 템, 레어부터)") if g.get("from_blank") else ""
             # 2026-12-06 사용자: '에디 12/9 아닌데?' — 지금 상태로 읽혔다. 목표 등급·줄이라는 걸 화살표로 보인다
-            row["do"].append(f"{g.get('kind') or '잠재'}{blank} → {g.get('grade') or ''} ".replace("  ", " ") + " / ".join(g.get("target") or []))
+            # 가진 큐브(2026-12-07): 그 부위에 쓰는 평균 개수를 붙인다 — 비용은 나머지(메소 재설정)
+            own = " · ".join(f"{n} {u:,.0f}개" for n, u in (g.get("owned_used") or {}).items() if u >= 0.5)
+            row["do"].append(f"{g.get('kind') or '잠재'}{blank} → {g.get('grade') or ''} ".replace("  ", " ") + " / ".join(g.get("target") or [])
+                             + (f" (가진 큐브 {own})" if own else ""))
         elif g["path"] == "추옵":
             row["do"].append(f"추옵 재설정(주스탯 환산 {g['target_main']:.0f} 이상)" if g.get("target_main") else "추옵 재설정")
         elif g["path"] == "주흔작":
@@ -317,6 +321,10 @@ def plan_card(kind: str, r: dict, steps: list[dict], power: dict | None = None) 
             notes.append("지금 전투력: " + power["current_power_source"])
     if r.get("hexa_core_note"):
         notes.append(r["hexa_core_note"])
+    if r.get("owned_cubes"):
+        used = r.get("owned_used") or {}
+        notes.append("가진 큐브: " + " · ".join(f"{n} {used.get(n, 0):,.0f}개 / {c:,}개" for n, c in r["owned_cubes"].items()) + " 사용(평균) — "
+                     + (r.get("owned_note") or ""))
     return {"kind": kind, "title": title, "status": status, "summary": r.get("result"),
             "kpis": [k for k in kpis if k.get("value")], "work": _work_text(steps) if steps else None,
             "rows": _end_state(steps, joined=False), "notes": [n for n in notes if n]}
@@ -326,8 +334,11 @@ def _end_state_notes(steps: list[dict]) -> list[str]:
     """end_state 줄에서 뺀 가정 — 부위마다 되풀이하면 줄이 길어져 모델이 표로 옮길 때 항목을 통째로 뺐다
     (2026-12-06 운영 행복누림공익: 계산엔 놀긍 떡작·추옵·장갑 에디가 있었는데 답변 표에는 스타포스·잠재만 남았다)."""
     notes = []
-    if any(s["path"] == "큐브" and s.get("from_blank") for s in steps):
-        notes.append("'빈 템, 레어부터': 잠재가 없는 템은 부여 주문서로 레어부터 띄운다 — 부여 주문서 값은 비용에 없다")
+    if any(s["path"] == "큐브" and s.get("from_blank") and (s.get("kind") or "잠재") == "잠재" for s in steps):
+        notes.append("'빈 템, 에픽 주문서부터': 잠재가 없는 템(직작 등)은 에픽 잠재능력 부여 주문서로 에픽을 붙이고 그다음부터 큐브 — "
+                     "주문서 값·성공 확률은 비용에 없다")
+    if any(s["path"] == "큐브" and s.get("from_blank") and s.get("kind") == "에디" for s in steps):
+        notes.append("'빈 템, 레어부터'(에디): 에디셔널이 없는 템은 에디셔널 잠재능력 부여 주문서로 레어부터 띄운다 — 주문서 값은 비용에 없다")
     if any(s["path"] == "리턴작" and s.get("target") is None and s.get("chaos_pct") == 60 for s in steps):
         notes.append("놀긍 60% 떡작: 칸마다 놀긍 60%, 실패 칸은 순백으로 복구 — 성공 분포는 100% 놀긍과 같다고 가정")
     if any(s["path"] == "리턴작" and s.get("target") is None and s.get("chaos_pct") != 60 for s in steps):
@@ -349,14 +360,17 @@ def _final_scrolls(steps: list[dict]) -> list[dict]:
         return ("큐브", s.get("slot"), s.get("kind")) if s["path"] == "큐브" else None
     last = {key(s): i for i, s in enumerate(steps) if key(s)}
     paid: dict = {}
+    owned: dict = {}                                   # 큐브: 그 부위·종류에 쓴 가진 큐브(평균 개수) 합
     out = []
     for i, s in enumerate(steps):
         k = key(s)
         if k:
             paid[k] = paid.get(k, 0.0) + (s.get("cost") or 0.0)
+            for n, u in (s.get("owned_used") or {}).items():
+                owned.setdefault(k, {})[n] = owned.get(k, {}).get(n, 0.0) + u
             if last[k] != i:
                 continue
-            s = {**s, "cost": paid[k]}
+            s = {**s, "cost": paid[k]} | ({"owned_used": owned[k]} if k in owned else {})
         out.append(s)
     return out
 
@@ -573,7 +587,8 @@ class ToolBox:
         r = service.target_roadmap(snap, boss_defense, self._market() if self._market else None, 100.0,
                                    # 2026-12-06 사용자: '헥사 스킬 강화는 적용 안 되어 있어?' — 조각 값을 안 말하면 0이라 HEXA가 통째로 빠졌다.
                                    # consult_best와 같은 기본 700만. 전투력 목표면 코어(스킬 최종뎀)는 전투력에 안 잡혀 뺀다(POWER_ASSUMPTION)
-                                   100.0 + target_gain_pct, Events(fragment_price=7e6 if fragment_price is None else float(fragment_price)),
+                                   100.0 + target_gain_pct, Events(fragment_price=7e6 if fragment_price is None else float(fragment_price),
+                                                                   owned_cubes=self._owned_cubes()),
                                    max_steps=TARGET_MAX_STEPS, hexa_cores=power is None, erda=erda,
                                    flames=True, chaos=True,   # 2026-12-06 사용자: 주문서·추옵까지 다 넣어야지 — 화면 예산 계획과 같은 후보
                                    trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price), spread=True,
@@ -612,6 +627,11 @@ class ToolBox:
         r["card_shown"] = CARD_SHOWN
         return r
 
+    def _owned_cubes(self) -> tuple:
+        """대화에서 말한 가진 교환 불가 큐브(2026-12-07) — 계획 도구가 등급 올리기에 먼저 쓴다."""
+        c = getattr(self.conditions, "cubes", None) or {}
+        return tuple((n, int(v)) for n, v in c.items())
+
     def _current_power(self, name, snap) -> tuple[int | None, str]:
         """목표 전투력 계산의 지금 전투력과 출처. 계산 기준은 보스에 가장 센 세팅이라, 넥슨 스탯창 값(지금 낀 프리셋)은
         그 세팅을 끼고 있을 때만 쓴다(2026-12-06 운영: 다른 프리셋을 낀 캐릭터의 5361만을 보스 세팅 전투력으로 썼다)."""
@@ -639,7 +659,10 @@ class ToolBox:
     def _budget_roadmap(self, name, budget=None, boss_defense=300.0, fragment_price=None, erda=None):
         if budget is not None and (not isinstance(budget, (int, float)) or isinstance(budget, bool)):
             raise ValueError(f"budget은 메소 정수다(50억 → 5000000000): {budget}")
-        r = service.budget_roadmap(self._load(name), boss_defense, self._observed(), budget, fragment_price=fragment_price, erda=erda)
+        from engine.market.events import Events
+        cubes = self._owned_cubes()
+        r = service.budget_roadmap(self._load(name), boss_defense, self._observed(), budget, events=Events(owned_cubes=cubes) if cubes else None,
+                                   fragment_price=fragment_price, erda=erda)
         r = {k: v for k, v in r.items() if k not in ("boss", "basis_warning", "budget")}
         # 화면용 주문서 작·놀긍은 부위마다 한 줄씩(놀긍만 15줄 8천 자) — 모델에게는 효율 상위 몇 줄과 답에 쓰는 값만 준다
         r["scrolls"] = [{k: x[k] for k in _SCROLL_FIELDS if x.get(k) is not None} for x in (r.get("scrolls") or [])[:SIDE_TOP]]

@@ -185,12 +185,14 @@ export function getConsultBest(name, bossDefense = 300, total = 0, prices = 0, s
 
 // 업그레이드 계획(2026-11-23): budget(메소 정수)이 있으면 그 안에서, 없으면 효율 순서 앞의 steps개
 // erda(2026-12-06 사용자: 입력칸도 넣어): 가진 솔 에르다 — HEXA 코어를 그 개수 안에서만 고른다. null이면 한도 없이 고르고 필요한 개수를 준다
-export function getBudgetRoadmap(name, bossDefense = 300, budget = null, steps = null, sf = "", erda = null) {
+// cubes(2026-12-07 사용자: '교불이라 가진 개수만 적고 없으면 메소로'): '골드:300,실버:20,브론즈:5' — 등급 올리기에 먼저 쓴다
+export function getBudgetRoadmap(name, bossDefense = 300, budget = null, steps = null, sf = "", erda = null, cubes = null) {
   const q = new URLSearchParams(bossQuery(bossDefense));
   if (budget) q.set("budget", String(Math.round(budget)));
   if (steps) q.set("steps", String(steps));
   if (sf) q.set("sf", sf);                                 // 스타포스 이벤트(2026-11-30) — 강화 단계 비용에 넣는다
   if (erda != null) q.set("erda", String(Math.max(0, Math.round(erda))));
+  if (cubes) q.set("cubes", cubes);
   return request(`${base(name)}/budget-roadmap?${q}`);
 }
 

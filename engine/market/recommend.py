@@ -20,7 +20,7 @@ import statistics
 from dataclasses import dataclass, field
 
 from engine.enhance.fixed import fixed_reason  # 재설정 불가 템(PC방 도미네이터 등)
-from engine.market.cube_value import expected_cost
+from engine.market.cube_value import expected_cost_owned
 from engine.options import StatLine, parse_option
 from engine.stats.evaluate import Evaluator
 from engine.stats.jobs import job_profile
@@ -35,6 +35,11 @@ COMMON_MIN_PROB = 2.0  # % — 이보다 드문 줄은 '흔한 조합'에 넣지
 MIN_GAIN = 0.1         # % — 이보다 작은 실딜 상승은 '다음 단계'로 치지 않는다(노이즈 수준 교체 방지)
 _COOLDOWN = re.compile(r"^스킬 재사용 대기시간\s*:?\s*-(\d+)초$")
 _TABLES = pathlib.Path(__file__).resolve().parents[1] / "data" / "cube_tables.json"
+
+
+# 빈 템에 잠재를 붙이는 주문서가 띄우는 등급(2026-12-07 사용자: '직작은 에픽 잠재부여 주문서 쓸텐데') — 윗잠은 에픽 잠재능력 부여 주문서로
+# 에픽부터, 에디는 에디셔널 잠재능력 부여 주문서로 레어부터. 주문서 값·성공 확률은 공식 수치를 못 찾아 비용에 넣지 않는다(화면에 적는다)
+BLANK_START = {"잠재": "에픽", "에디": "레어"}
 
 
 @dataclass
@@ -175,8 +180,10 @@ def _valued(it: Item, mains, valuer) -> Item:
 
 
 class _Planner:
-    def __init__(self, snap, setting, boss, catalog, cooldown_main_pct, miracle: bool = False):
+    def __init__(self, snap, setting, boss, catalog, cooldown_main_pct, miracle: bool = False, owned: dict | None = None):
         self.miracle = miracle  # 미라클 타임: 큐브 등급 상승 확률 2배
+        # 가진 교환 불가 큐브(골드·실버·브론즈 에디셔널, 2026-12-07) — 이름 → 남은 개수. 계획이 큐브 단계를 고를 때마다 쓴 만큼 줄인다
+        self.owned = {k: float(v) for k, v in (owned or {}).items() if v}
         job = job_profile(snap.character_class)
         self.snap, self.main, self.mains = snap, job.mains[0], job.mains
         self.useful = {*job.mains, job.attack, "BOSS", "IED", "CD", "DMG"}  # 제논은 STR·DEX·LUK 모두(2026-10-17)
@@ -253,18 +260,20 @@ class _Planner:
                 target = kept + chosen
                 reach = self.reach(slot, kind, tables, kept, chosen, single)
                 cur = it.potential_grade if kind == "잠재" else it.additional_grade
-                # 잠재가 없는 템(2026-12-06 사용자: 잠재 없는 건 깡통으로 쓰라는 거야? — 주문서·추옵까지 다 넣어야지): 잠재능력(에디셔널) 부여
-                # 주문서를 쓰면 레어가 붙는다 — 레어부터 큐브. 주문서 값은 실측이 없어 비용에서 빼고 from_blank로 알린다.
+                # 잠재가 없는 템(2026-12-06 사용자: 잠재 없는 건 깡통으로 쓰라는 거야? — 주문서·추옵까지 다 넣어야지): 부여 주문서로 잠재를
+                # 붙이고 그 등급부터 큐브(BLANK_START). 주문서 값·성공 확률은 실측이 없어 비용에서 빼고 from_blank로 알린다.
                 # 주문서 슬롯이 없는 템(훈장·포켓·뱃지)과 시드링은 잠재를 붙일 수 없다
                 blank = cur is None and it.upgrade_slots > 0 and not it.special_ring_level
                 if blank:
-                    cur = "레어"
+                    cur = BLANK_START[kind]
                 # 잠재 재설정이 안 되는 템(PC방 도미네이터 등)은 큐브 비용이 없다 — 큐브 경로에서 빠진다(2026-10-17)
-                cost = None if fixed_reason(it) else expected_cost(kind, it.level, cur, grade, reach, miracle=self.miracle)
+                cost, used = (None, {}) if fixed_reason(it) else expected_cost_owned(kind, it.level, cur, grade, reach, self.owned,
+                                                                                         miracle=self.miracle)
                 delta = self.delta(slot, kind, target)
                 out.append({"grade": grade, "lines_good": len(chosen), "target": target, "probability": prob,
                             "reach_probability": reach, "delta_pct": delta, "cube_cost": cost,
-                            "per_100m": delta / (cost / 1e8) if cost else None} | ({"from_blank": True} if blank else {}))
+                            "per_100m": delta / (cost / 1e8) if cost else None} | ({"from_blank": True} if blank else {})
+                           | ({"owned_used": used} if used else {}))
         return out
 
     def reach(self, slot, kind, tables, kept, chosen, single) -> float:

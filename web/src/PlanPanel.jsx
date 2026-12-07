@@ -42,7 +42,12 @@ const REPLACES = "앞 단계 대신 · 더 드는 만큼만";
 // 뒤에서 바뀌는 줄: 주문서는 되돌릴 수 없어 건너뛰라고, 큐브는 그 단계에서 이어서 돌리면 된다고
 const replacedBy = (s) => (!s.replaced_by ? null : s.path === "큐브" ? `${s.replaced_by}번째 단계에서 더 높은 등급으로 이어서 돌려요`
   : `주문서는 되돌릴 수 없어요 — 이 줄은 건너뛰고 ${s.replaced_by}번째 단계로 바로`);
-const stepSub = (s) => [replacedBy(s), s.replaces ? REPLACES : null, baseSub(s)].filter(Boolean).join(" · ") || null;
+// 가진 큐브(2026-12-07): 그 단계가 쓰는 평균 개수 — 비용은 나머지(메소 재설정)
+const ownedSub = (s) => {
+  const used = Object.entries(s.owned_used || {}).filter(([, u]) => u >= 0.5);
+  return used.length ? `가진 큐브 ${used.map(([n, u]) => `${n} ${Math.round(u).toLocaleString("ko-KR")}개`).join(" · ")}` : null;
+};
+const stepSub = (s) => [replacedBy(s), s.replaces ? REPLACES : null, ownedSub(s), baseSub(s)].filter(Boolean).join(" · ") || null;
 const baseSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}`
   : s.path === "스타포스" && s.from_star === 0 ? `${s.slot} · ${ZERO_SF}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
   : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억"
@@ -175,7 +180,7 @@ export function ChaosChoices({ chaos, steps }) {
 // 운영 레테 3000억 — 이 계획 +41.9%, 컨설팅 21성 +64.0%로 한 화면에서 답이 엇갈렸다. 둘은 다른 질문의 답이라 무엇이 다른지 적는다)
 // budget(2026-12-03 디자인 심사: '가진 메소' 칸이 두 개라 서로 다른 값을 넣을 수 있었다): 넘기면 위 컨설팅의 '가진 메소' 하나를 따라가고
 // 이 패널의 금액 칸은 숨긴다(null = 메소를 안 넣은 상태). 안 넘기면(undefined) 예전처럼 이 패널에 금액 칸이 있다
-export default function PlanPanel({ name, defense, onEvaluate = null, watch = null, onStage = null, compare = null, budget, erda = null }) {
+export default function PlanPanel({ name, defense, onEvaluate = null, watch = null, onStage = null, compare = null, budget, erda = null, cubes = null }) {
   const linked = budget !== undefined;
   const icons = useIcons();
   const [text, setText] = useState("");
@@ -211,7 +216,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
     setBusy(true);
     setError(null);
     try {
-      const got = await getBudgetRoadmap(name, defense, meso, null, sf, erda);
+      const got = await getBudgetRoadmap(name, defense, meso, null, sf, erda, cubes);
       if (mine !== seq.current) return;
       budgetRef.current = meso;
       setData(got);
@@ -234,6 +239,11 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
     if (firstErda.current) { firstErda.current = false; return; }
     if (name) load(budgetRef.current);
   }, [erda]); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstCubes = useRef(true);
+  useEffect(() => {                                          // 위 '가진 큐브'를 바꾸면 같은 메소로 다시 계산한다(2026-12-07)
+    if (firstCubes.current) { firstCubes.current = false; return; }
+    if (name) load(budgetRef.current);
+  }, [cubes]); // eslint-disable-line react-hooks/exhaustive-deps
   const firstSf = useRef(true);
   useEffect(() => {                                          // 이벤트를 켜고 끄면 같은 메소로 다시 계산한다
     if (firstSf.current) { firstSf.current = false; return; }
@@ -410,6 +420,10 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                 </button>
               ) : null}
               {/* 솔 에르다(2026-12-06): 계획 첫 줄을 밀지 않게 목록 아래에 — 첫 줄 위치는 화면 검증(PC 1050px)이 본다 */}
+              {data.owned_cubes && (
+                <p className="muted small plan-erda" role="note">위 '가진 큐브' {Object.entries(data.owned_cubes).map(([n, c]) =>
+                  `${n} ${Math.round(data.owned_used?.[n] || 0).toLocaleString("ko-KR")}/${c.toLocaleString("ko-KR")}개`).join(" · ")}를 써요(평균). {data.owned_note}</p>
+              )}
               {(data.erda_used > 0 || data.erda_have != null) && (
                 <p className="muted small plan-erda" role="note">HEXA 코어 줄은 솔 에르다 조각 1개 {Math.round((data.fragment_price || 0) / 1e4).toLocaleString("ko-KR")}만 메소로 쳤어요 — {data.erda_have != null
                   ? <>위 '솔 에르다' <strong>{data.erda_have.toLocaleString("ko-KR")}개</strong> 안에서 골라 {(data.erda_used || 0).toLocaleString("ko-KR")}개를 써요.</>

@@ -846,14 +846,22 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     def budget_roadmap(name: str, budget: float | None = None, steps: int | None = None, boss_defense: float = 300.0,
                        date: str | None = None, boss: str | None = None,
                        arcane_force: int | None = None, authentic_force: int | None = None, sf: str | None = None,
-                       fragment_price: float | None = Query(None, ge=0, le=1e10), erda: int | None = Query(None, ge=0, le=100000)):
+                       fragment_price: float | None = Query(None, ge=0, le=1e10), erda: int | None = Query(None, ge=0, le=100000),
+                       cubes: str | None = Query(None, max_length=80)):
         """업그레이드 계획: 억당 효율 순 단계와 누적 실딜. budget(가진 메소)이 있으면 그 안에서, 없으면 앞의 steps개.
-        fragment_price: 솔 에르다 조각 1개 메소(빼면 700만, 0이면 HEXA 제외), erda: 가진 솔 에르다(HEXA 코어는 그 안에서)."""
+        fragment_price: 솔 에르다 조각 1개 메소(빼면 700만, 0이면 HEXA 제외), erda: 가진 솔 에르다(HEXA 코어는 그 안에서).
+        cubes: 가진 교환 불가 큐브 '골드:300,실버:20,브론즈:5'(2026-12-07 — 등급 올리기에 먼저 쓰고, 다 쓰면 메소 재설정)."""
         if budget is not None and not service.MIN_BUDGET <= budget <= 1e13:
             raise ApiError(400, "BAD_BUDGET", "예산은 메소로 넣어 주세요(50억 → 5000000000).")
         if steps is not None and not 1 <= steps <= 120:
             raise ApiError(400, "BAD_STEPS", "단계 수는 1~120 사이여야 해요.")
         events = sf_events(sf) if sf else None           # sf: 스타포스 이벤트(쉼표 — shining, discount30, destroy_down30, guarantee_5_10_15 …)
+        if cubes:
+            from engine.market.events import Events, parse_owned
+            try:
+                events = dataclasses.replace(events or Events(), owned_cubes=parse_owned(cubes))
+            except ValueError as e:
+                raise ApiError(400, "BAD_CUBES", str(e)) from None
         snap, b = pick(load(name, date), boss_defense, boss, arcane_force, authentic_force)
         return memo("budget-roadmap", name, date, (boss_defense, boss, arcane_force, authentic_force, budget, steps, events, fragment_price, erda),
                     lambda: service.budget_roadmap(snap, b, prices.rows(), budget, steps, events, fragment_price, erda))

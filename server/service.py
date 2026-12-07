@@ -518,6 +518,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "total_cost_text": meso_text(r["total_cost"]), "steps": steps, "equipment_steps": eq,
             "scouter": scouter, "hexa_core_multiplier": mult_core, "skipped_first": r["skipped_first"], "skipped_key": r.get("skipped_key"),
             "cube_candidates": r["cube_candidates"], "erda_used": r.get("erda_used", 0), "erda_have": erda,
+            **owned_summary(r),
             "note": ("스페어 값·썬데이 이벤트·추옵(환생의 불꽃)은 아직 로드맵에 넣지 않아요 — 실제 비용은 이보다 클 수 있어요. "
                      "숫자는 지금 보스 실딜을 100으로 놓은 우리 계산값이에요 — 다른 계산기의 배율이 아니에요(레벨 보정은 그대로, 포스 보정은 고른 보스의 요구 포스로 계산 — 심볼로 포스가 오르면 실딜에 들어가요). 스타포스는 한 성씩, 심볼은 한 레벨씩 이어서"
                      "(심볼 비용은 강화 메소만 — 심볼 개수는 단계마다 따로), "
@@ -529,12 +530,27 @@ MIN_BUDGET = 10_000  # 이보다 작은 예산은 '50억'을 50으로 넣은 단
 PLAN_STEPS = 16  # 메소를 넣지 않았을 때 계산하는 단계 수(화면은 앞의 몇 줄과 경매장에서 살 수 있는 첫 줄을 보여 준다)
 _BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target", "flame", "from_star", "to_star", "from_level", "to_level", "labels",
                 "cost", "cost_text", "delta_pct", "per_100m", "total_cost_text", "mode", "slots", "attempts", "traces", "removed",
-                "erda", "fragments", "replaces", "pct", "stat", "stat_any", "chaos_pct", "white", "whites", "trace_price", "assumed")
+                "erda", "fragments", "replaces", "pct", "stat", "stat_any", "chaos_pct", "white", "whites", "trace_price", "assumed",
+                "owned_used")
 
 
 BUDGET_STEPS = 300
 PLAN_TRACE_PRICE = 2700.0   # 주문의 흔적 1개 메소 — 시세 출처가 없어 사용자가 정한 기본값(2026-12-06), AI 목표 계획과 같다
 PLAN_FRAGMENT_PRICE = 7e6   # 솔 에르다 조각 1개 메소 — 추천 조합 기본값과 같다(시세 출처 없음, 화면에 적는다)
+
+
+OWNED_NOTE = ("가진 큐브(교환 불가)는 등급 올리기에 먼저 써요 — 실버(장인의 큐브와 같은 확률) → 골드(명장의 큐브와 같은 확률), 에디는 브론즈 "
+              "에디셔널. 다 써도 못 오르면 그 등급은 메소 재설정(천장 포함 평균)으로 셌고, 줄 맞추기는 메소 재설정이에요. 에테르넬(250제)에는 안 써요. "
+              "쓰는 개수는 평균이에요")
+
+
+def owned_summary(r: dict) -> dict:
+    """가진 큐브(2026-12-07 사용자: '교불이라 가진 개수만 적고 없으면 그냥 메소로'): 넣은 개수·계획이 쓰는 평균 개수·가정."""
+    have = r.get("owned_cubes") or {}
+    if not have:
+        return {}
+    used = r.get("owned_used") or {}
+    return {"owned_cubes": have, "owned_used": {n: round(used.get(n, 0.0), 1) for n in have}, "owned_note": OWNED_NOTE}
 
 
 def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, budget: float | None = None,
@@ -624,6 +640,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "auction_pick": auction,
             "events_label": events.label(),
             "erda_used": r.get("erda_used", 0), "erda_have": erda, "fragment_price": events.fragment_price, "trace_price": trace_price,
+            **owned_summary(r),
             "next_step": None if skipped is None else (
                 brief(skipped | {"cost_text": meso_text(skipped["cost"])})
                 | {"short_text": meso_text(skipped["cost"] - (budget - spent))}),

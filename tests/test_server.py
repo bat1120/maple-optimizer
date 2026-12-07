@@ -669,3 +669,13 @@ def test_derive_item_icons_collects_link_skill_icons_under_link_prefix():
                                   "character_owned_link_skill": {"skill_name": "판단", "skill_icon": u},
                                   "character_link_skill_preset_1": [{"skill_name": "노블레스", "skill_icon": "http://elsewhere/x"}]}}
     assert collect([b]) == {"링크:퍼미에이트": u}   # 넥슨 주소가 아닌 것·목록이 아닌 칸은 건너뛴다
+
+
+def test_budget_roadmap_takes_owned_cubes(tmp_path, clock):
+    """2026-12-07 사용자: '골드·실버·브론즈 에디셔널은 교불이라 가진 개수만 적고' — cubes='골드:300,실버:20'."""
+    c = make(tmp_path, clock, source=lambda _: bundle("레테"))
+    got = c.get("/api/character/x/budget-roadmap", params={"cubes": "골드:300,실버:20"}).json()
+    assert got["owned_cubes"] == {"골드": 300, "실버": 20} and set(got["owned_used"]) == {"골드", "실버"}
+    assert "owned_cubes" not in c.get("/api/character/x/budget-roadmap").json()
+    bad = c.get("/api/character/x/budget-roadmap", params={"cubes": "다이아:3"})
+    assert bad.status_code == 400 and bad.json()["code"] == "BAD_CUBES"

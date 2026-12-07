@@ -69,7 +69,9 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
            "erda_used": 0}
     if need <= 1:
         return out
-    pl = _Planner(snap, setting, boss, catalog, None, events.miracle)
+    pl = _Planner(snap, setting, boss, catalog, None, events.miracle, events.owned())
+    owned_start = dict(pl.owned)
+    out["owned_cubes"], out["owned_used"] = owned_start, {}
     raw = dict(pl.raw)  # 지금까지 바뀐 상태(큐브·스타포스 반영)
     job = job_profile(snap.character_class)
 
@@ -229,6 +231,22 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
     # 켜면 고른 뒤 더 높은 등급을 '그 대신'으로 다시 둔다: 비용은 처음 등급부터의 평균에서 이미 쓴 만큼을 뺀 값(rescroll과 같은 셈)
     cube_spent: dict = {}   # (slot, kind) → 그 부위·종류에 쓴 큐브 비용 합
     cube_tiers: dict = {}
+    slot_owned: dict = {}   # (slot, kind) → 그 부위·종류에 이미 쓴 가진 큐브(처음 등급부터의 평균 사용 개수)
+
+    def owned_cost(p):
+        """가진 큐브(2026-12-07)를 남은 개수 기준으로 다시 센 (비용, 이번에 더 쓰는 개수, 처음부터 쓴 개수). '그 대신'(replaces) 단계는
+        그 부위가 이미 쓴 가진 큐브를 돌려놓고 처음 등급부터 다시 센 뒤 더 쓰는 만큼만 — 메소도 이미 쓴 만큼 뺀다(cube_up_candidate와 같은 셈)."""
+        from engine.market.cube_value import expected_cost_owned
+        from engine.market.recommend import BLANK_START
+        k, it = (p["slot"], p["kind"]), pl.raw[p["slot"]]
+        prev = slot_owned.get(k, {}) if p.get("replaces") else {}
+        pool = {n: pl.owned.get(n, 0.0) + prev.get(n, 0.0) for n in set(pl.owned) | set(prev)}
+        cur = (it.potential_grade if p["kind"] == "잠재" else it.additional_grade) or BLANK_START[p["kind"]]
+        full, used = expected_cost_owned(p["kind"], it.level, cur, p["grade"], p["reach_probability"], pool, miracle=events.miracle)
+        if full is None:
+            return None
+        spent = cube_spent.get(k, 0.0) if p.get("replaces") else 0.0
+        return full - spent, {n: used.get(n, 0.0) - prev.get(n, 0.0) for n in used}, used
 
     def cube_up_candidate(p):
         k = (p["slot"], p["kind"])
@@ -360,6 +378,11 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             new = SWAP[p["kind"]](raw[p["slot"]], p["target"], snap.level)
             if keep_crit and new.stats.cr < raw[p["slot"]].stats.cr:
                 return None
+            if owned_start:                               # 가진 큐브가 줄었으면 비용이 바뀐다 — 남은 개수로 다시 센다
+                again = owned_cost(p)
+                if again is None or again[0] <= 0:
+                    return None
+                p = {**p, "cost": again[0], "owned_used": {n: u for n, u in again[1].items() if u > 1e-9}, "_owned_full": again[2]}
             d = (index_of({**raw, p["slot"]: new}) / index_of() - 1) * 100
             return {**p, "delta_pct": d, "per_100m": d / (p["cost"] / 1e8), "_item": new}
         if p["path"] == "HEXA 스탯 종류":                 # '지금 레벨·종류 그대로'에서 잰 배치라, 초기화·강화 계속을 이미 골랐으면 쓰지 않는다
@@ -425,6 +448,12 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                                  (("주흔작", p["slot"]), trace_candidate(p["slot"]))):
                         if c:
                             cands[k] = c
+            if p["path"] == "큐브" and owned_start:       # 쓴 가진 큐브를 빼고, 다른 부위 후보는 남은 개수로 다시 잰다(refresh)
+                for n, u in (p.get("owned_used") or {}).items():
+                    pl.owned[n] = max(0.0, pl.owned.get(n, 0.0) - u)
+                    out["owned_used"][n] = out["owned_used"].get(n, 0.0) + u
+                slot_owned[(p["slot"], p["kind"])] = p.get("_owned_full") or {}
+                cube_tiers.clear()
             if p["path"] == "큐브" and recube:
                 c = cube_up_candidate(p)
                 if c:

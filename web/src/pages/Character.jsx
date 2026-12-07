@@ -87,7 +87,10 @@ export function TabIntro({ tab, defense, onDefense, go = null }) {
 // 목표 세팅 컨설팅과 내 업그레이드 계획이 같이 쓴다. 컨설팅 결과가 늦거나 실패해도 칸은 늘 보인다
 const PLAN_QUICK = ["10억", "50억", "300억"];
 // 가진 솔 에르다(2026-12-06 사용자: 입력칸도 넣어) — 메소로 못 사서 HEXA 코어는 이 개수 안에서만 고른다. 비우면 '모름'(한도 없이, 필요한 개수를 적는다)
-export function BudgetBar({ have, onHave, erda, onErda }) {
+// 가진 교환 불가 큐브(2026-12-07 사용자: '교불이라 가진 개수만 적고 없으면 그냥 메소로') — 계획이 등급 올리기에 먼저 쓴다
+export const OWNED_CUBES = [["골드", "골드 큐브"], ["실버", "실버 큐브"], ["브론즈", "브론즈 에디셔널 큐브"]];
+export const cubesQuery = (c) => OWNED_CUBES.filter(([k]) => Number(c?.[k]) > 0).map(([k]) => `${k}:${Number(c[k])}`).join(",") || null;
+export function BudgetBar({ have, onHave, erda, onErda, cubes = null, onCubes = null }) {
   const meso = parsePrice(have);
   const bad = have.trim() && !(meso >= 10_000);
   const quick = [...new Set([...PLAN_QUICK, ...CONSULT_QUICK])].sort((a, b) => parsePrice(a) - parsePrice(b));
@@ -104,6 +107,19 @@ export function BudgetBar({ have, onHave, erda, onErda }) {
           <input aria-label="가진 솔 에르다 개수" inputMode="numeric" autoComplete="off" placeholder="개수" value={erda}
                  onChange={(e) => onErda(e.target.value.replace(/[^0-9]/g, ""))} />
         </label>
+      )}
+      {onCubes && (
+        <details className="budget-cubes">
+          <summary className="budget-bar-label">가진 큐브{cubesQuery(cubes) ? ` ${OWNED_CUBES.filter(([k]) => Number(cubes?.[k]) > 0).length}종` : ""}</summary>
+          <span className="budget-cubes-inputs" title="교환 불가 큐브 — 계획이 등급 올리기에 먼저 쓰고, 다 쓰면 메소 재설정으로 세요. 에테르넬(250제)에는 안 써요.">
+            {OWNED_CUBES.map(([k, label]) => (
+              <label key={k} className="small">{k}
+                <input aria-label={`가진 ${label} 개수`} inputMode="numeric" autoComplete="off" placeholder="0" value={cubes?.[k] || ""}
+                       onChange={(e) => onCubes(k, e.target.value.replace(/[^0-9]/g, ""))} />
+              </label>
+            ))}
+          </span>
+        </details>
       )}
       {/* 무엇에 쓰이는지는 아래 두 패널이 말한다(계획: "위 '가진 메소' N 안에서") — 여기는 칸과 금액만 둬서 탭 줄 한 줄에 들어가게 */}
       {bad && <p className="small consult-have-bad" role="alert">읽지 못했어요 — "300억", "1조 2000억", "450억 5000만"처럼 적어 주세요</p>}
@@ -246,6 +262,26 @@ export default function Character({ route }) {
     const t = setTimeout(() => setPlanErda(erda.trim() === "" ? null : Number(erda)), 400);
     return () => clearTimeout(t);
   }, [erda]);
+  // 가진 교환 불가 큐브(2026-12-07) — 캐릭터마다 이 브라우저에 기억한다. 계획만 쓴다
+  const cubesKey = `owned-cubes:${name}`;
+  const readCubes = () => { try { return JSON.parse(localStorage.getItem(cubesKey) || "{}") || {}; } catch { return {}; } };
+  const [cubes, setCubesRaw] = useState(readCubes);
+  const lastCubesName = useRef(name);
+  useEffect(() => {
+    if (lastCubesName.current === name) return;
+    lastCubesName.current = name;
+    setCubesRaw(readCubes());
+  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setCube = (k, v) => setCubesRaw((c) => {
+    const next = { ...c, [k]: v };
+    try { localStorage.setItem(cubesKey, JSON.stringify(next)); } catch { /* 저장 못 해도 화면은 된다 */ }
+    return next;
+  });
+  const [planCubes, setPlanCubes] = useState(() => cubesQuery(readCubes()));
+  useEffect(() => {
+    const t = setTimeout(() => setPlanCubes(cubesQuery(cubes)), 400);
+    return () => clearTimeout(t);
+  }, [cubes]);
   const watchRef = useRef(null);
   const evaluate = (v) => {
     setWatchTarget(v);
@@ -422,7 +458,7 @@ export default function Character({ route }) {
                 </a>
               ))}
             </nav>
-            {tab === "upgrade" && <BudgetBar have={have} onHave={setHave} erda={erda} onErda={setErda} />}
+            {tab === "upgrade" && <BudgetBar have={have} onHave={setHave} erda={erda} onErda={setErda} cubes={cubes} onCubes={setCube} />}
           </div>
           {tab !== "upgrade" && <TabIntro tab={tab} go={tab === "summary" ? hrefFor({ page: "character", name, tab: "upgrade" }) : null} />}
           {tab === "summary" && (
@@ -464,7 +500,7 @@ export default function Character({ route }) {
               <ConsultPanel key={`consult-${calcKey}`} name={name} defense={calcDefense} onEvaluate={evaluate} onBest={setConsultBest}
                             have={have} onHave={setHave} erda={planErda} />
               <FlowSteps current={watchOpen ? 3 : stage} />
-              <PlanPanel key={calcKey} name={name} defense={calcDefense} onEvaluate={evaluate} compare={consultBest} budget={planBudget} erda={planErda}
+              <PlanPanel key={calcKey} name={name} defense={calcDefense} onEvaluate={evaluate} compare={consultBest} budget={planBudget} erda={planErda} cubes={planCubes}
                          onStage={(n) => { setStage(n); if (n < 3) setWatchOpen(false); }}
                          watch={(
                            <div className="pc-only">

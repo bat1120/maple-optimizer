@@ -20,6 +20,8 @@ _HAVE_BEFORE = re.compile(r"(?:예산|가진\s*메소|가진\s*돈|메소는?|�
 _DEFENSE = re.compile(r"방어율\s*(\d{2,3})\s*%?|(\d{3})\s*%?\s*(?:짜리\s*)?보스")
 # 가진 솔 에르다(거래 불가 — HEXA 코어를 그 개수 안에서만): '솔 에르다 200개', '에르다 200개 있어'. '솔 에르다 조각 N개'는 아니다
 _ERDA = re.compile(r"(?:솔\s*)?에르다(?!\s*조각)\s*(?:는|가|을|를|도)?\s*(\d+)\s*개")
+# 가진 교환 불가 큐브(2026-12-07 사용자: '교불이라 가진 개수만 적고'): '골드 큐브 300개', '실버큐브 20개', '브론즈 에디셔널 큐브 5개'
+_CUBE = re.compile(r"(골드|실버|브론즈)\s*(?:에디셔널\s*)?큐브\s*(?:는|가|을|를|도|이)?\s*(\d[\d,]*)\s*개")
 # 솔 에르다 조각 1개 값: '조각 700만', '조각값 650만', '조각 1개 700만'
 _FRAGMENT = re.compile(r"조각\s*(?:1\s*개\s*)?(?:은|는|이|값|시세|가격|당)?\s*(?:은|는|이)?\s*(\d+(?:\.\d+)?)\s*만")
 # 주문의 흔적 1개 값: '주흔 3000', '주흔 개당 2500', '주흔 시세 2800메소' — 1000개 단위는 '주흔 1000개당 270만'
@@ -55,6 +57,7 @@ class Conditions:
     boss_label: str | None = None
     boss_defense: float | None = None
     erda: int | None = None                 # 가진 솔 에르다 개수
+    cubes: dict = dataclasses.field(default_factory=dict)    # 가진 교환 불가 큐브 {'골드': 300, ...}
     fragment_price: float | None = None     # 솔 에르다 조각 1개 메소
     trace_price: float | None = None        # 주문의 흔적 1개 메소
     preset: dict = dataclasses.field(default_factory=dict)   # {'equipment': 2, 'hyper': 3, ...} 사용자가 고른 프리셋
@@ -78,6 +81,8 @@ class Conditions:
             said.append(f"보스 {self.boss_label}(방어율 {self.boss_defense:g}%{', 요구 포스 포함' if self.boss_id else ''})")
         if self.erda is not None:
             said.append(f"가진 솔 에르다 {self.erda}개(erda={self.erda} — HEXA 코어는 그 개수 안에서)")
+        if self.cubes:
+            said.append("가진 큐브 " + "·".join(f"{n} {c}개" for n, c in self.cubes.items()) + "(계획 도구가 등급 올리기에 먼저 쓴다 — owned_used가 쓴 평균 개수)")
         if self.fragment_price is not None:
             said.append(f"솔 에르다 조각 1개 {self.fragment_price / 1e4:g}만 메소(fragment_price={int(self.fragment_price)})")
         if self.power_target is not None:
@@ -234,6 +239,8 @@ def read(messages: list[dict]) -> Conditions:
             c.power_now, c.power_now_said = now
         for m in _ERDA.finditer(body):
             c.erda = int(m.group(1))
+        for m in _CUBE.finditer(body):
+            c.cubes[m.group(1)] = int(m.group(2).replace(",", ""))
         for m in _FRAGMENT.finditer(body):
             c.fragment_price = float(m.group(1)) * 1e4
         for m in _TRACE.finditer(body):

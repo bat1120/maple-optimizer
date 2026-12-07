@@ -406,3 +406,21 @@ describe("PlanPanel — 가진 솔 에르다(2026-12-06 사용자: 입력칸도 
     expect(document.querySelector(".plan-erda").textContent).toContain("5개 안에서 골라 4개를 써요");
   });
 });
+
+describe("PlanPanel — 가진 큐브(2026-12-07 사용자: '교불이라 가진 개수만 적고 없으면 그냥 메소로')", () => {
+  it("넣으면 그 개수로 다시 요청하고, 단계마다 쓰는 개수와 합계를 적는다", async () => {
+    const owned = { ...cube, cost_text: "18억", owned_used: { 실버: 82.0, 골드: 226.6 } };
+    const f = mock(plan, { ...plan, steps: [owned], owned_cubes: { 골드: 300, 실버: 100 }, owned_used: { 골드: 226.6, 실버: 82 },
+                            owned_note: "다 써도 못 오르면 그 등급은 메소 재설정(천장 포함 평균)으로 셌고" });
+    const { rerender } = render(<PlanPanel name="레테" defense={300} />);
+    await screen.findAllByText(/도전자의 하의/);
+    expect(planCalls(f)[0][0]).not.toContain("cubes=");
+    rerender(<PlanPanel name="레테" defense={300} cubes="골드:300,실버:100" />);
+    await waitFor(() => expect(planCalls(f)).toHaveLength(2));
+    expect(decodeURIComponent(planCalls(f)[1][0])).toContain("cubes=골드:300,실버:100");
+    expect(await screen.findByText(/가진 큐브 실버 82개 · 골드 227개/)).toBeInTheDocument();
+    const note = [...document.querySelectorAll(".plan-erda")].map((n) => n.textContent).join(" ");
+    expect(note).toContain("골드 227/300개 · 실버 82/100개");
+    expect(note).toContain("메소 재설정(천장 포함 평균)");
+  });
+});

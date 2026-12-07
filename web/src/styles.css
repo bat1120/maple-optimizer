@@ -1260,10 +1260,11 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 /* 업그레이드 탭의 '가진 메소' 하나(2026-12-03) — PC는 탭 줄 오른쪽, 휴대폰(탭이 아래 막대)은 카드 한 줄 */
 .tabs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-4); border-bottom: 1px solid var(--line); margin: var(--sp-4) 0 0; }
 .tabs-row > .tabs { border-bottom: 0; margin: 0; }
-.tabs-row .budget-quick { margin: 0; }
+.tabs-row .budget-quick { margin: 0; gap: 4px; }
+.tabs-row .budget-quick .pill { padding-left: 8px; padding-right: 8px; }
 .budget-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: 0 0 0 auto; padding: 0 0 4px; }
 .budget-bar-label { font-weight: 700; font-size: var(--fs-sm); margin: 0; }
-.budget-bar input { width: 8.5rem; min-height: 38px; padding-top: 6px; padding-bottom: 6px; }
+.budget-bar input { width: 6.5rem; min-height: 38px; padding-top: 6px; padding-bottom: 6px; }
 .budget-bar > p { flex: 1 0 100%; margin: 0; }
 /* 가진 솔 에르다(2026-12-06) — 숫자 몇 자리라 좁게, 탭 줄을 두 줄로 밀지 않게 */
 .budget-bar .budget-erda { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; margin: 0; white-space: nowrap; }
@@ -1290,3 +1291,16 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 .privacy-page table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .privacy-page th, .privacy-page td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
 .privacy-page th { white-space: nowrap; }
+
+/* 가진 큐브(2026-12-07) — 메소 칸 줄을 밀지 않게 접어 둔다 */
+.budget-cubes { position: relative; }
+.budget-cubes > summary { cursor: pointer; list-style: none; white-space: nowrap; }
+.budget-cubes > summary::-webkit-details-marker { display: none; }
+.budget-cubes > summary::after { content: " ▾"; color: var(--muted); }
+.budget-cubes-inputs { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-1); }
+/* PC: 펼친 입력칸은 아래로 떠서 탭 줄 높이를 바꾸지 않는다(계획 첫 줄이 밀리지 않게) */
+@media (min-width: 721px) {
+  .budget-cubes[open] > .budget-cubes-inputs { position: absolute; right: 0; top: 100%; z-index: 5; flex-wrap: nowrap; padding: var(--sp-2) var(--sp-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 18px rgb(0 0 0 / 0.12); white-space: nowrap; }
+}
+.budget-cubes-inputs label { display: inline-flex; align-items: center; gap: 4px; }
+.budget-cubes-inputs input { width: 72px; min-height: 36px; }

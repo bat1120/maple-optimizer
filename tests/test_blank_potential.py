@@ -30,7 +30,8 @@ def _planner(snap, setting):
     return _Planner(snap, setting, service.boss(0.0), service.CATALOG, None)
 
 
-def test_blank_item_with_scroll_slots_is_cubed_from_rare_and_says_so():
+def test_blank_item_with_scroll_slots_is_cubed_from_the_scroll_grade_and_says_so():
+    """2026-12-07 사용자: '직작은 에픽 잠재부여 주문서 쓸텐데' — 윗잠은 에픽부터, 에디는 레어부터."""
     snap, setting = _with(snapshot(bundle("레테")))
     pl = _planner(snap, setting)
     it = pl.raw[SLOT]
@@ -40,7 +41,8 @@ def test_blank_item_with_scroll_slots_is_cubed_from_rare_and_says_so():
         tiers = pl.tiers(SLOT, kind)
         assert tiers and all(t["from_blank"] for t in tiers), kind
         t = tiers[0]
-        assert t["cube_cost"] == expected_cost(kind, it.level, "레어", t["grade"], t["reach_probability"])
+        assert t["cube_cost"] == expected_cost(kind, it.level, {"잠재": "에픽", "에디": "레어"}[kind], t["grade"], t["reach_probability"])
+    assert all(t["grade"] != "레어" for t in pl.tiers(SLOT, "잠재"))                 # 에픽으로 붙인 잠재를 레어로 낮추지 않는다
 
 
 def test_items_that_cannot_hold_potential_stay_out():
@@ -65,9 +67,11 @@ def test_end_state_names_the_scroll_and_each_kind():
              {"path": "큐브", "slot": "신발", "name": "신", "kind": "에디", "grade": "에픽", "target": ["공격력 +11"], "from_blank": True, "cost": 3e8},
              {"path": "추옵", "slot": "신발", "name": "신", "target_main": 141.8, "cost": 1e7}]
     (row,) = _end_state(steps)
-    assert row["do"].startswith("0→2성 + 잠재(빈 템, 레어부터) → 에픽 올스탯 +3%")
+    assert row["do"].startswith("0→2성 + 잠재(빈 템, 에픽 주문서부터) → 에픽 올스탯 +3%")
     assert "에디(빈 템, 레어부터) → 에픽 공격력 +11" in row["do"] and row["do"].endswith("추옵 재설정(주스탯 환산 142 이상)")
-    assert _end_state_notes(steps) == ["'빈 템, 레어부터': 잠재가 없는 템은 부여 주문서로 레어부터 띄운다 — 부여 주문서 값은 비용에 없다"]
+    notes = _end_state_notes(steps)
+    assert len(notes) == 2 and "에픽 잠재능력 부여 주문서" in notes[0] and "성공 확률은 비용에 없다" in notes[0]
+    assert notes[1].startswith("'빈 템, 레어부터'(에디)")
     assert row["cost_text"] == "2억 + 2억 + 3억 + 1000만"
 
 
