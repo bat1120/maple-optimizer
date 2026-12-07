@@ -1,0 +1,82 @@
+"""경매장 판매 완료 수집본(경매장 시세 탭 화면에서 읽은 JSON) → engine/data/auction_sold.json(관측 시세 행).
+
+    uv run python tools/import_auction_sold.py <수집본.json> [...]
+
+- 수집본 한 줄: nm(카드의 아이템 이름) · p(판매가) · d(판매일) · s(스타포스) · pg/pl(잠재 등급·줄) · ag/al(에디) ·
+  f(툴팁의 추옵 수치, 스탯 이름 → 값) · sc(주문서 수치) · cut(가위) · up(주문서 강화 횟수).
+- 툴팁 '합계'는 수집하지 않아서 engine/market/swaps.synth_json으로 다시 만든다: 기본(실측 표) + 스타포스(성별 표) + 추옵 + 주문서.
+  실측 표(engine/data/item_bases.json)에 없는 이름(무기 등)·장갑(스타포스 공/마가 어느 쪽인지 모름)·툴팁을 못 읽은 줄은 뺀다.
+- 이름은 카드의 이름만 쓴다 — 툴팁 첫 줄에는 제작자(다른 사람) 이름이 붙을 수 있어 저장하지 않는다.
+- seen_at = 판매일(KST) 0시 — 서버는 최근 30일만 지금 시세로 쓰므로 오래된 판매는 저절로 빠진다(server/auction_sold.py).
+"""
+import datetime as dt
+import json
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from engine.market.swaps import BASES, synth_json  # noqa: E402
+
+OUT = ROOT / "engine" / "data" / "auction_sold.json"
+SOURCE = "경매장 판매 완료"
+KST = dt.timezone(dt.timedelta(hours=9))
+TIP_TO_API = {"STR": "str", "DEX": "dex", "INT": "int", "LUK": "luk", "최대 HP": "max_hp", "공격력": "attack_power",
+              "마력": "magic_power", "보스 몬스터 데미지": "boss_damage", "데미지": "damage", "올스탯": "all_stat",
+              "몬스터 방어율 무시": "ignore_monster_armor"}
+API_TO_TOTAL = {"str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "max_hp": "HP", "attack_power": "ATK",
+                "magic_power": "MATK", "all_stat": "ALL%", "boss_damage": "BOSS", "damage": "DMG", "ignore_monster_armor": "IED"}
+GRADES = ("레어", "에픽", "유니크", "레전드리")
+
+
+def _api(block: dict | None) -> dict:
+    return {TIP_TO_API[k]: v for k, v in (block or {}).items() if k in TIP_TO_API and v}
+
+
+def convert(r: dict) -> dict | None:
+    """수집본 한 줄 → 관측 행. 쓸 수 없으면 None."""
+    name = r.get("nm")
+    b = BASES.get(name or "")
+    if b is None or not r.get("p") or not r.get("d") or "f" not in r or b["part"] == "장갑":
+        return None
+    pl, al = list(r.get("pl") or []), list(r.get("al") or [])
+    if not (pl or al):
+        return None  # 관측 기록과 같은 규칙: 잠재·에디 줄이 하나는 있어야 한다
+    star = int(r.get("s") or 0)
+    j = synth_json(name, b["part"], star, _api(r.get("f")), _api(r.get("sc")))
+    if j is None:
+        return None
+    total = {API_TO_TOTAL[k]: v for k, v in j["item_total_option"].items() if k in API_TO_TOTAL and v}
+    day = dt.date.fromisoformat(r["d"])
+    seen_at = dt.datetime.combine(day, dt.time(0, 0), KST).timestamp()  # 그날 0시 — 오늘 판매도 바로 쓰인다
+    return {"category": b["part"], "name": name, "part": b["part"], "starforce": star, "level": b["level"],
+            "potential_grade": r.get("pg") if r.get("pg") in GRADES else None,
+            "additional_grade": r.get("ag") if r.get("ag") in GRADES else None,
+            "total": total, "potential_lines": pl, "additional": al, "price": int(r["p"]), "sold": True,
+            "other_world": False, "source": SOURCE, "equip_type": None, "job_groups": None, "seen_at": seen_at,
+            "flame": _api(r.get("f"))}
+
+
+def main(paths: list[str]) -> None:
+    raw = [r for p in paths for r in json.loads(pathlib.Path(p).read_text(encoding="utf-8"))]
+    rows, seen = [], set()
+    for r in raw:
+        row = convert(r)
+        if row is None:
+            continue
+        key = json.dumps([row[k] for k in ("name", "starforce", "potential_lines", "additional", "price", "seen_at", "flame")],
+                         ensure_ascii=False, sort_keys=True)
+        if key in seen:
+            continue  # 쪽이 겹쳐 같은 매물이 두 번 잡힌 것
+        seen.add(key)
+        rows.append(row)
+    rows.sort(key=lambda x: (x["seen_at"], x["name"], x["price"]))
+    days = sorted({dt.datetime.fromtimestamp(x["seen_at"], KST).date().isoformat() for x in rows})
+    OUT.write_text(json.dumps({"source": SOURCE, "collected": days[-1] if days else None, "from": days[0] if days else None,
+                               "rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"{len(raw)}줄 → {len(rows)}줄 ({days[0] if days else '-'} ~ {days[-1] if days else '-'}) → {OUT.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

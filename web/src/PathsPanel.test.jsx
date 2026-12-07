@@ -31,6 +31,15 @@ describe("paths panel", () => {
     expect(rows[2].querySelector(".paths-slot")).toHaveTextContent("엠블렘");   // 자리는 그림 아래 작게(2026-12-02)
   });
 
+  it("판매 완료 시세로 잡힌 구매는 판매일을 같이 적는다", async () => {
+    const sold = { ...PATHS.all[0], name: "에테르넬 시프숄더", slot: "어깨장식", sold: true, source: "경매장 판매 완료", seen_at: 1796569200 };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(ok({ ...PATHS, all: [sold] }));
+    render(<PathsPanel name="내신부레테" defense={300} />);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "업그레이드 경로 비교" })); });
+    const rows = within(screen.getByRole("table", { name: "업그레이드 경로" })).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("구매 · 에테르넬 시프숄더 (판매 완료 12/7)");
+  });
+
   it("경매장 시세 갱신을 누르면 검색 횟수를 알리고 경로를 다시 불러온다", async () => {
     const f = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(ok({ searched: 6, recorded: 9, search_remaining: 81, errors: [], plan: [] }))

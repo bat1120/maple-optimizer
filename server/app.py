@@ -82,7 +82,8 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
                agent_daily_token_budget: int = 200_000, auction_mcp_command=None,
                vision_dataset_dir: str | None = None, vision_public_daily: int = 20, agent_ping_seconds: float = 10.0, agent_public_daily: int = 5, agent_public_request_tokens: int = 60000, agent_tracer=None,
                vision_frames_per_min: int = 240, ocr=None, baseline_dates: int = 0, baseline_background: bool = True,
-               power_finder=None, power_background: bool = True, new_characters_per_ip: int = 30) -> FastAPI:
+               power_finder=None, power_background: bool = True, new_characters_per_ip: int = 30,
+               sold_prices: bool = False) -> FastAPI:
     # power_finder(name, equipment, hyper, ability, today) → {"value", "date"} | None: 그 세팅을 끼고 있던 날의 인게임 전투력 찾기
     # (nexon.client.find_setting_power). None이면 그 기능을 끈다. power_background=False면 요청 안에서 찾는다(테스트용)
     # baseline_dates: 버프 없는 기준을 뽑으려고 같이 보는 과거 날짜 수(0 = 끔). 날짜 하나에 넥슨 호출 13번쯤.
@@ -99,6 +100,9 @@ def create_app(fetcher: Callable[[str, dt.date | None], dict], db_path: str, *, 
     from server.observations import PUBLIC_SOURCE, open_log
     observations = open_log(db_path, clock)  # 지우지 않는 관측 기록 — DATABASE_URL(Neon)이면 Postgres
     prices = observations  # 지금 시세 = 관측 기록의 최근 30일(rows) — 서버가 다시 떠도 남는다(2026-10-13)
+    if sold_prices:  # + 경매장 판매 완료 시세 파일의 최근 30일(2026-12-07, server/auction_sold.py). 테스트는 끈다(날짜에 따라 결과가 바뀌지 않게)
+        from server.auction_sold import WithSold, load as load_sold
+        prices = WithSold(observations, load_sold(), clock)
     from server.dataset import DatasetStore
     dataset = DatasetStore(vision_dataset_dir, clock) if vision_dataset_dir else None
     from server.vision import FrameCache
@@ -1135,7 +1139,8 @@ def default_app() -> FastAPI:
                       vision_frames_per_min=int(_env("VISION_FRAMES_PER_MIN") or 240),
                       baseline_dates=int(_env("BASELINE_DATES") or 7),  # 2026-12-01 사용자: "늘 켜는 버프는 켜져 있다고 보고 계산" — 기준을 뽑으려고 과거 7개 날짜를 본다(4일 간격, 첫 조회 때 넥슨 호출 110회쯤 — 뒤에서, 30일 저장).
                       # 2026-11-24에는 껐었다(3개 날짜·'가장 낮은 값' 기준으로는 더 흔들렸다 — 2026-11-30에 그 계산을 고쳤다). 끄려면 BASELINE_DATES=0
-                      ocr=_ocr.lazy_reader())
+                      ocr=_ocr.lazy_reader(),
+                      sold_prices=_env("SOLD_PRICES") != "0")  # 경매장 판매 완료 시세(engine/data/auction_sold.json). 끄려면 SOLD_PRICES=0
 
 
 def _env(key: str) -> str | None:

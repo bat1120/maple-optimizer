@@ -14,6 +14,7 @@
 """
 import copy
 import dataclasses
+import json
 
 from engine.enhance import flame
 from engine.enhance.starforce import expected_totals as sf_expected_totals
@@ -35,6 +36,40 @@ from engine.stats.sets import SetCatalog, count_sets
 from engine.stats.snapshot import CharacterSnapshot, Item, Setting
 
 SLOTS_BY_CATEGORY = {"반지": ("반지1", "반지2", "반지3", "반지4"), "펜던트": ("펜던트", "펜던트2")}
+# 직업 전용 방어구 이름의 직업 단어(에테르넬 메이지햇·아케인셰이드 나이트슈즈…) — 다른 직업 방어구 매물로 그 칸을 바꾸라고 하지 않는다(2026-12-07)
+CLASS_WORDS = {"나이트": "전사", "메이지": "마법사", "아처": "궁수", "시프": "도적", "파이렛": "해적"}
+
+
+def job_fits(name: str | None, branches) -> bool:
+    """이름에 직업 단어가 있으면 그 직업군만. 없으면(장신구 등) 누구나."""
+    need = {b for w, b in CLASS_WORDS.items() if w in (name or "")}
+    return not need or bool(need & set(branches))
+
+
+CRAFT_BASES = 3  # 직작(사서 큐브로 잠재를 맞추기)은 같은 이름·같은 성 매물 중 싼 것 몇 개만 — 잠재를 갈아엎으니 베이스는 싼 게 답이고,
+# 판매 완료 시세(수천 건, 2026-12-07)에서 매물마다 등급별 실딜을 다 재면 경로 비교가 30초를 넘는다
+
+
+def _listings(observed: list[dict], branches) -> tuple[list[dict], set[int]]:
+    """경로 비교에 쓸 매물: 가격·합계가 있고 그 직업이 낄 수 있는 것. 이름·성·잠재·에디·합계·다른 월드가 모두 같은 매물은
+    가장 싼 하나만(같은 템이 여러 번 팔린 것). 판매 중 매물은 판매 완료와 따로 센다 — 살 수 있는 건 판매 중뿐이다. craft_ok = 직작을 잴 매물(id) — 같은 부위·이름·성에서 싼 CRAFT_BASES개."""
+    cheapest: dict[str, dict] = {}
+    for obs in observed:
+        if not obs.get("price") or not obs.get("total") or not job_fits(obs.get("name"), branches):
+            continue
+        key = json.dumps([obs.get("category"), obs.get("name"), obs.get("starforce") or 0, sorted(obs.get("potential_lines") or []),
+                          sorted(obs.get("additional") or []), obs.get("total"), bool(obs.get("other_world")), bool(obs.get("sold")),
+                          obs.get("special_ring_level"), obs.get("equip_type")], ensure_ascii=False, sort_keys=True)
+        if key not in cheapest or obs["price"] < cheapest[key]["price"]:
+            cheapest[key] = obs
+    rows = list(cheapest.values())
+    groups: dict[tuple, list[dict]] = {}
+    for obs in rows:
+        groups.setdefault((obs.get("category"), obs.get("name"), obs.get("starforce") or 0), []).append(obs)
+    craft_ok = {id(o) for g in groups.values() for o in sorted(g, key=lambda o: o["price"])[:CRAFT_BASES]}
+    return rows, craft_ok
+
+
 OTHER_WORLD_FEE = 0.10  # 다른 월드 매물 구매 시 가격의 10% 메이플포인트 (maple-auction-mcp 응답 설명)
 
 
@@ -213,9 +248,9 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
     shares, source = shares_for(snap, boss.defense)
     out += core_paths(snap, shares, events.fragment_price, boss.defense, source)  # HEXA 스킬 코어
     out += symbol_paths(pl)  # 아케인·어센틱 심볼(다음 레벨부터 최대 레벨까지, 강화 메소)
-    for obs in observed or []:
-        if not obs.get("price") or not obs.get("total"):
-            continue
+    branches = job_profile(snap.character_class).branches
+    listings, craft_ok = _listings(observed or [], branches)
+    for obs in listings:
         slots = [s for s in SLOTS_BY_CATEGORY.get(obs["category"], (obs["category"],)) if s in pl.raw
                  and not (_part(s) == "보조무기" and snap.character_class in UNTRADEABLE_SECONDARY_JOBS)]  # 그 직업은 보조무기를 살 수 없다
         # 보조무기는 그 직업이 낄 수 있는 종류로 확인된 매물만(engine/market/secondary.py)
@@ -227,7 +262,7 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
         if not slots:
             continue
         price = obs["price"] * (1 + OTHER_WORLD_FEE if obs.get("other_world") else 1)
-        meta = {"name": obs.get("name"), "sold": bool(obs.get("sold")), "seen_at": obs.get("seen_at"),
+        meta = {"name": obs.get("name"), "sold": bool(obs.get("sold")), "seen_at": obs.get("seen_at"), "source": obs.get("source"),
                 "listing": {k: obs.get(k) for k in ("starforce", "potential_lines", "additional", "price")}}
         try:
             built = {s: listing_item(s, obs, snap.level) for s in slots}
@@ -238,6 +273,8 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
         d, change = scored[slot]
         if d >= MIN_GAIN:
             out.append(_entry(slot, "구매", price, d, kind=None, set_change=change, **meta))
+        if id(obs) not in craft_ok:
+            continue
         base_item = built[slot]
         level = obs.get("level") or pl.raw[slot].level
         for kind in KINDS:

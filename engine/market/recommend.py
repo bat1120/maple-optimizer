@@ -343,10 +343,11 @@ def covers(lines: list[str], target: list[str], level: int) -> bool:
     return True
 
 
-def _market(observed: list[dict], slot: str, kind: str, it: Item, tier: dict, level: int) -> dict | None:
+def _market(observed: list[dict], slot: str, kind: str, it: Item, tier: dict, level: int, branches=()) -> dict | None:
+    from engine.market.paths import job_fits  # paths가 이 모듈을 불러 위에서 못 부른다
     key = "potential_lines" if kind == "잠재" else "additional"
     hits = [r for r in observed
-            if r.get("category") == _part(slot) and (r.get("starforce") or 0) >= it.starforce
+            if r.get("category") == _part(slot) and job_fits(r.get("name"), branches) and (r.get("starforce") or 0) >= it.starforce
             and covers(r.get(key) or [], tier["target"], level)]
     if not hits:
         return None
@@ -386,7 +387,7 @@ def roadmap(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, catalo
         for kind in KINDS:
             tiers = pl.tiers(slot, kind)
             for t in tiers:
-                t["market"] = _market(observed or [], slot, kind, it, t, snap.level)
+                t["market"] = _market(observed or [], slot, kind, it, t, snap.level, job_profile(snap.character_class).branches)
             row[kind] = tiers
             row["next"][kind] = next((i for i, t in enumerate(tiers) if t["delta_pct"] >= MIN_GAIN), None)
         out[slot] = row

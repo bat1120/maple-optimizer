@@ -26,8 +26,15 @@ function symbolDetail(p) {
   return `필요 심볼 ${n(p.need_symbols)}개 · ${left}`;
 }
 
+// 경매장 시세 탭에서 모은 판매 완료가(2026-12-07) — 판매일(KST)을 같이 적는다
+const SOLD_SOURCE = "경매장 판매 완료";
+function soldDay(ts) {
+  const d = new Date((ts + 9 * 3600) * 1000);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+}
+
 function pathLabel(p) {
-  if (p.path === "구매") return `구매 · ${p.name}${p.sold ? " (체결가)" : " (호가)"}`;
+  if (p.path === "구매") return `구매 · ${p.name}${p.source === SOLD_SOURCE ? ` (판매 완료 ${soldDay(p.seen_at)})` : p.sold ? " (체결가)" : " (호가)"}`;
   if (p.path === "스타포스") return `스타포스 · ${p.name} ${p.from_star}→${p.to_star}성`;
   if (p.path === "HEXA 코어") return `다음 1레벨 · ${p.name}`;  // 부위 칸에 'HEXA 코어'가 이미 있다
   if (p.path === "HEXA 스탯") return p.name;
@@ -91,7 +98,7 @@ export default function PathsPanel({ name, defense, autoLoad = false, showRefres
       </PanelHead>
       <HowTo steps={[
         <><strong>억당</strong> 열이 높을수록 같은 메소로 실딜이 많이 올라요.</>,
-        <>구매 경로는 경매장 화면 평가로 쌓인 <strong>관측 매물</strong>로만 계산해요. 관측이 없으면 큐브 경로만 나와요.</>,
+        <>구매 경로는 경매장 화면 평가로 쌓인 <strong>관측 매물</strong>과 경매장 시세 탭에서 모은 <strong>최근 30일 판매 완료가</strong>로 계산해요(판매 완료 매물의 합계 스탯은 아이템 기본값·스타포스·추옵·주문서로 다시 만든 값이에요). 둘 다 없으면 큐브 경로만 나와요.</>,
         <>세트 효과가 바뀌는 경우 실딜에 이미 들어가 있고, <strong>세트 변화</strong> 열에 따로 적어요.</>,
         <><strong>조각 1개 값</strong>을 넣으면 HEXA 스탯(초기화 기대값)·HEXA 코어(다음 1레벨) 경로도 같은 억당으로 비교해요. 코어 딜 지분은 내 연무장 기록, 없으면 직업 상위 기록 중앙값이에요.</>,
         <><strong>심볼</strong>은 다음 레벨부터 최대 레벨까지 강화 메소로 비교해요. 심볼은 거래가 안 돼 비용에 넣지 않고 필요·남은 개수를 따로 적어요.</>,

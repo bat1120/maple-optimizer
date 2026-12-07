@@ -123,15 +123,26 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
           SHA: ${{ github.sha }}
+          LANGFUSE_PUBLIC_KEY: ${{ secrets.LANGFUSE_PUBLIC_KEY }}   # AI 상담 추적(2026-12-07 사용자: 운영에서도). 비어 있으면 .env를 건드리지 않는다
+          LANGFUSE_SECRET_KEY: ${{ secrets.LANGFUSE_SECRET_KEY }}
+          LANGFUSE_BASE_URL: ${{ secrets.LANGFUSE_BASE_URL }}
         with:
           host: ${{ secrets.VM_HOST }}
           username: ${{ secrets.VM_USER }}
           key: ${{ secrets.VM_SSH_KEY }}
-          envs: GHCR_TOKEN,GHCR_USER,OWNER,DEPLOY_DOMAIN,SHA
+          envs: GHCR_TOKEN,GHCR_USER,OWNER,DEPLOY_DOMAIN,SHA,LANGFUSE_PUBLIC_KEY,LANGFUSE_SECRET_KEY,LANGFUSE_BASE_URL
           script: |
             set -e
             cd ~/maple-optimizer
             git pull --ff-only                     # docker-compose.yml·Caddyfile 변경도 따라간다
+            # 저장소 시크릿에 랭퓨즈 키가 있으면 서버 .env의 같은 줄을 바꾼다(값은 출력하지 않는다). 없으면 그대로 둔다
+            for k in LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY LANGFUSE_BASE_URL; do
+              v=$(printenv "$k" || true)
+              if [ -n "$v" ]; then
+                { grep -v "^$k=" .env || true; echo "$k=$v"; } > .env.new && cat .env.new > .env && rm -f .env.new
+                echo "$k 갱신"
+              fi
+            done
             # 새 Caddyfile을 컨테이너를 건드리기 전에 검사한다(2026-12-02) — 틀리면 여기서 멈추고 지금 사이트는 그대로 돈다
             docker run --rm -e DOMAIN="$DEPLOY_DOMAIN" -v "$PWD/deploy/caddy:/etc/caddy:ro" caddy:2               caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
             REPO="ghcr.io/$OWNER/maple-optimizer"
