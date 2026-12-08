@@ -60,7 +60,7 @@ TOOL_DEFS = [
     {"name": "upgrade_paths", "description": "'뭐부터 올려', 구매·직작·큐브·스타포스 중 무엇을 할지 추천할 때 먼저 쓴다. 업그레이드 경로 비교: 구매(관측 매물)·직작(매물+큐브)·지금 템 큐브·스타포스(from_star→to_star, 파괴 시 스페어 비용 제외, expected_destroys=평균 파괴 횟수)를 억당 실딜(per_100m)로 정렬한다. 세트 효과 변화(set_change)가 실딜에 들어가 있다. best_by_slot은 부위별 최선 경로. sold=true는 체결 시세, false는 호가. cost_text를 그대로 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "boss_defense": {"type": "number"},
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
-    {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼, 경매장 구매 — path '구매'는 최근 30일 판매 완료 시세로 그 템을 산다고 본 것). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
+    {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼, 경매장 구매 — path '구매'는 최근 30일 판매 완료 시세로 그 템을 산다고 본 것). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). all_units는 계획을 끝낸 상태를 보스 실딜 %·전투력 %(약 몇)·환산 주스탯 세 단위로 적은 문장(사용자가 지금 환산·헥사환산을 말했으면 그 값이 어디까지 오르는지도) — 사용자가 전투력·실딜·환산 중 무엇으로 물어도 이 문장의 숫자로 함께 답한다. "
                     "HEXA 스킬 코어는 조각 값(기본 700만)으로 코어마다 몇 레벨까지 올릴지 고른다 — erda(가진 솔 에르다)를 넣으면 그 개수 안에서, 안 넣으면 한도 없이 고르고 erda_used(드는 솔 에르다)를 '이만큼 있을 때'라고 말한다. 목표 전투력(target_power)이면 코어는 전투력을 올리지 않아 빠진다(hexa_core_note). "
                     "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 할 일(end_state — 큐브의 '→ 등급 줄'은 띄울 목표이지 지금 상태가 아니다)은 화면 계획 카드에 표로 보이니 card_shown대로 답을 짧게 쓰고, '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
@@ -69,7 +69,9 @@ TOOL_DEFS = [
                                                        "trace_price": {"type": "number", "description": "주문의 흔적 1개 메소(빼면 기본 2700 — 사용자가 말한 값만)"},
                                                        "boss_defense": _BOSS_DEF,
                                                        "target_power": {"type": "integer", "description": "사용자가 말한 목표 전투력(1억 5000만 → 150000000). "
-                                                                        "넣으면 target_gain_pct 대신 지금 전투력과의 비율로 목표를 정하고, 결과 power의 가정(assumption)을 답에 그대로 적는다"}},
+                                                                        "넣으면 target_gain_pct 대신 지금 전투력과의 비율로 목표를 정하고, 결과 power의 가정(assumption)을 답에 그대로 적는다"},
+                                                       "target_hwansan": {"type": "integer", "description": "사용자가 말한 목표 환산·헥사환산(헥사환산 8만 → 80000). "
+                                                                          "지금 값은 대화 조건에서 읽어 목표 ÷ 지금을 실딜 목표로 쓴다 — 결과 hwansan의 가정을 답에 적는다"}},
                       "required": ["name"]}},
     {"name": "consult_best", "description": "가진 메소 전체로 '어떤 세팅까지 가능한지'(템 갈아타기·스타포스 목표 성·HEXA 코어/스탯을 한꺼번에) 물을 때, 그리고 가진 솔 에르다·HEXA 코어 질문에. "
                     "화면 '목표 세팅 컨설팅'과 같은 계산: 성마다 강화 평균을 빼고 남는 메소로 칸마다 잠재·에디 목표와 HEXA를 골라 실딜이 가장 큰 성(mix.starforce)을 준다. "
@@ -83,7 +85,7 @@ TOOL_DEFS = [
                                                        "erda": {"type": "integer", "description": "가진 솔 에르다 개수 — 사용자가 말했을 때만"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(사용자가 말했을 때만, 기본 700만)"}},
                       "required": ["name"]}},
-    {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. 경매장 구매(path '구매' — 최근 30일 판매 완료 시세 매물을 그 값에 산다고 본 것, listing=성·잠재·에디)도 효율이 되면 들어간다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. 계획이 길면(steps_total) steps는 앞 12단계뿐이고 by_item이 전체를 템마다 묶는다: 스타포스는 from_star→to_star(steps개 단계로 나눠 한 성씩 — 지금 성은 from_star), from_star는 넥슨 API에서 읽은 지금 성 그대로라 다시 확인하라고 덧붙이지 않는다. cost_text는 그 템에 드는 합계, end_step·end_total_cost_text·end_gain_pct는 그 템이 끝나는 단계와 그때까지의 누적 비용·누적 실딜(steps가 없으면 한 단계). 여러 템이 번갈아 오르므로 템 순서로 누적을 말하지 않는다. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것(이름은 label 그대로). 사용자가 붙여 넣은 매물은 evaluate_listings. "
+    {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. 경매장 구매(path '구매' — 최근 30일 판매 완료 시세 매물을 그 값에 산다고 본 것, listing=성·잠재·에디)도 효율이 되면 들어간다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. 계획이 길면(steps_total) steps는 앞 12단계뿐이고 by_item이 전체를 템마다 묶는다: 스타포스는 from_star→to_star(steps개 단계로 나눠 한 성씩 — 지금 성은 from_star), from_star는 넥슨 API에서 읽은 지금 성 그대로라 다시 확인하라고 덧붙이지 않는다. cost_text는 그 템에 드는 합계, end_step·end_total_cost_text·end_gain_pct는 그 템이 끝나는 단계와 그때까지의 누적 비용·누적 실딜(steps가 없으면 한 단계). 여러 템이 번갈아 오르므로 템 순서로 누적을 말하지 않는다. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것(이름은 label 그대로). 사용자가 붙여 넣은 매물은 evaluate_listings. all_units는 계획을 끝낸 상태를 보스 실딜 %·전투력 %(약 몇)·환산 주스탯 세 단위로 적은 문장(사용자가 지금 환산·헥사환산을 말했으면 그 값이 어디까지 오르는지도) — 사용자가 전투력·실딜·환산 중 무엇으로 물어도 이 문장의 숫자로 함께 답한다. "
                     "scrolls는 남은 업그레이드 칸의 주문서 작(부위마다 기대 실딜이 가장 큰 주문서: pct·stat·left칸·traces=주문의 흔적 개수·delta_pct, "
                     "best_if_all은 다 성공했을 때 더 큰 주문서) — 주흔 시세가 없어 메소·억당 효율이 없다. chaos는 놀긍 리턴작(놀긍 100% 3억 + 리턴 4억을 목표 공/마가 나올 때까지): "
                     "mode '남은 칸'이거나 '아크 이노센트 후 다시'(removed=지워지는 지금 주문서 몫, traces=아크 이노센트 주흔), target=목표 공/마 이상, attempts=평균 시도, "
@@ -416,6 +418,33 @@ def _presets_text(setting) -> str:
     return "·".join(f"{ko}{getattr(setting, k)}" for k, ko in _PRESET_KO)
 
 
+def _units_text(snap: CharacterSnapshot, r: dict, power_now: float | None = None, conditions=None) -> str | None:
+    """계획을 끝낸 상태를 세 단위로 한 문장(2026-12-09 사용자: 전투력으로 묻든 실딜로 묻든 환산주스탯으로 묻든 일관된 답이 나와야 한다).
+    단위를 바꿔 물어도 같은 끝 상태의 같은 세 숫자다 — 모델은 이 문장을 그대로 인용한다. 지금 전투력은 넥슨 조회를 더 하지 않고
+    사용자가 말한 값 또는 오늘 장비로 추정한 값(service.power_estimate)."""
+    m = r.get("metrics")
+    if not m:
+        return None
+    if power_now is None and snap.final.combat_power:
+        power_now = service.power_estimate(snap, r["evaluation_setting"]) or snap.final.combat_power
+    p = m["power_gain_pct"]
+    after = f"(약 {power_text(power_now * (1 + p / 100))})" if power_now else ""
+    text = (f"계획을 끝낸 상태: 보스 실딜({m['boss_label']}) +{m['boss_gain_pct']:.2f}% · 전투력 +{p:.2f}%{after} · "
+            f"환산 주스탯 +{m['main_stat']:,.0f}")
+    for kind, now in (getattr(conditions, "hwansan_now", None) or {}).items():   # 사용자가 말한 환산 사이트 값 — 실딜 비율만큼
+        text += f" · {kind} {now:,} → 약 {now * (1 + m['boss_gain_pct'] / 100):,.0f}"
+    notes = []
+    cores = any(s.get("path") == "HEXA 코어" for s in r.get("steps") or []) or r.get("hexa_core_multiplier", 1) not in (None, 1, 1.0)
+    if cores:
+        notes.append("HEXA 스킬 코어는 전투력에 안 잡혀 실딜에만 들어 있다")
+        if "환산" in (getattr(conditions, "hwansan_now", None) or {}):
+            notes.append("일반 환산(헥사환산 아님)은 HEXA 코어 몫만큼 덜 오를 수 있다")
+    if m.get("approx_power"):
+        notes.append("HEXA 스탯 '강화 계속'은 전투력으로 다시 잴 수 없어 전투력에서 뺐다")
+    notes.append("방무·크확·포스는 전투력에 안 들어가 실딜과 전투력 상승률이 다를 수 있다")
+    return text + " — " + ", ".join(notes)
+
+
 def power_text(v: float) -> str:
     """전투력 → '1억 5000만'(만 미만은 버린다)."""
     eok, man = int(v // 100_000_000), int(v % 100_000_000 // 10_000)
@@ -589,10 +618,27 @@ class ToolBox:
         return self._market_status(service.paths(self._load(name), boss_defense, observed, cooldown_main_pct), observed)
 
     def _target_roadmap(self, name, target_gain_pct=None, fragment_price=None, boss_defense=300.0, target_power=None,
-                        trace_price=None, erda=None):
+                        trace_price=None, erda=None, target_hwansan=None):
         from engine.market.events import Events
         snap = self._load(name)
         power = None
+        report_defense = boss_defense                # 전투력 목표여도 끝 상태의 실딜은 대화 보스(기본 300%) 기준으로 알려 준다
+        hwansan = None
+        if target_hwansan is not None and target_power is None:
+            # 2026-12-09 사용자: '헥사환산으로 물어도 되게' — 환산 사이트 점수는 사이트마다 기준이 달라 절대값으로 맞추지 않는다.
+            # 실딜에 비례한다고 보고 목표 ÷ 지금(사용자가 말한 사이트 값)을 실딜 목표로 쓴다
+            c = self.conditions
+            kind = (getattr(c, "hwansan_target", None) or ("헥사환산", None))[0]
+            now = (getattr(c, "hwansan_now", None) or {}).get(kind)
+            if not now:
+                return {"error": f"지금 {kind}을 모른다 — 사용자에게 환산 사이트의 지금 {kind} 값(보스 세팅을 낀 상태)과 그 사이트의 보스 방어율을 물어본다"}
+            if target_hwansan <= now:
+                return {"hwansan": {"kind": kind, "now": now, "target": int(target_hwansan), "reached": True}, "note": f"지금 {kind}가 이미 목표 이상이다"}
+            target_gain_pct = (target_hwansan / now - 1) * 100
+            hwansan = {"kind": kind, "now": now, "target": int(target_hwansan), "target_gain_pct": round(target_gain_pct, 2),
+                       "assumption": f"{kind}은 환산 사이트 점수라 기준을 모른다 — 보스 실딜에 비례한다고 보고 목표 ÷ 지금 = 실딜 목표로 잡았다. "
+                                     "환산 사이트와 보스 방어율이 다르면 상승률이 조금 달라진다"
+                                     + ("" if kind == "헥사환산" else " — 일반 환산이라 HEXA 스킬 코어는 뺐다")}
         if target_power is not None:
             # 2026-12-06 사용자: 'AI한테 1억 5000이 목표라니까 안 알려 주던데' — 엔진은 전투력을 계산하지 않는다(스펙 §5.1).
             # 넥슨 스탯창의 지금 전투력과의 비율을 실딜 목표로 바꾸고, 가정을 결과에 싣는다
@@ -616,13 +662,13 @@ class ToolBox:
                                    # consult_best와 같은 기본 700만. 전투력 목표면 코어(스킬 최종뎀)는 전투력에 안 잡혀 뺀다(POWER_ASSUMPTION)
                                    100.0 + target_gain_pct, Events(fragment_price=7e6 if fragment_price is None else float(fragment_price),
                                                                    owned_cubes=self._owned_cubes()),
-                                   max_steps=TARGET_MAX_STEPS, hexa_cores=power is None, erda=erda,
+                                   max_steps=TARGET_MAX_STEPS, hexa_cores=power is None and not (hwansan and hwansan["kind"] == "환산"), erda=erda,
                                    flames=True, chaos=True,   # 2026-12-06 사용자: 주문서·추옵까지 다 넣어야지 — 화면 예산 계획과 같은 후보
                                    trace_price=DEFAULT_TRACE_PRICE if trace_price is None else float(trace_price), spread=True,
                                    rescroll=True,   # 2026-12-06 사용자: 제논인데 STR작? — 싼 100% 한 스탯 작에 부위가 묶이지 않게
                                    recube=True,     # 2026-12-06 사용자: 잠재는 에픽? — 싼 에픽 2줄에 부위가 묶이지 않게
                                    # 2026-12-07 사용자: '인게임에서 보여 주는 전투력으로 맞추자' — 전투력 목표면 효율을 전투력 공식으로 잰다
-                                   metric="power" if power else "boss")
+                                   metric="power" if power else "boss", report_defense=report_defense)
         r.pop("scouter", None)
         steps = r.get("steps") or []
         # 2026-12-06 운영(전투력 목표): 120단계 6만 자를 받은 모델이 목표에 못 간 계획의 누적 비용을 '끝까지 934억'으로 답했다.
@@ -650,6 +696,10 @@ class ToolBox:
             power["estimated_power_after_text"] = power_text(power["estimated_power_after"]) + "(추정 — 가정 참고)"
             del power["estimated_power_after"]
             r["power"] = power
+        if hwansan:
+            hwansan["after"] = int(hwansan["now"] * r.get("final_ratio", 100.0) / 100)
+            r["hwansan"] = hwansan
+        r["all_units"] = _units_text(snap, r, power["current_power"] if power else None, self.conditions)
         self.cards.append(plan_card("target", r, steps, power))
         r["card_shown"] = CARD_SHOWN
         return r
@@ -709,6 +759,7 @@ class ToolBox:
         r["steps"] = [{k: v for k, v in x.items() if k != "cost"} for x in r["steps"]]
         if r.get("next_step"):
             r["next_step"] = {k: v for k, v in r["next_step"].items() if k != "cost"}
+        r["all_units"] = _units_text(self._load(name), r, conditions=self.conditions)
         if steps:
             self.cards.append(plan_card("budget", r, steps))
             r["card_shown"] = CARD_SHOWN

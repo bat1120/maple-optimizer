@@ -327,3 +327,64 @@ def test_power_target_plan_measures_steps_in_combat_power_not_boss_damage():
     assert "전투력 공식" in r["power"]["assumption"] and r["result"].count("전투력 +") == 1
     for st in r["steps"] + [x for v in (r.get("by_item") or []) for x in ([v] if isinstance(v, dict) else [])]:
         assert "방어율 무시" not in str(st.get("target", "")), st
+
+
+def test_plans_state_the_end_state_in_all_three_units_consistently():
+    """2026-12-09 사용자: '전투력으로 물어보든 실딜로 물어보든 환산주스탯으로 물어보든 일관된 답이 나와야' — 계획마다 끝 상태를
+    보스 실딜 %·전투력 %(약 몇)·환산 주스탯 세 단위로 같이 준다. 계획 지표로 잰 값은 그 단위의 숫자와 같아야 한다."""
+    import re
+
+    import pytest
+
+    load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
+    tb = ToolBox(load, market=lambda: [])
+    tb.conditions = read([{"role": "user", "content": "지금 낀 세팅으로 전투력 8000만이 목표"}])
+    r = tb.run("target_roadmap", {"name": "레테", "target_power": 80_000_000})
+    m = r["metrics"]
+    assert m["power_gain_pct"] == pytest.approx(r["final_ratio"] - 100, abs=0.01)        # 전투력 목표 = 전투력으로 잰 계획
+    assert m["boss_label"] == "방어율 300%"                                              # 세팅은 방어율 0으로 골라도 실딜은 300% 기준
+    after = r["power"]["estimated_power_after_text"].split("(")[0]
+    assert f"전투력 +{m['power_gain_pct']:.2f}%(약 {after})" in r["all_units"]
+    assert f"보스 실딜(방어율 300%) +{m['boss_gain_pct']:.2f}%" in r["all_units"] and "환산 주스탯 +" in r["all_units"]
+    deal = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": 5})
+    assert deal["metrics"]["boss_gain_pct"] == pytest.approx(deal["final_ratio"] - 100, abs=0.01)   # 실딜 목표 = 실딜로 잰 계획
+    b = tb.run("budget_roadmap", {"name": "레테", "budget": 30_000_000_000})
+    assert b["metrics"]["boss_gain_pct"] == pytest.approx(b["gain_pct"], abs=0.01)
+    stat = float(re.search(r"환산 주스탯 \+([\d,]+)", b["all_units"]).group(1).replace(",", ""))
+    assert stat == pytest.approx(b["main_stat"], rel=0.01)                              # 예산 계획 화면의 환산 주스탯과 같은 셈
+
+
+def test_hwansan_values_and_targets_are_read_from_the_conversation():
+    """2026-12-09 사용자: '헥사환산으로 물어도 되게' — '환산 48,773 헥사환산 40,477'은 지금 값, '헥사환산 8만 되려면'은 목표."""
+    from agent.conditions import hwansan_of
+    assert hwansan_of("환산 48,773 헥사환산 40,477") == [("환산", 48773, False), ("헥사환산", 40477, False)]
+    assert hwansan_of("헥사환산 8만 되려면 얼마 들어?") == [("헥사환산", 80000, True)]
+    assert hwansan_of("목표 헥사환산 9만") == [("헥사환산", 90000, True)]
+    assert hwansan_of("지금 헥사 환산은 4만 477") == [("헥사환산", 40477, False)]
+    assert hwansan_of("헥사환산 40477인데 6만까지 가려면") == [("헥사환산", 40477, False), ("헥사환산", 60000, True)]
+    assert hwansan_of("환산 10% 오르면") == [] and hwansan_of("300억 있어") == []
+    c = read([{"role": "user", "content": "[조회한 캐릭터: 레테] 환산 48,773 헥사환산 40,477"},
+              {"role": "user", "content": "헥사환산 8만 되려면?"}])
+    assert c.hwansan_now == {"환산": 48773, "헥사환산": 40477} and c.hwansan_target == ("헥사환산", 80000)
+    assert "target_hwansan=80000" in c.line() and c.power_target is None and c.budget is None
+    args = {"name": "레테"}
+    assert fill_arguments("target_roadmap", args, c, ["헥사환산 8만 되려면?"]) is None and args["target_hwansan"] == 80000
+    assert "target_hwansan=90000" in fill_arguments("target_roadmap", {"name": "레테", "target_hwansan": 90000}, c, [])["error"]
+
+
+def test_target_roadmap_turns_a_hwansan_target_into_a_deal_target():
+    """목표 헥사환산 ÷ 지금 헥사환산 = 실딜 목표. 지금 값을 모르면 계산하지 않고 물어보게 한다."""
+    import pytest
+
+    load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
+    tb = ToolBox(load, market=lambda: [])
+    tb.conditions = read([{"role": "user", "content": "헥사환산 4만 되려면"}])
+    assert "지금 헥사환산을 모른다" in tb.run("target_roadmap", {"name": "레테", "target_hwansan": 40000})["error"]
+    tb.conditions = read([{"role": "user", "content": "헥사환산 40,000 이고 헥사환산 42,000 되려면"}])
+    r = tb.run("target_roadmap", {"name": "레테", "target_hwansan": 42000})
+    h = r["hwansan"]
+    assert h["kind"] == "헥사환산" and h["now"] == 40000 and h["target_gain_pct"] == pytest.approx(5.0)
+    same = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": 5.0})
+    assert r["final_ratio"] == same["final_ratio"]                                      # 실딜 +5% 목표와 같은 계획
+    assert h["after"] == int(40000 * r["final_ratio"] / 100) >= 42000
+    assert "헥사환산 40,000 → 약" in r["all_units"]

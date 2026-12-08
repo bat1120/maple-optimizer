@@ -467,12 +467,22 @@ def vision_items(snap: CharacterSnapshot | None, setting: Setting | None, defens
     return out
 
 
+def plan_metrics(snap: CharacterSnapshot, setting, m: dict | None) -> dict | None:
+    """계획이 끝난 상태를 세 단위로(2026-12-09 사용자: 전투력으로 묻든 실딜로 묻든 환산주스탯으로 묻든 일관된 답이 나와야 한다):
+    보스 실딜 상승률·전투력 상승률(넥슨 전투력 공식)·환산 주스탯(실딜 상승을 주스탯으로 친 값). 같은 캐릭터 안의 비율이라 직업 상수는 지워진다."""
+    if not m:
+        return None
+    boss_gain = (m["boss_mult"] - 1) * 100
+    return {"boss_gain_pct": boss_gain, "power_gain_pct": (m["power_mult"] - 1) * 100,
+            "main_stat": main_stat_of(snap, setting, boss_gain), "boss_label": m["boss_name"], "approx_power": m["approx_power"]}
+
+
 @with_basis
 def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict] | None, current_ratio: float,
                    target_ratio: float, events=None, budget: float | None = None, flames: bool = False,
                    max_steps: int = 120, prefer: tuple | None = None, chaos: bool = False, trace_price: float | None = None,
                    spread: bool = False, hexa_cores: bool = True, erda: int | None = None, rescroll: bool = False,
-                   recube: bool = False, metric: str = "boss") -> dict:
+                   recube: bool = False, metric: str = "boss", report_defense: float | None = None) -> dict:
     """목표 배율 로드맵 + 사람이 읽는 장비 변화량(변화량 복사: 큐브·스타포스·HEXA 스탯·심볼. HEXA 코어는 칸이 없어 빠진다)."""
     from engine.market.events import Events
     from engine.market.hexa_paths import _block, _lines
@@ -485,7 +495,8 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     chosen = rank_settings(snap, b, CATALOG)[0][0]
     r = build(snap, chosen, b, CATALOG, events, observed or [], current_ratio, target_ratio, max_steps=max_steps, budget=budget, flames=flames,
               prefer=prefer, chaos=chaos, trace_price=trace_price, spread=spread, hexa_cores=hexa_cores, erda=erda,
-              rescroll=rescroll, recube=recube, metric=metric)
+              rescroll=rescroll, recube=recube, metric=metric,
+              report_boss=boss(report_defense) if report_defense is not None else None)
     job = job_profile(snap.character_class)
     extra = None
     for core in snap.hexa_stat:
@@ -520,6 +531,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "total_cost_text": meso_text(r["total_cost"]), "steps": steps, "equipment_steps": eq,
             "scouter": scouter, "hexa_core_multiplier": mult_core, "skipped_first": r["skipped_first"], "skipped_key": r.get("skipped_key"),
             "cube_candidates": r["cube_candidates"], "erda_used": r.get("erda_used", 0), "erda_have": erda,
+            "metrics": plan_metrics(snap, chosen, r.get("metrics")),
             **owned_summary(r),
             "note": ("스페어 값·썬데이 이벤트·추옵(환생의 불꽃)은 아직 로드맵에 넣지 않아요 — 실제 비용은 이보다 클 수 있어요. "
                      "숫자는 지금 보스 실딜을 100으로 놓은 우리 계산값이에요 — 다른 계산기의 배율이 아니에요(레벨 보정은 그대로, 포스 보정은 고른 보스의 요구 포스로 계산 — 심볼로 포스가 오르면 실딜에 들어가요). 스타포스는 한 성씩, 심볼은 한 레벨씩 이어서"
@@ -650,6 +662,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "spent_text": (meso_text(spent) if spent else "0"),
             "left_text": meso_text(budget - spent) if budget is not None else None,
             "gain_pct": (done[-1]["multiplier"] - 1) * 100 if done else 0.0,
+            "metrics": r.get("metrics"),
             "auction_pick": auction,
             "events_label": events.label(),
             "erda_used": r.get("erda_used", 0), "erda_have": erda, "fragment_price": events.fragment_price, "trace_price": trace_price,

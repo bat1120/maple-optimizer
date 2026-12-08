@@ -46,6 +46,12 @@ _POWER = re.compile(r"전투력\s*(?:목표|목표는|목표가)\s*(?:" + _POWER
                     r"|목표\s*(?:는|가)?\s*전투력\s*(?:은|는|이|가)?\s*(?:" + _POWER_NUM + r")"
                     r"|전투력\s*(?:을|를|은|는|이|가)?\s*(?:" + _POWER_NUM + r")" + _CUE_POWER +
                     r"|(?:" + _POWER_NUM + r")" + _CUE.replace("까지|", "")[:-1] + r"|되려면|가려면)")
+# 환산(2026-12-09 사용자: 헥사환산으로 물어도 되게): '헥사환산 40,477'은 지금 값, '헥사환산 8만 되려면'·'목표 헥사환산 8만'은 목표.
+# 환산 사이트의 점수는 사이트마다 기준이 달라 절대값으로 맞추지 않는다 — 실딜에 비례한다고 보고 목표 ÷ 지금을 실딜 목표 비율로 쓴다
+_HW_NUM = r"(\d+)\s*만\s*(\d+)?|(\d{1,3}(?:,\d{3})+|\d+)"
+_HWANSAN = re.compile(r"(목표\s*(?:는|가)?\s*)?(헥사\s*환산|환산)\s*(?:주스[탯텟])?\s*(?:은|는|이|가|을|를)?\s*(?:" + _HW_NUM + r")(?!\s*[%배])"
+                      r"(\s*(?:이|가|을|를|정도)?\s*(?:까지|목표|찍|만들|달성|넘기|넘게|" + _GOAL_VERB + r"))?")
+_HW_GOAL = re.compile(r"[^.?!\n0-9]{0,12}?(?:" + _HW_NUM + r")(?!\s*[%배])\s*(?:이|가|을|를|정도)?\s*(?:까지|목표|찍|달성|넘기|넘게|" + _GOAL_VERB + ")")
 _POWER_NOW = re.compile(r"(?:지금|현재|내|제)\s*전투력\s*(?:은|는|이|가)?\s*(?:" + _POWER_NUM + r")")
 _KIND = {"장비": "equipment", "하이퍼": "hyper", "어빌": "ability", "어빌리티": "ability", None: "equipment"}
 _KIND_KO = {"equipment": "장비", "hyper": "하이퍼", "ability": "어빌리티"}
@@ -71,6 +77,8 @@ class Conditions:
     power_said: str | None = None
     power_now: int | None = None            # 사용자가 말한 지금 전투력(넥슨 스탯창 값보다 먼저 쓴다)
     power_now_said: str | None = None
+    hwansan_now: dict = dataclasses.field(default_factory=dict)   # {'헥사환산': 40477, '환산': 48773} 사용자가 말한 지금 환산(사이트 값)
+    hwansan_target: tuple | None = None    # ('헥사환산', 80000) 목표 환산
     ambiguous: str | None = None            # 정하지 못한 조건 — 모델이 사용자에게 묻는다
     ambiguous_last: bool = False            # 그 조건이 마지막 사용자 글에서 생겼는지(그때는 모델을 부르지 않고 바로 묻는다)
     pending_boss: str | None = None         # 정하지 못한 보스 이름 — 다음 글의 '2페'·'하드'만으로 정한다
@@ -94,6 +102,10 @@ class Conditions:
             said.append(f"목표 전투력 {self.power_said}(target_roadmap의 target_power={self.power_target})")
         if self.power_now is not None:
             said.append(f"지금 전투력 {self.power_now_said}(목표 전투력 계산의 기준)")
+        if self.hwansan_now:
+            said.append("지금 " + "·".join(f"{k} {v:,}" for k, v in self.hwansan_now.items()) + "(사용자가 말한 환산 사이트 값 — 계획 결과에 그 단위로 붙는다)")
+        if self.hwansan_target:
+            said.append(f"목표 {self.hwansan_target[0]} {self.hwansan_target[1]:,}(target_roadmap의 target_hwansan={self.hwansan_target[1]})")
         if self.trace_price is not None:
             said.append(f"주문의 흔적 1개 {self.trace_price:g}메소(trace_price={self.trace_price:g})")
         if self.active_preset:
@@ -151,6 +163,24 @@ def power_of(text: str) -> tuple[int, str] | None:
 def _power_said(value: int) -> str:
     eok, man = value // 10**8, value % 10**8 // 10**4
     return " ".join(p for p in (f"{eok}억" if eok else "", f"{man}만" if man else "") if p)
+
+
+def hwansan_of(text: str) -> list[tuple[str, int, bool]]:
+    """사용자 글의 환산 값들: (종류 '헥사환산'|'환산', 값, 목표인지). 1000 미만은 환산 점수가 아니다(퍼센트·배수 따위)."""
+    out = []
+    for m in _HWANSAN.finditer(text):
+        kind = "헥사환산" if "헥사" in m.group(2) else "환산"
+        value = int(m.group(3)) * 10**4 + int(m.group(4) or 0) if m.group(3) else int(m.group(5).replace(",", ""))
+        if value >= 1000:
+            out.append((kind, value, bool(m.group(1) or m.group(6))))
+        # '헥사환산 40477인데 6만까지 가려면' — 환산 값 뒤에 이어지는 목표 숫자(환산이라는 말 없이)는 같은 종류의 목표
+        if not m.group(6):
+            g = _HW_GOAL.match(text, m.end())
+            if g and not _HWANSAN.match(text, g.start(1) if g.lastindex else g.start()):
+                v = int(g.group(1)) * 10**4 + int(g.group(2) or 0) if g.group(1) else int(g.group(3).replace(",", ""))
+                if v >= 1000:
+                    out.append((kind, v, True))
+    return out
 
 
 def power_now_of(text: str) -> tuple[int, str] | None:
@@ -242,6 +272,11 @@ def read(messages: list[dict]) -> Conditions:
         now = power_now_of(body)
         if now:
             c.power_now, c.power_now_said = now
+        for kind, value, goal in hwansan_of(body):
+            if goal:
+                c.hwansan_target = (kind, value)
+            else:
+                c.hwansan_now[kind] = value
         for m in _ERDA.finditer(body):
             c.erda = int(m.group(1))
         for m in _CUBE.finditer(body):

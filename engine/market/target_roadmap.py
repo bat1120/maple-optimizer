@@ -64,7 +64,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                    budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
                    chaos: bool = False, trace_price: float | None = None, spread: bool = False,
                    hexa_cores: bool = True, erda: int | None = None, rescroll: bool = False,
-                   recube: bool = False, metric: str = "boss", purchases: bool = True) -> dict:
+                   recube: bool = False, metric: str = "boss", purchases: bool = True,
+                   report_boss=None) -> dict:
     """metric: "boss"(보스 실딜 지수, 기본) 또는 "power"(인게임 전투력 — engine/stats/formula.combat_power_index, 2026-12-07 사용자:
     '인게임에서 보여 주는 전투력으로 맞추자'). 전투력 목표면 방무·크확·포스·지역 데미지처럼 전투력에 안 잡히는 변화는 효과 0으로 잰다.
     keep_crit: 크확을 깎는 큐브는 고르지 않는다(기본). MapleScouter는 크확 100% 미만이면 결과를 안 보여 주고,
@@ -81,6 +82,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
     owned_start = dict(pl.owned)
     out["owned_cubes"], out["owned_used"] = owned_start, {}
     raw = dict(pl.raw)  # 지금까지 바뀐 상태(큐브·스타포스 반영)
+    raw0 = dict(pl.raw)  # 처음 상태 — 끝에서 다른 지표(실딜·전투력)로도 다시 잰다(out["metrics"])
     job = job_profile(snap.character_class)
 
     sym_level = {sym["name"]: sym["level"] for sym in snap.symbol_items}  # 지금까지 올린 심볼 레벨
@@ -94,13 +96,13 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         lv = {sym["region"]: sym_level[sym["name"]] for sym in snap.symbol_items}
         return {**lv, **(override or {})}
 
-    def index_of(items=None, stat=None, force=None, hx=None, levels=None):
+    def index_of(items=None, stat=None, force=None, hx=None, levels=None, measure=None):
         e = extra_of(sym_stat if stat is None else stat, sym_force if force is None else force)
         e["symbol_level"] = region_levels(levels)
         h = hexa if hx is None else hx
         e["pct"] = e.get("pct", StatBlock()) + h["pct"]
         e["nopct"] = e.get("nopct", StatBlock()) + h["nopct"]
-        measure = pl.ev.power if metric == "power" else pl.ev.index
+        measure = measure or (pl.ev.power if metric == "power" else pl.ev.index)
         return measure({s: _valued(it, pl.mains, pl.per_sec) for s, it in (raw if items is None else items).items()}, e)
 
     base = index_of()
@@ -586,6 +588,31 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         step.update({"ratio_after": current_ratio * mult, "multiplier": mult, "total_cost": out["total_cost"]})
         out["steps"].append(step)
     out["final_ratio"] = current_ratio * true_mult()
+    out["metrics"] = _metrics(snap, setting, catalog, report_boss or boss, metric, pl, index_of, raw0, region_levels,
+                              fixed[0], flame_mult,
+                              any(x["path"] == "HEXA 스탯" and x.get("target_level") is None for x in out["steps"]))
     out["reached"] = out["final_ratio"] >= target_ratio
     out["stopped_at_max_steps"] = step_no >= max_steps and not out["reached"]  # 불가능이 아니라 단계 상한에서 멈춤
     return out
+
+
+def _metrics(snap, setting, catalog, report_boss, metric, pl, index_of, raw0, region_levels, fixed, flame_mult,
+             hexa_continue: bool) -> dict:
+    """계획이 끝난 상태를 보스 실딜·전투력 두 지표로 다시 잰다(2026-12-09 사용자: 전투력으로 묻든 실딜로 묻든 환산주스탯으로 묻든
+    일관된 답이 나와야 한다). 같은 캐릭터 안의 비율이라 직업 상수(무기 상수·넥슨 직업 배율)는 나눗셈으로 지워진다.
+    - 실딜: report_boss(전투력 목표면 방어율 0 보스로 세팅을 골라도 실딜은 대화 보스 기준) 평가기로 처음 → 끝 상태.
+      상태로 못 나타내는 배율 — 실딜 목표면 fixed 전체(추옵·HEXA 코어·HEXA 스탯 '강화 계속'), 전투력 목표면 추옵만(그 계획엔 코어·강화 계속이 없다)
+    - 전투력: 넥슨 전투력 공식(formula.combat_power_index) 처음 → 끝 × 추옵 배율. HEXA 코어(스킬 최종뎀)는 전투력에 안 잡히고,
+      HEXA 스탯 '강화 계속'은 분포 평균 실딜 배율이라 전투력으로 다시 잴 수 없어 뺀다(approx_power에 표시)
+    추옵 배율은 계획 지표로 잰 값을 다른 지표에도 쓴다 — 추옵은 스탯·공격력·보공·데미지라 두 지표에서 거의 같은 비율이다."""
+    from engine.stats.evaluate import Evaluator
+    start = {"items": raw0, "stat": {}, "force": {}, "hx": {"pct": StatBlock(), "nopct": StatBlock()},
+             "levels": {sym["region"]: sym["level"] for sym in snap.symbol_items}}
+    flames = 1.0
+    for v in flame_mult.values():
+        flames *= v
+    ev = Evaluator(snap, setting, report_boss, catalog) if report_boss is not pl.ev.boss else pl.ev
+    boss_mult = index_of(measure=ev.index) / index_of(**start, measure=ev.index) * (fixed if metric == "boss" else flames)
+    power_mult = index_of(measure=pl.ev.power) / index_of(**start, measure=pl.ev.power) * (fixed if metric == "power" else flames)
+    return {"boss_mult": boss_mult, "power_mult": power_mult, "boss_defense": report_boss.defense, "boss_name": report_boss.name,
+            "approx_power": metric == "boss" and hexa_continue}

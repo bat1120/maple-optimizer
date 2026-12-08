@@ -96,6 +96,14 @@ def fill_arguments(tool: str, args: dict, cond: Conditions, user_texts: list[str
         elif value != cond.power_target:
             known = f"대화 조건은 목표 전투력 {cond.power_said}(target_power={cond.power_target})" if cond.power_target else "사용자가 목표 전투력을 말하지 않았다"
             return {"error": f"target_power={value}는 사용자가 말한 전투력이 아니다 — {known}. target_power를 빼고 다시 부른다."}
+    if "target_hwansan" in props:                                # 목표 환산·헥사환산(2026-12-09 사용자: 헥사환산으로 물어도 되게)
+        value = args.get("target_hwansan")
+        goal = cond.hwansan_target[1] if cond.hwansan_target else None
+        if value is None:
+            if goal is not None and args.get("target_gain_pct") is None and args.get("target_power") is None:
+                args["target_hwansan"] = goal
+        elif value != goal:
+            return {"error": f"target_hwansan={value}는 사용자가 말한 목표 환산이 아니다 — target_hwansan을 빼고 다시 부른다."}
     return None
 
 
