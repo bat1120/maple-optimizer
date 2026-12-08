@@ -418,6 +418,11 @@ def _presets_text(setting) -> str:
     return "·".join(f"{ko}{getattr(setting, k)}" for k, ko in _PRESET_KO)
 
 
+# 실딜 %(delta_pct·gain_pct 따위)를 돌려주는 캐릭터 도구 — 사용자가 환산을 말했으면 환산 단위 환율을 붙인다
+HWANSAN_TOOLS = ("rank_settings", "recommend_searches", "upgrade_roadmap", "upgrade_paths", "target_roadmap", "consult_best",
+                 "budget_roadmap", "evaluate_listings", "optimize_budget")
+
+
 def _units_text(snap: CharacterSnapshot, r: dict, power_now: float | None = None, conditions=None) -> str | None:
     """계획을 끝낸 상태를 세 단위로 한 문장(2026-12-09 사용자: 전투력으로 묻든 실딜로 묻든 환산주스탯으로 묻든 일관된 답이 나와야 한다).
     단위를 바꿔 물어도 같은 끝 상태의 같은 세 숫자다 — 모델은 이 문장을 그대로 인용한다. 지금 전투력은 넥슨 조회를 더 하지 않고
@@ -495,7 +500,13 @@ class ToolBox:
             if c is not None and c.boss_id and args.get("boss_defense") == c.boss_defense:
                 from engine.stats.force import boss as listed
                 args = {**args, "boss_defense": listed(c.boss_id)}   # 같은 방어율이면 보스 목록의 요구 포스까지(API의 boss=id와 같은 계산)
-            return with_eff_text(compact(fn(**args)))
+            out = with_eff_text(compact(fn(**args)))
+            hw = getattr(c, "hwansan_now", None) if c is not None else None
+            if hw and isinstance(out, dict) and "error" not in out and name in HWANSAN_TOOLS:
+                # 2026-12-09 사용자: '다 똑같이 적용해' — 실딜 %가 나오는 모든 답에 사용자가 말한 환산·헥사환산 단위도 같이.
+                # 환산 사이트 점수는 실딜에 비례한다고 본다(계획 도구의 all_units와 같은 셈)
+                out["hwansan_per_1pct"] = {k: round(v / 100, 1) for k, v in hw.items()}
+            return out
         except AttributeError:
             return {"error": f"알 수 없는 도구: {name}"}
         except Exception as e:  # noqa: BLE001 — 도구 오류는 모델에게 그대로 보여 준다

@@ -1,3 +1,4 @@
+import HwansanEq from "./HwansanEq.jsx";
 import { useEffect, useRef, useState } from "react";
 import { getBudgetRoadmap, getSwaps, SF_EVENTS, SHINING } from "./api.js";
 import { useAbbr } from "./abbr.js";
@@ -334,6 +335,9 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
               <span>까지 올릴 수 있어요</span>
               {/* 유저는 '환산'(주스탯으로 친 값)으로 말한다(2026-12-01 유저층 조사) — 같은 상승폭을 주스탯으로도 적는다 */}
               {data.main_stat > 0 && <span className="muted small main-stat-eq" title="보스 실딜이 그만큼 오르는 것과 같은 효과를 내는 최종 주스탯 증가량이에요. 환산주스탯 사이트의 값과는 계산 방법이 달라 같은 숫자가 아니에요.">주스탯으로 치면 약 +{Math.round(data.main_stat).toLocaleString()}</span>}
+              {/* 2026-12-09 사용자: 전투력으로 묻든 실딜·환산으로 묻든 같은 끝 상태의 숫자 — 전투력은 넥슨 전투력 공식으로 다시 잰 값 */}
+              {Number.isFinite(data.metrics?.power_gain_pct) && <span className="muted small power-eq" title="같은 계획을 넥슨 전투력 공식(최대 스탯공격력·보공·데미지·크뎀 — 방무·크확·포스·HEXA 스킬 코어는 안 들어감)으로 다시 잰 상승률이에요.">전투력 {pct(data.metrics.power_gain_pct)}</span>}
+              <HwansanEq name={name} gainPct={data.gain_pct} />
               <span className="muted small budget-spend">{data.spent_text} 사용 · {data.left_text} 남음</span>
             </p>
           ) : (

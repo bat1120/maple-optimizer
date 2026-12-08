@@ -388,3 +388,15 @@ def test_target_roadmap_turns_a_hwansan_target_into_a_deal_target():
     assert r["final_ratio"] == same["final_ratio"]                                      # 실딜 +5% 목표와 같은 계획
     assert h["after"] == int(40000 * r["final_ratio"] / 100) >= 42000
     assert "헥사환산 40,000 → 약" in r["all_units"]
+
+
+def test_every_deal_tool_carries_the_hwansan_rate_the_user_said():
+    """2026-12-09 사용자: '다 똑같이 적용해' — 환산·헥사환산을 말했으면 실딜 %가 나오는 도구마다 실딜 1%당 환산 값을 붙인다."""
+    load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
+    tb = ToolBox(load, market=lambda: [])
+    plain = tb.run("rank_settings", {"name": "레테"})
+    assert "hwansan_per_1pct" not in plain                                              # 말하지 않았으면 붙이지 않는다
+    tb.conditions = read([{"role": "user", "content": "환산 48,773 헥사환산 40,477"}])
+    r = tb.run("rank_settings", {"name": "레테"})
+    assert r["hwansan_per_1pct"] == {"환산": 487.7, "헥사환산": 404.8}
+    assert "hwansan_per_1pct" not in tb.run("starforce_cost", {"level": 200, "start": 17, "target": 18, "destroy_cost": 0})

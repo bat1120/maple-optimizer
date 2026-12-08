@@ -1,6 +1,7 @@
 // 목표 세팅 컨설팅(2026-11-26 사용자: 메이플 템 세팅은 한 단계씩이 아니라, 메소를 모아 오래 쓸 템들로 한 번에 갈아타는 것).
 // 서버가 성(17·18·21·22)마다 방어구·장신구 세팅을 통째로 계산해 준다(세트 효과가 같이 바뀌는 것까지). 화면은 그 결과를 그대로 보여 주고,
 // 살 템의 시세만 사용자가 넣는다(넥슨이 주지 않는다) — 넣은 만큼 합계와 1억 메소당 효율을 계산한다(합·나눗셈뿐이라 화면에서 한다).
+import HwansanEq from "./HwansanEq.jsx";
 import { useEffect, useRef, useState } from "react";
 import { getConsult, getConsultBest, SF_EVENTS, SHINING } from "./api.js";
 import { formatMeso, formatPct, parsePrice } from "./format.js";
@@ -352,6 +353,7 @@ export default function ConsultPanel({ name, defense, onEvaluate, onBest, have: 
                 {formatMeso(budget)}이면 <strong>{stay ? "지금 템을 그대로 쓰는 쪽" : starName}</strong>이 가장 많이 올라요 — {bestRow.raise_cost ? `강화 ${bestRow.raise_cost_text}` : stay ? "템을 사거나 강화하지 않고" : "강화 없이"}{buyTotal && !stay ? ` + 살 템 ${formatMeso(buyTotal)}` : ""} + 큐브{symCost ? "·심볼" : ""}{hexCost ? "·헥사" : ""} <strong>{mixed.cost_text || "0"}</strong>,
                 보스 실딜 <strong className="num consult-mix-gain">{pct1(mixed.delta_pct)}</strong>
                 {mixed.main_stat > 0 && <span className="muted small main-stat-eq" title="보스 실딜이 그만큼 오르는 것과 같은 효과를 내는 최종 주스탯 증가량이에요. 환산주스탯 사이트의 값과는 계산 방법이 달라 같은 숫자가 아니에요."> (주스탯으로 치면 약 +{Math.round(mixed.main_stat).toLocaleString()})</span>}
+                {" "}<HwansanEq name={name} gainPct={mixed.delta_pct} />
                 {!stay && best.best !== build.starforce && <> <button type="button" className="ghost small" onClick={() => setStar(best.best)}>{best.best}성 세팅 보기</button></>}
               </p>
               {/* 갈아타는 답은 살 템 값이 빠져 있어 큰 숫자로 두지 않는다(2026-12-01 사용자 결정) — 얼마까지 오르는지와 무엇이 빠졌는지만 적는다 */}

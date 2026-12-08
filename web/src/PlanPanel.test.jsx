@@ -364,6 +364,22 @@ describe("PlanPanel — 계획 하나", () => {
     expect(rows()[0].querySelector(".plan-sum").textContent).toBe("4395만 · +0.16%");                     // 값이 없으면 적지 않는다
   });
 
+  it("결론 옆에 전투력 상승률과 넣어 둔 헥사환산이 어디까지 오르는지도 적는다(2026-12-09 '다 똑같이 적용해')", async () => {
+    localStorage.removeItem("maple-optimizer:hwansan:레테");
+    mock(plan, { ...budgeted, metrics: { boss_gain_pct: 3.9299, power_gain_pct: 3.1, main_stat: 1000, boss_label: "방어율 300%" } });
+    render(<PlanPanel name="레테" defense={300} />);
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
+    fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });
+    fireEvent.click(screen.getByRole("button", { name: "계산하기" }));
+    expect(await screen.findByText("전투력 +3.10%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "내 환산 넣기" }));               // 아직 안 넣었으면 넣는 버튼만
+    fireEvent.change(screen.getByLabelText("헥사환산"), { target: { value: "4만 477" } });
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText("헥사환산 40,477 → 약 42,068")).toBeInTheDocument();   // 40,477 × 1.039299
+    expect(JSON.parse(localStorage.getItem("maple-optimizer:hwansan:레테"))).toEqual({ hexa: 40477 });   // 이 브라우저에만
+    localStorage.removeItem("maple-optimizer:hwansan:레테");
+  });
+
   it("단계 이름과 살 수 있는지 판단", () => {
     expect(stepLabel(cube)).toBe("도전자의 하의 잠재 레전드리 2줄");
     expect(stepLabel({ path: "심볼", name: "어센틱심볼 : 아르크스", from_level: 3, to_level: 4 })).toBe("어센틱심볼 : 아르크스 3→4레벨");
