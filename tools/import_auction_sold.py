@@ -8,6 +8,9 @@
   실측 표(engine/data/item_bases.json)에 없는 이름(무기 등)·장갑(스타포스 공/마가 어느 쪽인지 모름)·툴팁을 못 읽은 줄은 뺀다.
 - 이름은 카드의 이름만 쓴다 — 툴팁 첫 줄에는 제작자(다른 사람) 이름이 붙을 수 있어 저장하지 않는다.
 - seen_at = 판매일(KST) 0시 — 서버는 최근 30일만 지금 시세로 쓰므로 오래된 판매는 저절로 빠진다(server/auction_sold.py).
+- 보조무기(2026-12-08, 종류별 레전드리 수집 — src가 'sec'로 시작하거나 cat이 '보조무기'): 칸은 '보조무기', equip_type은 종류
+  (실측 표에 있으면 표의 부위 = 넥슨 API item_equipment_part, 없으면 경매장 종류 이름). 실측 표에 없는 이름은 기본 스탯을 몰라
+  합계를 비워 둔다 — 경로 비교(합계가 있어야 함)에는 안 쓰이고 시세(잠재 줄·가격)에만 쓰인다. 종류가 같아야 쓰인다(engine/market/secondary.py).
 """
 import datetime as dt
 import json
@@ -18,6 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from engine.market.swaps import BASES, synth_json  # noqa: E402
+from server.observations import RECENT_SECONDS  # noqa: E402
 
 OUT = ROOT / "engine" / "data" / "auction_sold.json"
 SOURCE = "경매장 판매 완료"
@@ -28,34 +32,54 @@ TIP_TO_API = {"STR": "str", "DEX": "dex", "INT": "int", "LUK": "luk", "최대 HP
 API_TO_TOTAL = {"str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "max_hp": "HP", "attack_power": "ATK",
                 "magic_power": "MATK", "all_stat": "ALL%", "boss_damage": "BOSS", "damage": "DMG", "ignore_monster_armor": "IED"}
 GRADES = ("레어", "에픽", "유니크", "레전드리")
+SECONDARY = "보조무기"
+# 경매장 보조무기 종류 이름 → 넥슨 API item_equipment_part(저장소의 실측 캐릭터 응답에서 확인한 것만). 띄어쓰기 차이는 secondary._norm이 맞춘다
+AUCTION_TYPE_TO_PART = {"패스": "패스 오브 어비스"}
 
 
 def _api(block: dict | None) -> dict:
     return {TIP_TO_API[k]: v for k, v in (block or {}).items() if k in TIP_TO_API and v}
 
 
+def _by_type(r: dict) -> bool:
+    """보조무기 종류별 검색으로 모은 줄 — q가 검색어가 아니라 종류 이름이다."""
+    return str(r.get("src") or "").startswith("sec")
+
+
+def _is_secondary(r: dict) -> bool:
+    return _by_type(r) or r.get("cat") == SECONDARY
+
+
 def convert(r: dict) -> dict | None:
     """수집본 한 줄 → 관측 행. 쓸 수 없으면 None."""
     name = r.get("nm")
     b = BASES.get(name or "")
-    if b is None or not r.get("p") or not r.get("d") or "f" not in r or b["part"] == "장갑":
+    sec = _is_secondary(r)
+    if (b is None and not _by_type(r)) or not r.get("p") or not r.get("d") or "f" not in r or (b and b["part"] == "장갑"):
         return None
     pl, al = list(r.get("pl") or []), list(r.get("al") or [])
     if not (pl or al):
         return None  # 관측 기록과 같은 규칙: 잠재·에디 줄이 하나는 있어야 한다
     star = int(r.get("s") or 0)
-    j = synth_json(name, b["part"], star, _api(r.get("f")), _api(r.get("sc")))
-    if j is None:
-        return None
-    total = {API_TO_TOTAL[k]: v for k, v in j["item_total_option"].items() if k in API_TO_TOTAL and v}
+    if b is not None:
+        j = synth_json(name, b["part"], star, _api(r.get("f")), _api(r.get("sc")))
+        if j is None:
+            return None
+        total = {API_TO_TOTAL[k]: v for k, v in j["item_total_option"].items() if k in API_TO_TOTAL and v}
+        part, level, flame = b["part"], b["level"], _api(r.get("f"))
+    else:  # 실측 표에 없는 보조무기 — 합계를 지어내지 않는다(시세에만 쓰인다)
+        q = r.get("q") or ""
+        part, level, total, flame = AUCTION_TYPE_TO_PART.get(q, q) or None, r.get("lv"), {}, {}
+        if not part:
+            return None
     day = dt.date.fromisoformat(r["d"])
     seen_at = dt.datetime.combine(day, dt.time(0, 0), KST).timestamp()  # 그날 0시 — 오늘 판매도 바로 쓰인다
-    return {"category": b["part"], "name": name, "part": b["part"], "starforce": star, "level": b["level"],
+    return {"category": SECONDARY if sec else part, "name": name, "part": part, "starforce": star, "level": level,
             "potential_grade": r.get("pg") if r.get("pg") in GRADES else None,
             "additional_grade": r.get("ag") if r.get("ag") in GRADES else None,
             "total": total, "potential_lines": pl, "additional": al, "price": int(r["p"]), "sold": True,
-            "other_world": False, "source": SOURCE, "equip_type": None, "job_groups": None, "seen_at": seen_at,
-            "flame": _api(r.get("f"))}
+            "other_world": False, "source": SOURCE, "equip_type": part if sec else None, "job_groups": None, "seen_at": seen_at,
+            "flame": flame}
 
 
 def main(paths: list[str]) -> None:
@@ -71,6 +95,9 @@ def main(paths: list[str]) -> None:
             continue  # 쪽이 겹쳐 같은 매물이 두 번 잡힌 것
         seen.add(key)
         rows.append(row)
+    if rows:  # 서버는 최근 30일만 쓴다 — 가장 최근 판매일에서 30일이 지난 줄은 파일에 넣지 않는다(파일 크기)
+        newest = max(x["seen_at"] for x in rows)
+        rows = [x for x in rows if x["seen_at"] > newest - RECENT_SECONDS]
     rows.sort(key=lambda x: (x["seen_at"], x["name"], x["price"]))
     days = sorted({dt.datetime.fromtimestamp(x["seen_at"], KST).date().isoformat() for x in rows})
     OUT.write_text(json.dumps({"source": SOURCE, "collected": days[-1] if days else None, "from": days[0] if days else None,

@@ -65,6 +65,9 @@ def test_job_fits_filters_class_armor_only():
     assert job_fits("에테르넬 메이지로브", ["마법사"]) and not job_fits("에테르넬 메이지로브", ["도적"])
     assert job_fits("에테르넬 시프숄더", ["도적", "해적"])   # 제논은 도적·해적 둘 다
     assert job_fits("분노한 자쿰의 벨트", ["전사"]) and job_fits(None, ["궁수"])
+    for name, ok in (("하이네스 워리어헬름", "전사"), ("이글아이 던위치로브", "마법사"), ("트릭스터 레인져팬츠", "궁수"),
+                     ("하이네스 어새신보닛", "도적"), ("이글아이 원더러코트", "해적")):     # 루타비스도 이름의 직업 단어로
+        assert job_fits(name, [ok]) and not job_fits(name, ["전사" if ok != "전사" else "마법사"])
 
 
 def test_listings_keep_cheapest_duplicate_and_craft_only_cheap_bases():
@@ -80,3 +83,29 @@ def test_listings_keep_cheapest_duplicate_and_craft_only_cheap_bases():
     assert {r["price"] for r in rows if id(r) in craft_ok} == {50, 100, 101}
     rows, _ = _listings([row(50) | {"sold": True}, row(60)], ["마법사"])
     assert sorted(r["price"] for r in rows) == [50, 60]       # 판매 중 매물은 더 싼 판매 완료가 있어도 남는다
+
+
+def test_convert_secondary_by_type():
+    # 보조무기 종류별 수집(2026-12-08): 칸은 '보조무기', 종류는 실측 표의 부위(넥슨 API) — 표에 없으면 경매장 종류 이름
+    sec = {"p": 3_000_000_000, "d": "2026-12-08", "s": 0, "nm": "파사부", "f": {}, "sc": {}, "pg": "레전드리",
+           "pl": ["공격력 +12%", "공격력 +9%", "보스 몬스터 데미지 +30%"], "ag": "에픽", "al": ["공격력 +6%"],
+           "q": "부적", "src": "secleg_부적", "lv": 100}
+    r = convert(sec)
+    assert r["category"] == "보조무기" and r["equip_type"] == r["part"] == "부적" and r["total"]
+    unknown = convert({**sec, "nm": "얼티밋 패스", "q": "패스", "src": "secleg_패스"})
+    assert unknown["equip_type"] == "패스 오브 어비스" and unknown["total"] == {}   # 기본 스탯을 몰라 합계를 비운다(시세에만)
+    rows, _ = _listings([unknown], ["도적"])
+    assert rows == []                                                            # 합계가 없으면 경로 비교에는 안 쓴다
+    assert convert({**sec, "nm": "표에 없는 이름", "src": None, "cat": "보조무기", "q": "검색어"}) is None  # 종류 검색이 아니면 q를 믿지 않는다
+    assert convert({**BELT})["equip_type"] is None and convert(BELT)["category"] == "벨트"
+
+
+def test_market_price_uses_same_secondary_type_only():
+    from engine.market.recommend import _market
+    from engine.stats.snapshot import Item, StatBlock
+    it = Item(slot="보조무기", part="부적", name="파사부", starforce=0, stats=StatBlock())
+    tier = {"target": ["공격력 +12%"], "delta_pct": 1.0}
+    rows = [{"category": "보조무기", "name": n, "equip_type": t, "starforce": 0, "potential_lines": ["공격력 +12%"],
+             "price": p, "seen_at": 1} for n, t, p in (("파사부", "부적", 10e8), ("퍼펙트 렐릭", "렐릭", 1e8), ("옛 기록", None, 1e8))]
+    m = _market(rows, "보조무기", "잠재", it, tier, 290, ("도적",))
+    assert m["count"] == 1 and m["min"] == 10e8                                  # 렐릭·종류 모름은 부적 시세에 섞이지 않는다

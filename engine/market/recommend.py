@@ -345,9 +345,12 @@ def covers(lines: list[str], target: list[str], level: int) -> bool:
 
 def _market(observed: list[dict], slot: str, kind: str, it: Item, tier: dict, level: int, branches=()) -> dict | None:
     from engine.market.paths import job_fits  # paths가 이 모듈을 불러 위에서 못 부른다
+    from engine.market.secondary import secondary_fits
     key = "potential_lines" if kind == "잠재" else "additional"
+    sec = _part(slot) == "보조무기"  # 보조무기는 지금 낀 것과 같은 종류로 확인된 매물만(경로 비교와 같은 규칙, 2026-12-08)
     hits = [r for r in observed
             if r.get("category") == _part(slot) and job_fits(r.get("name"), branches) and (r.get("starforce") or 0) >= it.starforce
+            and (not sec or secondary_fits(it.part, tuple(branches), r.get("equip_type"), r.get("job_groups")) is True)
             and covers(r.get(key) or [], tier["target"], level)]
     if not hits:
         return None
