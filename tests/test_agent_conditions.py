@@ -189,6 +189,13 @@ def test_power_target_is_read_and_money_amounts_are_not():
     assert power_of("지금 전투력 1억 2000") is None and power_of("50억까지 써도 돼") is None   # 지금 값·메소는 목표가 아니다
     for money in ("50억 있어", "1억 5000만 메소 있어", "300억짜리 템", "1억당 효율"):
         assert power_of(money) is None, money
+    # 2026-12-09 사용자: '전투력 1억 5000되려면 어떻게 행야해'를 못 읽어 AI가 "목표가 맞는지 확인해 달라"고만 했다
+    assert power_of("전투력 1억 5000되려면 어떻게 행야해") == (150_000_000, "1억 5000만")
+    assert power_of("전투력 2억 가려면 뭐부터 해") == (200_000_000, "2억")
+    assert power_of("지금 전투력 1억 2000 되는데") is None                       # 지금 값은 여전히 목표가 아니다
+    for not_goal in ("지금 전투력 8000만 되게 낮지?", "내 전투력 1억 되면서 보스 잡기 쉬워졌어", "지금 전투력 1억 2000 되면 어느 보스 가능?"):
+        assert power_of(not_goal) is None, not_goal                          # '되게'(=매우)·'되면'은 목표가 아니다(2026-12-09 검토)
+    assert power_of("지금 전투력 1억 2000인데 1억 5000 되려면") == (150_000_000, "1억 5000만")
     c = read([{"role": "user", "content": "[조회한 캐릭터: 레테] 1억 5000이 목표라니까"}])
     assert c.power_target == 150_000_000 and c.budget is None
     assert "target_power=150000000" in c.line()

@@ -199,14 +199,17 @@ def _by_item(steps: list[dict], raw_cost: bool = False) -> list[dict]:
     """계획 단계를 템(경로·부위·이름·종류)마다 묶는다: 몇 성→몇 성(심볼은 레벨), 단계 수, 합친 비용, 그 템이 끝나는 단계 번호와
     그때까지의 누적 비용·누적 실딜. 처음 나온 순서대로."""
     groups: dict = {}
+    bought: dict = {}   # 부위 → 지금까지 그 부위를 산 횟수 — 산 전 강화와 산 뒤 강화(매물 이름이 같아도)를 한 줄로 묶지 않는다(2026-12-09 검토)
     for i, s in enumerate(steps, 1):
-        key = (s["path"], s.get("slot"), s.get("name"), s.get("kind"))
+        key = (s["path"], s.get("slot"), s.get("name"), s.get("kind"), bought.get(s.get("slot"), 0))
+        if s["path"] == "구매":
+            bought[s.get("slot")] = bought.get(s.get("slot"), 0) + 1
         g = groups.get(key)
         if g is None:
             g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "labels",
                                                   "mode", "slots", "attempts", "traces", "from_star", "from_level", "from_blank", "target_main",
                                                   "pct", "stat", "trace_price", "white", "whites", "chaos_pct", "assumed", "stat_any", "replaces",
-                                                  "owned_used", "listing", "sold", "seen_at", "source")
+                                                  "owned_used", "listing", "sold", "seen_at", "source", "price", "replaced_by", "replaced_by_buy")
                                if s.get(k) is not None}
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
@@ -638,7 +641,7 @@ class ToolBox:
             r["result"] = f"목표 도달: {work} — 누적 {r.get('total_cost_text')}에 {what} +{gain:.2f}%"
         else:
             why = (f"단계 한도({TARGET_MAX_STEPS}단계)에서 멈춰 계산하지 않은 할 일이 더 있을 수 있다" if len(steps) >= TARGET_MAX_STEPS
-                   else "더 올릴 단계가 없다(경매장 구매·직작은 이 로드맵에 없다)")
+                   else "더 올릴 단계가 없다(직작은 이 로드맵에 없고, 경매장 구매는 최근 30일 판매 완료 매물만 후보다)")
             r["result"] = (f"목표 못 감 — {work}(누적 {r.get('total_cost_text')})을 다 해도 {what} +{gain:.2f}%까지(목표 +{target_gain_pct:.2f}%). "
                            f"{why}. total_cost_text는 목표까지의 비용이 아니라 여기까지의 비용이다")
         if power:

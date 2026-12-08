@@ -40,6 +40,7 @@ from engine.stats.model import StatBlock
 
 SF_LOOKAHEAD_TO = 17   # 스타포스 후보: 17성 아래면 17성까지 한 번에 가는 목표도 본다(한 성 = 기존)
 BUY_TOP = 8            # 구매 후보: 부위마다 처음 상태 억당 상위 + 실딜 상위 매물 몇 개씩만 단계마다 다시 잰다(매물 수천 개를 단계마다 재면 느리다)
+BUY_FREE_EFF = 1e6  # '그 대신' 구매가 쓴 돈보다 싸면(비용 0 이하) 억당 자리에 넣는 값 — 어떤 실제 억당보다 크고 유한하다
 SLOT_KEYS = ("큐브", "추옵", "리턴작", "주흔작", "구매")   # 키의 두 번째가 부위인 후보 — 산 부위에서는 뺀다
 
 
@@ -204,7 +205,8 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             d = (index_of({**raw, slot: p["_item"]}) / now / flame_mult.get(slot, 1.0) - 1) * 100   # 지금 추옵 배율은 산 템에서 사라진다
             if d <= 0:
                 continue
-            eff = d / (cost / 1e8) if cost > 0 else float("inf")   # 쓴 돈보다 싸고 더 세면 바로
+            # 쓴 돈보다 싸고 더 세면 바로 — inf는 JSON(allow_nan=False)에서 500이 나서 유한한 큰 값으로(2026-12-09 검토)
+            eff = d / (cost / 1e8) if cost > 0 else BUY_FREE_EFF + d
             c = {**p, "price": p["cost"], "cost": cost, "delta_pct": d, "per_100m": eff} | ({"replaces": True, "replaced_cost": spent} if spent else {})
             if best is None or c["per_100m"] > best["per_100m"]:
                 best = c
@@ -492,6 +494,11 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 scroll_hist.pop(p["slot"], None)
                 for k in [k for k in cube_spent if k[0] == p["slot"]]:
                     cube_spent.pop(k)
+                for k in [k for k in slot_owned if k[0] == p["slot"]]:   # 그 부위에 쓴 가진 큐브는 쓰지 않은 게 된다 — 돌려놓는다
+                    for n, u in slot_owned.pop(k).items():
+                        pl.owned[n] = pl.owned.get(n, 0.0) + u
+                        out["owned_used"][n] = out["owned_used"].get(n, 0.0) - u
+                    cube_tiers.clear()
                 slot_spent[p["slot"]] = p["price"]                # 그 부위에 쓴 메소 = 산 값(앞 강화는 이 구매가 대신했다)
                 fixed[0] /= flame_mult.pop(p["slot"], 1.0)    # 그 부위 추옵은 산 템 추옵으로 바뀐다(산 템 실딜에 이미 들어 있다)
                 c = buy_candidate(p["slot"])                  # 더 센 매물이 있으면 다시 후보로(그 대신)
@@ -567,6 +574,13 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 cands[("스타포스", p["slot"])] = c
             else:
                 cands.pop(("스타포스", p["slot"]), None)
+        # 같은 부위에 메소를 쓰면 '그 대신' 구매가 싸져 억당이 오른다 — 지연 탐욕은 값이 내려가기만 한다고 보므로 여기서 다시 잰다(2026-12-09 검토)
+        if p["path"] in ("스타포스", "큐브", "리턴작", "주흔작", "추옵") and p.get("slot") in buy_pool:
+            c = buy_candidate(p["slot"])
+            if c:
+                cands[("구매", p["slot"])] = c
+            else:
+                cands.pop(("구매", p["slot"]), None)
         mult = true_mult()
         step = {k: v for k, v in p.items() if not k.startswith("_")}
         step.update({"ratio_after": current_ratio * mult, "multiplier": mult, "total_cost": out["total_cost"]})

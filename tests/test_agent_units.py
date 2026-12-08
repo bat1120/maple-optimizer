@@ -136,3 +136,17 @@ def test_vision_signature_with_power_delta_ignores_misread_name():
          "power_delta_text": "-193만 1721"}
     assert signature(a) == signature({**a, "name": "카엔디 코스 어이링", "starforce": 15,
                                       "potentials": ["올스탯 +9%", "INT +9%", "INT +6%"]})
+
+
+def test_by_item_keeps_upgrades_before_and_after_a_buy_apart():
+    """2026-12-09 검토: 매물 이름이 지금 템과 같으면 산 전 0→17성(30억)과 산 뒤 22→23성(5억)이 한 줄 '0→23성 35억'으로 묶였다."""
+    from agent.tools import _by_item
+    belt = {"slot": "벨트", "name": "분노한 자쿰의 벨트"}
+    steps = [{**belt, "path": "스타포스", "from_star": 0, "to_star": 17, "cost": 30e8, "replaced_by": 2, "replaced_by_buy": True},
+             {**belt, "path": "구매", "cost": -10e8, "price": 20e8, "replaces": True},
+             {**belt, "path": "스타포스", "from_star": 22, "to_star": 23, "cost": 5e8}]
+    g = _by_item(steps)
+    stars = [x for x in g if x["path"] == "스타포스"]
+    assert [(x["from_star"], x["to_star"]) for x in stars] == [(0, 17), (22, 23)]
+    assert stars[0]["replaced_by_buy"] and stars[1]["cost_text"] == "5억"
+    assert next(x for x in g if x["path"] == "구매")["cost_text"] == "-10억"

@@ -321,3 +321,39 @@ def test_end_state_drops_work_on_a_slot_that_is_bought_later():
     assert [r["name"] for r in rows] == ["분노한 자쿰의 벨트"]                 # 옛 벨트 0→17성은 하지 않는다
     assert rows[0]["do"].startswith("경매장에서 사기 — 22성 · 잠재 INT +12% (12/7 판매 완료가)") and "22→23성" in rows[0]["do"]
     assert rows[0]["cost_text"].startswith("10억")                              # 산 값은 매물 값 그대로
+
+
+def test_plan_note_shows_numbers_not_field_names():
+    """2026-12-09 화면 확인: 업그레이드 계획 안내문에 'erda_used개가 있다고 봤어요'·'next_step은 …'처럼 응답 칸 이름이 그대로 보였고,
+    구매가 계획에 들어간 뒤에도 '경매장 구매는 들어 있지 않아요'라고 적혀 있었다."""
+    import re
+
+    from server import service
+    snap = snapshot(bundle("레테"))
+    r = service.budget_roadmap(snap, 300.0, [], steps=2)
+    assert not re.search(r"[a-z]+_[a-z_]+", r["note"]), r["note"]             # snake_case 칸 이름이 사람에게 보이면 안 된다
+    assert f"{r['erda_used']}개가 있다고 봤어요" in r["note"]
+    assert "경매장 구매는 들어 있지 않아요" not in r["note"]
+
+
+def test_a_buy_cheaper_than_what_the_slot_already_cost_stays_json_safe():
+    """2026-12-09 검토: 벨트 강화에 쓴 돈보다 싼 매물을 '그 대신' 사면 비용이 음수라 per_100m이 inf였다 —
+    FastAPI JSON(allow_nan=False)에서 예산 계획 API가 500을 냈고, 비용 글은 '-1조 9993억'으로 나왔다."""
+    import json
+    import math
+
+    from server import service
+    snap = snapshot(bundle("레테"))
+    with _forced_belt_star():
+        r = service.budget_roadmap(snap, 300.0, [_belt_listing(2e4)], budget=300e8)
+    json.dumps(r, allow_nan=False)                                          # inf·nan이 있으면 ValueError
+    buy = next(s for s in r["steps"] if s["path"] == "구매")
+    assert buy["replaces"] and buy["cost"] < 0 and math.isfinite(buy["per_100m"])
+    assert buy["cost_text"].startswith("-") and "조" not in buy["cost_text"]
+
+
+def test_meso_text_writes_negative_amounts_plainly():
+    from server.service import meso_text
+    assert meso_text(-669_035_722) == "-6억 6903만"
+    assert meso_text(-5e8) == "-5억"
+    assert meso_text(3e12) == "3조"
