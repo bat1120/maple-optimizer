@@ -617,7 +617,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     for i, s in enumerate(done):
         if s["path"] == "구매" and s.get("replaces"):
             for j in range(i):
-                if done[j].get("slot") == s["slot"] and done[j]["path"] in ("스타포스", "큐브", "리턴작", "주흔작"):
+                if done[j].get("slot") == s["slot"] and done[j]["path"] in ("스타포스", "큐브", "리턴작", "주흔작", "추옵", "구매"):
                     replaced_by[j] = i + 1
                     buy_replaced.add(j)
     for j in replaced_by:                                       # 여러 번 바뀌면 마지막 줄로(16 → 39 → 64면 16도 64로)

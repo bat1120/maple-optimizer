@@ -273,6 +273,44 @@ def test_buying_a_slot_already_upgraded_counts_only_the_extra_cost(tmp_path):
     assert b["listing"]["potential_lines"] == ["INT +12%", "INT +12%", "INT +9%"]
 
 
+def test_flame_on_a_slot_does_not_block_buying_it_later():
+    # 2026-12-08 운영 로그: 신발 추옵 1686만 하나 때문에 그 부위를 못 사게 막아 0→19성 66억 + 큐브 45억이 계획에 들어갔다.
+    # 추옵(곱한 배율)은 사면 나눠서 되돌리고, 추옵 값도 '그 대신'에 넣는다
+    snap = snapshot(bundle("레테"))
+    setting = rank_settings(snap, BOSS, CAT)[0][0]
+    r = target_roadmap(snap, setting, BOSS, CAT, Events(), [_belt_listing(5e8)], 100.0, 1e9, max_steps=60, budget=500e8,
+                       flames=True, prefer=("추옵", "벨트"))
+    first = r["steps"][0]
+    assert first["slot"] == "벨트" and first["path"] == "추옵"
+    buy = next(s for s in r["steps"] if s["path"] == "구매")
+    belt_before = [s for s in r["steps"][:r["steps"].index(buy)] if s.get("slot") == "벨트"]
+    assert buy["slot"] == "벨트" and buy["replaces"]
+    assert buy["replaced_cost"] == pytest.approx(sum(s["cost"] for s in belt_before))    # 추옵 값까지 '그 대신'
+    prev = r["steps"][r["steps"].index(buy) - 1]["ratio_after"]
+    assert buy["ratio_after"] == pytest.approx(prev * (1 + buy["delta_pct"] / 100), rel=1e-6)   # 되돌린 추옵 배율이 실딜에 맞게 들어갔다
+
+
+def test_a_bought_slot_can_be_bought_again_with_a_stronger_listing():
+    # 2026-12-08 사용자: '앱솔 뚝 같은 걸 끼는 걸 보니 세팅을 안 보는 것 같다' — 억당이 좋은 싼 템을 먼저 사면 그 부위가 막혀
+    # 나중에 더 센 템(세트 유지)으로 못 갔다. 산 부위도 '그 대신'(그 부위에 쓴 메소를 뺀 더 드는 만큼) 다시 산다
+    import pathlib
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+    from import_auction_sold import convert
+    from server import service
+    cheap = convert({"p": 2e8, "d": "2026-12-07", "s": 18, "nm": "분노한 자쿰의 벨트", "f": {"INT": 60}, "sc": {"마력": 2},
+                     "pg": "유니크", "pl": ["INT +9%", "INT +6%", "INT +6%"], "ag": "에픽", "al": ["마력 +11", "INT +4%", "INT +2%"]})
+    snap = snapshot(bundle("레테"))
+    r = service.budget_roadmap(snap, 300.0, [cheap, _belt_listing(80e8)], budget=500e8)
+    buys = [(i, s) for i, s in enumerate(r["steps"]) if s["path"] == "구매" and s["slot"] == "벨트"]
+    assert len(buys) == 2 and buys[0][1]["price"] == 2e8 and buys[1][1]["price"] == 80e8
+    (i0, b0), (i1, b1) = buys
+    spent = sum(s["cost"] for s in r["steps"][i0:i1] if s.get("slot") == "벨트")    # 산 값 + 산 뒤 강화
+    assert b1["replaces"] and b1["replaced_cost"] == pytest.approx(b0["price"] + spent - b0["cost"])
+    assert b1["cost"] == pytest.approx(80e8 - b1["replaced_cost"])
+    assert b0["replaced_by"] == i1 + 1 and b0["replaced_by_buy"]                     # 앞 구매 줄은 건너뛴다
+
+
 def test_end_state_drops_work_on_a_slot_that_is_bought_later():
     from agent.tools import _end_state
     steps = [{"path": "스타포스", "slot": "벨트", "name": "옛 벨트", "from_star": 0, "to_star": 17, "cost": 3e8, "cost_text": "3억"},

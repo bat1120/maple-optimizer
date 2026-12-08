@@ -381,7 +381,7 @@ def _final_scrolls(steps: list[dict]) -> list[dict]:
     # 구매(2026-12-08): 그 부위를 사면 앞의 강화·큐브·주문서는 하지 않는다 — 산 단계 비용은 매물 값 그대로(price)
     buy_at = {s.get("slot"): i for i, s in enumerate(steps) if s["path"] == "구매"}
     steps = [({**s, "cost": s.get("price", s.get("cost"))} if s["path"] == "구매" else s) for i, s in enumerate(steps)
-             if not (s.get("slot") in buy_at and i < buy_at[s.get("slot")] and s["path"] in ("스타포스", "큐브", "리턴작", "주흔작"))]
+             if not (s.get("slot") in buy_at and i < buy_at[s.get("slot")] and s["path"] in ("스타포스", "큐브", "리턴작", "주흔작", "추옵", "구매"))]
     last = {key(s): i for i, s in enumerate(steps) if key(s)}
     paid: dict = {}
     owned: dict = {}                                   # 큐브: 그 부위·종류에 쓴 가진 큐브(평균 개수) 합

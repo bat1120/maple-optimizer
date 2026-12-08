@@ -9,10 +9,10 @@
   같은 칸(보공·주스탯%)을 채울수록 줄어드는 효과가 빠져 '도달'을 거짓으로 보였다. 배율은 고른 변경을 모두 적용해 다시 잰 값.
   HEXA 코어(스킬 최종뎀)·HEXA 스탯 '강화 계속'(분포 평균)만 그 값을 곱한다. 직작은 넣지 않는다
 - (2026-12-08 사용자: 'AI한테 물어봤는데 직작만 추천하는 것 같다' → 1번 진행) purchases=True면 경매장 구매(경로 비교와 같은 매물·같은 실딜,
-  판매 완료 시세 포함)도 후보다 — 부위마다 처음 상태 억당 상위 BUY_TOP개를 지금 상태 기준으로 다시 잰다. 이미 손댄 부위(강화·큐브·주문서)도
+  판매 완료 시세 포함)도 후보다 — 부위마다 처음 상태 억당 상위·실딜 상위 BUY_TOP개씩을 지금 상태 기준으로 다시 잰다. 이미 손댄 부위(강화·큐브·주문서)도
   '그 대신 사기'(replaces)로 견준다 — 비용은 그 부위에 쓴 만큼을 뺀 더 드는 만큼, 실딜은 지금(손댄) 상태 → 산 템(rescroll과 같은 셈 —
   0성 템은 0→1성이 22만이라 억당이 커서 먼저 뽑히고, 그 부위를 막으면 4억에 +4.9%인 18성 매물을 못 봤다). 추옵(상태로 못 나타내 곱한 배율)을
-  한 부위는 사지 않는다. 사면 그 부위는 산 템이 되고 산 템의 스타포스만 이어서 본다(큐브·추옵·주문서 후보는 지금 템 기준이라 뺀다). 한 부위에 한 번
+  한 부위도 산다 — 그 배율을 나눠 되돌리고 추옵 값도 '그 대신'에 넣는다. 산 부위도 더 센 매물을 '그 대신' 다시 산다. 사면 그 부위는 산 템이 되고 산 템의 스타포스만 이어서 본다(큐브·추옵·주문서 후보는 지금 템 기준이라 뺀다)
 - (2026-11-23) 예산 모드(budget): 목표 대신 쓸 수 있는 메소로 멈춘다 — 남은 돈으로 못 사는 후보는 건너뛰고 그다음 효율 후보를
   본다(남는 돈을 채운다). 가장 먼저 건너뛴 후보는 skipped_first. flames=True면 추옵 재설정(부위마다 억당이 가장 좋은 목표 1개)도
   후보다 — 추옵 실딜은 '목표 이상에서 멈췄을 때 평균'(선형 근사)이라 상태로 못 나타내 HEXA 코어처럼 그 값을 곱한다
@@ -39,7 +39,7 @@ from engine.stats.model import StatBlock
 
 
 SF_LOOKAHEAD_TO = 17   # 스타포스 후보: 17성 아래면 17성까지 한 번에 가는 목표도 본다(한 성 = 기존)
-BUY_TOP = 8            # 구매 후보: 부위마다 처음 상태 억당 상위 매물 몇 개만 단계마다 다시 잰다(매물 수천 개를 단계마다 재면 느리다)
+BUY_TOP = 8            # 구매 후보: 부위마다 처음 상태 억당 상위 + 실딜 상위 매물 몇 개씩만 단계마다 다시 잰다(매물 수천 개를 단계마다 재면 느리다)
 SLOT_KEYS = ("큐브", "추옵", "리턴작", "주흔작", "구매")   # 키의 두 번째가 부위인 후보 — 산 부위에서는 뺀다
 
 
@@ -181,12 +181,15 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         if c:
             cands[("HEXA 코어", name)] = c
 
-    for lst in buy_pool.values():
-        lst.sort(key=lambda p: p["per_100m"], reverse=True)
-        del lst[BUY_TOP:]
+    for slot, lst in buy_pool.items():   # 억당 상위만 두면 싼 저성 매물만 남아 강화한 뒤엔 살 게 없다(2026-12-08 운영 로그:
+        # 17→21성 직접 강화 58~78억이 계획에 들어갔다) — 실딜 상위도 같이 둔다
+        eff = sorted(lst, key=lambda p: p["per_100m"], reverse=True)[:BUY_TOP]
+        strong = sorted(lst, key=lambda p: p["delta_pct"], reverse=True)[:BUY_TOP]
+        buy_pool[slot] = list({id(p): p for p in eff + strong}.values())
 
     slot_spent: dict = {}   # 부위 → 그 부위 템에 쓴 메소(사면 '그 대신'이라 그만큼 덜 든다)
-    no_buy: set = set()     # 산 부위·추옵을 한 부위
+    no_buy: set = set()     # 사지 않을 부위(지금은 비어 있다 — 산 부위도 다시 '그 대신' 산다)
+    flame_mult: dict = {}   # 부위 → 고른 추옵 배율(fixed에 곱해 둔 값 — 그 부위를 사면 나눠서 되돌린다)
 
     def buy_candidate(slot):
         """경매장 구매: 이 부위 매물 중 지금 상태 기준 억당 최고. 손댄 부위는 '그 대신'(쓴 만큼을 뺀 비용)."""
@@ -198,7 +201,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             cost = p["cost"] - spent
             if budget is not None and out["total_cost"] + cost > budget:
                 continue
-            d = (index_of({**raw, slot: p["_item"]}) / now - 1) * 100
+            d = (index_of({**raw, slot: p["_item"]}) / now / flame_mult.get(slot, 1.0) - 1) * 100   # 지금 추옵 배율은 산 템에서 사라진다
             if d <= 0:
                 continue
             eff = d / (cost / 1e8) if cost > 0 else float("inf")   # 쓴 돈보다 싸고 더 세면 바로
@@ -484,11 +487,16 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 for k in [k for k in cands if k[0] in SLOT_KEYS and k[1] == p["slot"]]:
                     cands.pop(k)
                 chaos_done.add(p["slot"])
-                no_buy.add(p["slot"])
+                # 산 부위도 더 센 매물을 '그 대신' 다시 살 수 있다(2026-12-08 사용자: 앱솔 뚝 같은 걸 끼는 걸 보니 세팅을 안 보는 것 같다 —
+                # 억당이 좋은 18성 앱솔 모자 8억을 먼저 사면, 목표가 커져 17성 에테르넬 모자(세트 유지)가 나아져도 막혀 있었다)
                 scroll_hist.pop(p["slot"], None)
                 for k in [k for k in cube_spent if k[0] == p["slot"]]:
                     cube_spent.pop(k)
-                slot_spent[p["slot"]] = 0.0
+                slot_spent[p["slot"]] = p["price"]                # 그 부위에 쓴 메소 = 산 값(앞 강화는 이 구매가 대신했다)
+                fixed[0] /= flame_mult.pop(p["slot"], 1.0)    # 그 부위 추옵은 산 템 추옵으로 바뀐다(산 템 실딜에 이미 들어 있다)
+                c = buy_candidate(p["slot"])                  # 더 센 매물이 있으면 다시 후보로(그 대신)
+                if c:
+                    cands[("구매", p["slot"])] = c
             else:
                 slot_spent[p["slot"]] = slot_spent.get(p["slot"], 0.0) + p["cost"]
             if p["path"] in ("리턴작", "주흔작"):              # 부위마다 주문서 계획은 하나
@@ -538,8 +546,9 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
                 cands[key] = nxt
         elif p["path"] == "추옵":
             fixed[0] *= 1 + p["delta_pct"] / 100
-            no_buy.add(p["slot"])                           # 곱한 배율이라 템을 바꾸면 되돌릴 수 없다 — 이 부위는 사지 않는다
-            cands.pop(("구매", p["slot"]), None)
+            # 추옵은 배율이라 사면 나눠서 되돌린다 — 예전엔 추옵 한 부위를 사지 못하게 해서 1686만 추옵 하나가 18성 매물을 막았다(2026-12-08)
+            flame_mult[p["slot"]] = flame_mult.get(p["slot"], 1.0) * (1 + p["delta_pct"] / 100)
+            slot_spent[p["slot"]] = slot_spent.get(p["slot"], 0.0) + p["cost"]
         elif p["path"] == "심볼":  # 같은 심볼의 다음 1레벨(지금까지 오른 스탯 기준으로 다시)
             sym = p["_sym"]
             sym_level[sym["name"]] = p["to_level"]
