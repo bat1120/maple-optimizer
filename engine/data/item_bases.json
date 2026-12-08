@@ -10842,6 +10842,27 @@
     }
    ]
   },
+  "적녹의 서 <종장>": {
+   "part": "마도서",
+   "level": 100,
+   "set": null,
+   "base": {
+    "int": 10,
+    "luk": 10,
+    "magic_power": 3
+   },
+   "variants": 1,
+   "slots": 0,
+   "sf_stats": [],
+   "sf_stats_16": [],
+   "branches": [
+    "마법사"
+   ],
+   "wearers": 1,
+   "flames": [
+    {}
+   ]
+  },
   "정령의 펜던트": {
    "part": "펜던트",
    "level": 0,

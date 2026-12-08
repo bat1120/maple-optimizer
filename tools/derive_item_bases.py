@@ -25,7 +25,9 @@ sys.path.insert(0, str(ROOT))
 from engine.enhance.starforce_stats import _stat  # noqa: E402
 from engine.stats.jobs import UnsupportedJob, job_profile  # noqa: E402
 
-SOURCES = [ROOT / "tests" / "fixtures" / "characters", ROOT / "tests" / "fixtures" / "pairs"]
+SOURCES = [ROOT / "tests" / "fixtures" / "characters", ROOT / "tests" / "fixtures" / "pairs",
+           # 보조무기 칸만 남긴 실측(2026-12-08 사용자 계정 캐릭터) — 랭커 픽스처는 교환 불가 아스트라를 껴서 100제 보조무기가 없다
+           ROOT / "tests" / "fixtures" / "secondaries"]
 OUT = ROOT / "engine" / "data" / "item_bases.json"
 PRESETS = ("item_equipment", "item_equipment_preset_1", "item_equipment_preset_2", "item_equipment_preset_3")
 SKIP_SLOTS = ("예비 특수 반지",)

@@ -33,8 +33,9 @@ API_TO_TOTAL = {"str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "max_hp"
                 "magic_power": "MATK", "all_stat": "ALL%", "boss_damage": "BOSS", "damage": "DMG", "ignore_monster_armor": "IED"}
 GRADES = ("레어", "에픽", "유니크", "레전드리")
 SECONDARY = "보조무기"
-# 경매장 보조무기 종류 이름 → 넥슨 API item_equipment_part(저장소의 실측 캐릭터 응답에서 확인한 것만). 띄어쓰기 차이는 secondary._norm이 맞춘다
-AUCTION_TYPE_TO_PART = {"패스": "패스 오브 어비스"}
+# 경매장 보조무기 종류 이름 → 넥슨 API item_equipment_part(저장소의 실측 캐릭터 응답에서 확인한 것만 — 아크 '패스 오브 어비스',
+# 카이저 '용의 정수'). 띄어쓰기 차이(매직 윙·웨폰벨트)는 secondary._norm이 맞춘다
+AUCTION_TYPE_TO_PART = {"패스": "패스 오브 어비스", "노바의 정수": "용의 정수"}
 
 
 def _api(block: dict | None) -> dict:

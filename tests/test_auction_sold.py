@@ -94,6 +94,9 @@ def test_convert_secondary_by_type():
     assert r["category"] == "보조무기" and r["equip_type"] == r["part"] == "부적" and r["total"]
     unknown = convert({**sec, "nm": "얼티밋 패스", "q": "패스", "src": "secleg_패스"})
     assert unknown["equip_type"] == "패스 오브 어비스" and unknown["total"] == {}   # 기본 스탯을 몰라 합계를 비운다(시세에만)
+    assert convert({**sec, "nm": "진리의 노바의 정수", "q": "노바의 정수", "src": "secleg_노바의 정수"})["equip_type"] == "용의 정수"
+    book = convert({**sec, "nm": "적녹의 서 <종장>", "q": "마도서", "src": "secleg_마도서"})   # 2026-12-08 실측(INT·LUK 10, 마력 3)
+    assert book["equip_type"] == "마도서" and book["total"]["MATK"] >= 3 and book["total"]["INT"] >= 10
     rows, _ = _listings([unknown], ["도적"])
     assert rows == []                                                            # 합계가 없으면 경로 비교에는 안 쓴다
     assert convert({**sec, "nm": "표에 없는 이름", "src": None, "cat": "보조무기", "q": "검색어"}) is None  # 종류 검색이 아니면 q를 믿지 않는다
