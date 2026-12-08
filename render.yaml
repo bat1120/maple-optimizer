@@ -1,3 +1,4 @@
+# [2026-12-08 일시 정지 — 운영은 AWS Lightsail. 다시 켤 때만 쓴다]
 # 데모 배포(Render 무료): render.com → New → Blueprint → 이 저장소 → 비밀값 입력 → Apply.
 # 무료 플랜은 15분 접속이 없으면 잠들고(다음 접속 때 30초~1분), 재시작하면 캐시(.cache)가 비워진다 — 데모용.
 # 운영(도메인·상시 가동)은 README "배포"(VM + docker compose + Caddy)로 옮긴다.

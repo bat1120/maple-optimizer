@@ -87,7 +87,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-local.ps1   # 웹 빌드 �
   새 이미지가 healthy가 되지 않으면 이전 이미지(`.deployed-image`)로 되돌린다. 지금은 `DEPLOY_ENABLED=false`(수동 결정 대기)
 - 감시: `.github/workflows/uptime.yml`이 30분마다 `/api/health` 확인 — 실패하면 GitHub가 메일을 보낸다
 - 백업: 서버 cron이 매일 04:30 `deploy/backup.sh`로 Neon을 `~/backups`에 덤프(14일 보관, 배포 잡이 cron을 등록)
-- 옛 데모 Render(`render.yaml`, https://maple-optimizer.onrender.com)는 아직 켜져 있다 — 끄면 비용 상한·설정이 한 곳으로 모인다
+- 옛 데모 Render(`render.yaml`, https://maple-optimizer.onrender.com)는 2026-12-08 사용자가 일시 정지했다(Suspend, 다시 켤 수 있음) — 운영은 AWS Lightsail 하나
 
 ```bash
 # VM에서 (Docker·compose 설치 후)
