@@ -60,7 +60,7 @@ TOOL_DEFS = [
     {"name": "upgrade_paths", "description": "'뭐부터 올려', 구매·직작·큐브·스타포스 중 무엇을 할지 추천할 때 먼저 쓴다. 업그레이드 경로 비교: 구매(관측 매물)·직작(매물+큐브)·지금 템 큐브·스타포스(from_star→to_star, 파괴 시 스페어 비용 제외, expected_destroys=평균 파괴 횟수)를 억당 실딜(per_100m)로 정렬한다. 세트 효과 변화(set_change)가 실딜에 들어가 있다. best_by_slot은 부위별 최선 경로. sold=true는 체결 시세, false는 호가. cost_text를 그대로 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "boss_defense": {"type": "number"},
                                                          "cooldown_main_pct": _COOLDOWN}, "required": ["name"]}},
-    {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
+    {"name": "target_roadmap", "description": "목표 실딜 로드맵(목표 전투력도 — '전투력 1억 5000이 목표'면 target_power): 지금 보스 실딜을 100으로 놓고 target_gain_pct(예: 30 → 130)까지 억당 효율 순으로 쌓은 업그레이드 단계(스타포스는 한 성씩, 큐브·HEXA·심볼, 경매장 구매 — path '구매'는 최근 30일 판매 완료 시세로 그 템을 산다고 본 것). 단계마다 ratio_after(지금=100 기준 누적 실딜)·total_cost_text. 긴 계획은 앞 단계(steps)와 템마다 묶음(by_item). "
                     "HEXA 스킬 코어는 조각 값(기본 700만)으로 코어마다 몇 레벨까지 올릴지 고른다 — erda(가진 솔 에르다)를 넣으면 그 개수 안에서, 안 넣으면 한도 없이 고르고 erda_used(드는 솔 에르다)를 '이만큼 있을 때'라고 말한다. 목표 전투력(target_power)이면 코어는 전투력을 올리지 않아 빠진다(hexa_core_note). "
                     "result 문장을 그대로 따른다 — 단계 수(한 성·한 레벨씩 센 것)보다 템 수로 말하고, 다 했을 때 부위마다 할 일(end_state — 큐브의 '→ 등급 줄'은 띄울 목표이지 지금 상태가 아니다)은 화면 계획 카드에 표로 보이니 card_shown대로 답을 짧게 쓰고, '목표 못 감'이면 total_cost_text를 목표까지의 비용이라고 말하지 않는다. 다른 계산기의 배율이 아니라 우리 엔진 값 — 숫자는 결과에서만 인용.",
      "input_schema": {"type": "object", "properties": {"name": _NAME, "target_gain_pct": {"type": "number", "description": "지금 대비 올릴 보스 실딜(%)"},
@@ -83,7 +83,7 @@ TOOL_DEFS = [
                                                        "erda": {"type": "integer", "description": "가진 솔 에르다 개수 — 사용자가 말했을 때만"},
                                                        "fragment_price": {"type": "number", "description": "솔 에르다 조각 1개 메소(사용자가 말했을 때만, 기본 700만)"}},
                       "required": ["name"]}},
-    {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. 계획이 길면(steps_total) steps는 앞 12단계뿐이고 by_item이 전체를 템마다 묶는다: 스타포스는 from_star→to_star(steps개 단계로 나눠 한 성씩 — 지금 성은 from_star), from_star는 넥슨 API에서 읽은 지금 성 그대로라 다시 확인하라고 덧붙이지 않는다. cost_text는 그 템에 드는 합계, end_step·end_total_cost_text·end_gain_pct는 그 템이 끝나는 단계와 그때까지의 누적 비용·누적 실딜(steps가 없으면 한 단계). 여러 템이 번갈아 오르므로 템 순서로 누적을 말하지 않는다. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것(이름은 label 그대로). 경매장 구매는 들어 있지 않다(매물은 화면으로 받아 evaluate_listings). "
+    {"name": "budget_roadmap", "description": "사용자가 쓸 수 있는 메소(예산)를 말했을 때: '50억 있는데 어디까지 올려', '예산 100억으로 뭐 할까'. 억당 효율 순으로 업그레이드 단계(추옵 재설정, 스타포스는 한 성씩, 큐브·심볼·HEXA)를 예산이 찰 때까지 쌓아 돌려준다. 경매장 구매(path '구매' — 최근 30일 판매 완료 시세 매물을 그 값에 산다고 본 것, listing=성·잠재·에디)도 효율이 되면 들어간다. steps[].total_cost_text는 그 단계까지 누적 비용, gain_pct_after는 그 단계까지 누적 실딜 상승률. 계획이 길면(steps_total) steps는 앞 12단계뿐이고 by_item이 전체를 템마다 묶는다: 스타포스는 from_star→to_star(steps개 단계로 나눠 한 성씩 — 지금 성은 from_star), from_star는 넥슨 API에서 읽은 지금 성 그대로라 다시 확인하라고 덧붙이지 않는다. cost_text는 그 템에 드는 합계, end_step·end_total_cost_text·end_gain_pct는 그 템이 끝나는 단계와 그때까지의 누적 비용·누적 실딜(steps가 없으면 한 단계). 여러 템이 번갈아 오르므로 템 순서로 누적을 말하지 않는다. spent_text·gain_pct가 합계, next_step은 예산이 모자라 건너뛴 단계 중 효율이 가장 높은 것(이름은 label 그대로). 사용자가 붙여 넣은 매물은 evaluate_listings. "
                     "scrolls는 남은 업그레이드 칸의 주문서 작(부위마다 기대 실딜이 가장 큰 주문서: pct·stat·left칸·traces=주문의 흔적 개수·delta_pct, "
                     "best_if_all은 다 성공했을 때 더 큰 주문서) — 주흔 시세가 없어 메소·억당 효율이 없다. chaos는 놀긍 리턴작(놀긍 100% 3억 + 리턴 4억을 목표 공/마가 나올 때까지): "
                     "mode '남은 칸'이거나 '아크 이노센트 후 다시'(removed=지워지는 지금 주문서 몫, traces=아크 이노센트 주흔), target=목표 공/마 이상, attempts=평균 시도, "
@@ -152,7 +152,8 @@ MAX_REFRESH_PER_QUESTION = 2
 VALUE_RANKING_TOP = 15  # 가격 대비 순위는 위에서 이만큼만 모델에게 준다(전체는 화면의 로드맵 탭에 있다)
 MIN_LISTING_PRICE = 10_000  # 이보다 작은 가격은 '45억'을 45로 넣은 단위 실수다
 FEE_RATES = (0.03, 0.05)
-_DOING = {"추옵": "추가옵션 재설정", "스타포스": "스타포스 강화", "큐브": "잠재·에디 재설정", "심볼": "심볼 강화", "리턴작": "놀긍 리턴작"}
+_DOING = {"추옵": "추가옵션 재설정", "스타포스": "스타포스 강화", "큐브": "잠재·에디 재설정", "심볼": "심볼 강화", "리턴작": "놀긍 리턴작",
+          "구매": "경매장 구매"}
 FIRST_STEPS = 12  # budget_roadmap: 이보다 긴 계획은 앞 단계만 순서대로, 나머지는 by_item(템마다 묶음)
 SIDE_TOP = 5  # budget_roadmap의 주문서 작·놀긍 리턴작은 위에서 이만큼만(전체는 화면의 업그레이드 계획에 있다)
 _SCROLL_FIELDS = ("slot", "name", "pct", "stat", "left", "traces", "probability_all", "delta_pct", "delta_all", "best_if_all", "plan_step")
@@ -205,7 +206,7 @@ def _by_item(steps: list[dict], raw_cost: bool = False) -> list[dict]:
             g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "labels",
                                                   "mode", "slots", "attempts", "traces", "from_star", "from_level", "from_blank", "target_main",
                                                   "pct", "stat", "trace_price", "white", "whites", "chaos_pct", "assumed", "stat_any", "replaces",
-                                                  "owned_used")
+                                                  "owned_used", "listing", "sold", "seen_at", "source")
                                if s.get(k) is not None}
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
@@ -280,6 +281,8 @@ def _end_state(steps: list[dict], joined: bool = True) -> list[dict]:
             row["do"].append(f"놀긍 리턴작 공/마 {g.get('target')} 이상 {g.get('slots')}칸" + (" — 아크 이노센트 후" if g.get("mode", "").startswith("아크") else ""))
         elif g["path"] == "심볼":
             row["do"].append(f"{g.get('to_level')}레벨")
+        elif g["path"] == "구매":
+            row["do"].append(buy_text(g))
         elif g["path"] == "HEXA 코어":
             row["do"].append(f"HEXA 코어 {g.get('from_level')}→{g.get('to_level')}레벨(솔 에르다 {g.get('erda', 0):,}개·조각 {g.get('fragments', 0):,}개)")
         else:
@@ -330,6 +333,20 @@ def plan_card(kind: str, r: dict, steps: list[dict], power: dict | None = None) 
             "rows": _end_state(steps, joined=False), "notes": [n for n in notes if n]}
 
 
+def buy_text(s: dict) -> str:
+    """구매 단계 한 줄: '경매장에서 사기 — 18성 · 잠재 LUK +9% / … · 에디 … (12/7 판매 완료가)'."""
+    import datetime as _dt
+    li = s.get("listing") or {}
+    parts = [f"{li['starforce']}성" if li.get("starforce") else None,
+             "잠재 " + " / ".join(li["potential_lines"]) if li.get("potential_lines") else None,
+             "에디 " + " / ".join(li["additional"]) if li.get("additional") else None]
+    when = ""
+    if s.get("seen_at"):
+        d = _dt.datetime.fromtimestamp(s["seen_at"], _dt.timezone(_dt.timedelta(hours=9)))
+        when = f" ({d.month}/{d.day} {'판매 완료가' if s.get('sold') else '판매 중 값'})"
+    return "경매장에서 사기 — " + " · ".join(p for p in parts if p) + when
+
+
 def _end_state_notes(steps: list[dict]) -> list[str]:
     """end_state 줄에서 뺀 가정 — 부위마다 되풀이하면 줄이 길어져 모델이 표로 옮길 때 항목을 통째로 뺐다
     (2026-12-06 운영 행복누림공익: 계산엔 놀긍 떡작·추옵·장갑 에디가 있었는데 답변 표에는 스타포스·잠재만 남았다)."""
@@ -343,6 +360,9 @@ def _end_state_notes(steps: list[dict]) -> list[str]:
         notes.append("놀긍 60% 떡작: 칸마다 놀긍 60%, 실패 칸은 순백으로 복구 — 성공 분포는 100% 놀긍과 같다고 가정")
     if any(s["path"] == "리턴작" and s.get("target") is None and s.get("chaos_pct") != 60 for s in steps):
         notes.append("놀긍 100% 떡작: 칸마다 놀긍 100% 한 장, 리턴 없이")
+    if any(s["path"] == "구매" for s in steps):
+        notes.append("경매장 구매: 최근 30일 판매 완료 시세(경매장 화면에서 읽은 값)에 같은 템을 산다고 본 것 — 같은 옵션이 그 값에 다시 나온다는 "
+                     "보장은 없고, 지금 템 판매 대금은 빼지 않았다. 산 부위는 산 템에 스타포스만 이어서 계산했다")
     price = next((s.get("trace_price") for s in steps if s["path"] == "주흔작"), None)
     if price is not None:
         notes.append(f"주흔작 비용 = 주흔 개수 × {price:g}메소" + (" — 순백은 실패 칸을 복구해 전부 성공할 때까지의 평균" if any(
@@ -358,6 +378,10 @@ def _final_scrolls(steps: list[dict]) -> list[dict]:
         if s["path"] in ("주흔작", "리턴작"):
             return ("주문서", s.get("slot"))
         return ("큐브", s.get("slot"), s.get("kind")) if s["path"] == "큐브" else None
+    # 구매(2026-12-08): 그 부위를 사면 앞의 강화·큐브·주문서는 하지 않는다 — 산 단계 비용은 매물 값 그대로(price)
+    buy_at = {s.get("slot"): i for i, s in enumerate(steps) if s["path"] == "구매"}
+    steps = [({**s, "cost": s.get("price", s.get("cost"))} if s["path"] == "구매" else s) for i, s in enumerate(steps)
+             if not (s.get("slot") in buy_at and i < buy_at[s.get("slot")] and s["path"] in ("스타포스", "큐브", "리턴작", "주흔작"))]
     last = {key(s): i for i, s in enumerate(steps) if key(s)}
     paid: dict = {}
     owned: dict = {}                                   # 큐브: 그 부위·종류에 쓴 가진 큐브(평균 개수) 합
@@ -380,7 +404,7 @@ def _work_text(steps: list[dict]) -> str:
     seen: dict = {}
     for s in _final_scrolls(steps):
         seen.setdefault(s["path"], set()).add((s.get("slot"), s.get("name"), s.get("kind")))
-    unit = {"스타포스": "부위", "큐브": "부위", "심볼": "개", "주흔작": "부위", "리턴작": "부위", "HEXA 코어": "개"}
+    unit = {"스타포스": "부위", "큐브": "부위", "심볼": "개", "주흔작": "부위", "리턴작": "부위", "HEXA 코어": "개", "구매": "부위"}
     parts = [f"{path} {len(v)}{unit.get(path, '번')}" for path, v in seen.items()]
     return f"템 {sum(len(v) for v in seen.values())}개({'·'.join(parts)}) · 한 성·한 레벨씩 센 단계로는 {len(steps)}"
 

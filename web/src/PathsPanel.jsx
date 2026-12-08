@@ -1,3 +1,4 @@
+import { SOLD_SOURCE, soldDay } from "./format.js";
 import { useEffect, useState } from "react";
 import { SHINING, bossBody, getPaths, postMarketRefresh } from "./api.js";
 import { useLatest } from "./ui/useLatest.js";
@@ -26,12 +27,6 @@ function symbolDetail(p) {
   return `필요 심볼 ${n(p.need_symbols)}개 · ${left}`;
 }
 
-// 경매장 시세 탭에서 모은 판매 완료가(2026-12-07) — 판매일(KST)을 같이 적는다
-const SOLD_SOURCE = "경매장 판매 완료";
-function soldDay(ts) {
-  const d = new Date((ts + 9 * 3600) * 1000);
-  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
-}
 
 function pathLabel(p) {
   if (p.path === "구매") return `구매 · ${p.name}${p.source === SOLD_SOURCE ? ` (판매 완료 ${soldDay(p.seen_at)})` : p.sold ? " (체결가)" : " (호가)"}`;

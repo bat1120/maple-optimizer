@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getBudgetRoadmap, getSwaps, SF_EVENTS, SHINING } from "./api.js";
 import { useAbbr } from "./abbr.js";
 import { WithIcon, iconOf, useIcons } from "./icons.jsx";
-import { bossBasis, formatMeso, parsePrice } from "./format.js";
+import { SOLD_SOURCE, bossBasis, formatMeso, parsePrice, soldDay } from "./format.js";
 import { hrefFor } from "./router.js";
 import { stepName } from "./flow.js";
 import { EmptyState, PanelHead, RowsSkeleton } from "./ui/Guide.jsx";
@@ -29,34 +29,43 @@ export function stepLabel(s) {
   if (s.path === "리턴작" && s.target == null) return `${s.name} 놀긍 ${s.chaos_pct || 100}% 떡작 ${s.slots}칸`;
   if (s.path === "리턴작") return `${s.name} 놀긍 리턴작 · 공/마 ${s.target}${s.target < 6 ? " 이상" : ""}`;
   if (s.path === "주흔작") return `${s.name} 주흔 ${s.pct}% ${s.stat_any ? `${s.stat_any} 중 하나` : s.stat || "공/마"}작 ${s.slots}칸`;
+  // 경매장 구매(2026-12-08 사용자: 계획에 구매도 넣기) — 최근 30일 판매 완료가로 그 템을 산다
+  if (s.path === "구매") return `${s.name}${s.listing?.starforce ? ` ${s.listing.starforce}성` : ""} 사기`;
   return s.name;
 }
 // 그 줄을 어디서 하는지 — 목록만 있고 다음 행동이 없었다(심사 2회차)
-export const HOW = { 리턴작: "게임에서 놀긍 100% + 리턴 스크롤", 주흔작: "게임에서 주문의 흔적 작", 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경", "HEXA 코어": "게임 HEXA 매트릭스에서 코어 강화" };
+export const HOW = { 구매: "경매장에서 사기", 리턴작: "게임에서 놀긍 100% + 리턴 스크롤", 주흔작: "게임에서 주문의 흔적 작", 추옵: "게임에서 추가옵션 재설정", 스타포스: "게임에서 스타포스 강화", 심볼: "게임에서 심볼 강화", "HEXA 스탯 종류": "게임 HEXA 스탯에서 종류 변경", "HEXA 코어": "게임 HEXA 매트릭스에서 코어 강화" };
 const how = (s) => (s.path === "리턴작" && s.target == null ? "게임에서 놀긍 칸마다 한 장" : s.path === "큐브" ? (s.route === "경매장" ? "경매장에서 사거나 큐브" : "지금 템에 큐브(경매장 구매 불가 템)")
   : HOW[s.path] || (String(s.path).startsWith("HEXA") ? "게임에서 HEXA 강화" : s.path));
 // 0성 템 스타포스(2026-12-04): 어느 스탯에 붙는지 실측 규칙으로 정했다 — 가정을 줄에 적는다
 const ZERO_SF = "0성 템 — 스탯은 실측 규칙으로 계산";
 // 그 대신(2026-12-06 사용자: 업그레이드 화면도 똑같이): 앞에서 고른 같은 부위 큐브·리턴작을 더 높은 등급·목표로 바꾸는 줄 — 비용은 더 드는 만큼
 const REPLACES = "앞 단계 대신 · 더 드는 만큼만";
+const replacesText = (s) => (s.path === "구매" && s.replaced_cost ? `앞 강화 대신 사요 · 매물 ${formatMeso(s.price)} − 앞에 쓴 ${formatMeso(s.replaced_cost)}` : REPLACES);
 // 뒤에서 바뀌는 줄: 주문서는 되돌릴 수 없어 건너뛰라고, 큐브는 그 단계에서 이어서 돌리면 된다고
-const replacedBy = (s) => (!s.replaced_by ? null : s.path === "큐브" ? `${s.replaced_by}번째 단계에서 더 높은 등급으로 이어서 돌려요`
+const replacedBy = (s) => (!s.replaced_by ? null : s.replaced_by_buy ? `이 부위는 ${s.replaced_by}번째 단계에서 새로 사요 — 이 줄은 건너뛰어요`
+  : s.path === "큐브" ? `${s.replaced_by}번째 단계에서 더 높은 등급으로 이어서 돌려요`
   : `주문서는 되돌릴 수 없어요 — 이 줄은 건너뛰고 ${s.replaced_by}번째 단계로 바로`);
 // 가진 큐브(2026-12-07): 그 단계가 쓰는 평균 개수 — 비용은 나머지(메소 재설정)
 const ownedSub = (s) => {
   const used = Object.entries(s.owned_used || {}).filter(([, u]) => u >= 0.5);
   return used.length ? `가진 큐브 ${used.map(([n, u]) => `${n} ${Math.round(u).toLocaleString("ko-KR")}개`).join(" · ")}` : null;
 };
-const stepSub = (s) => [replacedBy(s), s.replaces ? REPLACES : null, ownedSub(s), baseSub(s)].filter(Boolean).join(" · ") || null;
+const stepSub = (s) => [replacedBy(s), s.replaces ? replacesText(s) : null, ownedSub(s), baseSub(s)].filter(Boolean).join(" · ") || null;
 const baseSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}`
   : s.path === "스타포스" && s.from_star === 0 ? `${s.slot} · ${ZERO_SF}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
   : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억"
+  : s.path === "구매" ? buySub(s)
   // HEXA 코어(2026-12-06 사용자: 스킬 코어가 안 뜬다): 비용은 조각 × 700만 — 솔 에르다는 거래가 안 돼 개수만 적는다
   : s.path === "HEXA 코어" ? `조각 ${(s.fragments || 0).toLocaleString("ko-KR")}개 · 솔 에르다 ${(s.erda || 0).toLocaleString("ko-KR")}개`
   // 리턴작(2026-12-05): 몇 칸에 평균 몇 번 — 다 바른 템은 아크 이노센트 주흔이 메소와 따로 든다
   : s.path === "리턴작" && s.target == null ? `${s.slot} · ${s.mode}${s.whites ? ` · 실패 칸은 순백으로 복구(평균 ${s.whites.toFixed(1)}장)` : " · 100% 놀긍"}${s.traces ? ` · 주흔 ${s.traces.toLocaleString("ko-KR")}개` : ""}`
   : s.path === "주흔작" ? `${s.slot} · 주흔 ${(s.traces || 0).toLocaleString("ko-KR")}개${s.whites ? ` · 실패 칸은 순백으로 복구(평균 ${s.whites.toFixed(1)}장)` : ""}`
   : s.path === "리턴작" ? `${s.slot} · ${s.mode} ${s.slots}칸 · 평균 ${Math.round(s.attempts)}번${s.traces ? ` · 아크 이노센트 주흔 ${s.traces.toLocaleString("ko-KR")}개 따로` : ""}` : null);
+// 구매 줄: 부위 · 잠재/에디 줄 · 어느 날 판매 완료가인지(같은 옵션이 그 값에 다시 나온다는 보장은 없다)
+const buySub = (s) => [s.slot, s.listing?.potential_lines?.length ? s.listing.potential_lines.join(" / ") : null,
+  s.listing?.additional?.length ? `에디 ${s.listing.additional.join(" / ")}` : null,
+  s.source === SOLD_SOURCE && s.seen_at ? `${soldDay(s.seen_at)} 판매 완료가` : s.sold ? "체결가" : "판매 중 값"].filter(Boolean).join(" · ");
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";
 
 // 휴대폰 → PC로 넘기기(심사 2회차: '휴대폰에서는 여기까지'에서 흐름이 끊겼다)
@@ -286,7 +295,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
     <section className="panel plan-panel" aria-label="내 업그레이드 계획">
       <PanelHead title="내 업그레이드 계획" icon="trend"
                  /* 숫자의 단위와 기준 보스(2026-12-03 디자인 심사)는 이 부제목에 — 따로 한 줄을 두면 계획 첫 줄이 첫 화면 밖으로 밀렸다(화면 검증 PC 1050px) */
-                 subtitle={`지금 템 그대로(강화·큐브·심볼) 같은 메소로 보스 실딜이 많이 오르는 순서예요 — 큰 숫자는 1억 메소당 보스 실딜${bossBasis(data?.boss) ? `, ${bossBasis(data.boss)} 기준` : ""}. 템을 바꾸는 선택은 아래에 따로 있어요.`} />
+                 subtitle={`강화·큐브·심볼·경매장 구매 중 같은 메소로 보스 실딜이 많이 오르는 순서예요 — 큰 숫자는 1억 메소당 보스 실딜${bossBasis(data?.boss) ? `, ${bossBasis(data.boss)} 기준` : ""}. 세트 갈아타기는 아래에 따로 있어요.`} />
       <form className="budget-form" onSubmit={submit}>
         {linked ? (
           <p className="budget-label budget-linked">{budget

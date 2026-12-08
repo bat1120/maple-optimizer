@@ -229,7 +229,9 @@ def balanced(paths: list[dict], per_path: int) -> list[dict]:
 
 def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, catalog: SetCatalog,
                   observed: list[dict] | None = None, cooldown_main_pct: float | None = None,
-                  events: Events | None = None) -> dict:
+                  events: Events | None = None, keep_items: bool = False) -> dict:
+    """keep_items: 구매 경로에 끼울 템(_item)을 붙인다 — 목표·예산 계획(engine/market/target_roadmap.py)이 구매 단계를 쌓을 때 쓴다.
+    화면·API로 내보내는 결과에는 붙이지 않는다(Item은 JSON이 아니다)."""
     events = events or Events()
     pl = _Planner(snap, setting, boss, catalog, cooldown_main_pct, events.miracle)
     rm = roadmap(snap, setting, boss, catalog, cooldown_main_pct, observed, planner=pl)
@@ -274,7 +276,8 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
         slot = max(slots, key=lambda s: scored[s][0])
         d, change = scored[slot]
         if d >= MIN_GAIN:
-            out.append(_entry(slot, "구매", price, d, kind=None, set_change=change, **meta))
+            out.append(_entry(slot, "구매", price, d, kind=None, set_change=change, **meta)
+                       | ({"_item": built[slot]} if keep_items else {}))
         if id(obs) not in craft_ok:
             continue
         base_item = built[slot]

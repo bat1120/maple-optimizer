@@ -504,7 +504,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
         d = extra_of(sym_stat)
         extra = {"pct": StatBlock(), **d} if extra is None else {"pct": extra["pct"], "nopct": extra["nopct"] + d["nopct"]}
     steps = [{**s, "cost_text": meso_text(s["cost"]), "total_cost_text": meso_text(s["total_cost"])} for s in r["steps"]]
-    eq = sum(1 for s in r["steps"] if s["path"] in ("큐브", "스타포스", "HEXA 스탯", "HEXA 스탯 종류", "심볼", "리턴작"))
+    eq = sum(1 for s in r["steps"] if s["path"] in ("큐브", "스타포스", "HEXA 스탯", "HEXA 스탯 종류", "심볼", "리턴작", "구매"))
     scouter = (scouter_delta_multi(snap, chosen, r["changed"], extra, label=f"목표 실딜 +{target_ratio / current_ratio * 100 - 100:g}% 로드맵")
                if (r["changed"] or extra) else None)
     hexa_core = [s for s in r["steps"] if s["path"] == "HEXA 코어"]
@@ -522,7 +522,9 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "note": ("스페어 값·썬데이 이벤트·추옵(환생의 불꽃)은 아직 로드맵에 넣지 않아요 — 실제 비용은 이보다 클 수 있어요. "
                      "숫자는 지금 보스 실딜을 100으로 놓은 우리 계산값이에요 — 다른 계산기의 배율이 아니에요(레벨 보정은 그대로, 포스 보정은 고른 보스의 요구 포스로 계산 — 심볼로 포스가 오르면 실딜에 들어가요). 스타포스는 한 성씩, 심볼은 한 레벨씩 이어서"
                      "(심볼 비용은 강화 메소만 — 심볼 개수는 단계마다 따로), "
-                     "큐브는 부위마다 한 단계, HEXA 코어는 코어마다 몇 레벨까지 갈지(솔 에르다는 erda_used개 — 거래 불가). 경매장 구매는 넣지 않았어요. 변화량 복사에는 HEXA 코어가 빠져요"
+                     "큐브는 부위마다 한 단계, HEXA 코어는 코어마다 몇 레벨까지 갈지(솔 에르다는 erda_used개 — 거래 불가). "
+                     "경매장 구매 = 경로 비교와 같은 매물(최근 30일 판매 완료 시세·화면 관측)을 그 값에 산다고 본 것 — 같은 템이 그 값에 다시 나온다는 보장은 없고, "
+                     "지금 템 판매 대금은 빼지 않았어요. 직작은 넣지 않았어요. 변화량 복사에는 HEXA 코어가 빠져요"
                      "(입력칸이 없어요) — 그 몫은 hexa_core_multiplier.")}
 
 
@@ -531,7 +533,7 @@ PLAN_STEPS = 16  # 메소를 넣지 않았을 때 계산하는 단계 수(화면
 _BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target", "flame", "from_star", "to_star", "from_level", "to_level", "labels",
                 "cost", "cost_text", "delta_pct", "per_100m", "total_cost_text", "mode", "slots", "attempts", "traces", "removed",
                 "erda", "fragments", "replaces", "pct", "stat", "stat_any", "chaos_pct", "white", "whites", "trace_price", "assumed",
-                "owned_used")
+                "owned_used", "listing", "sold", "seen_at", "source", "price", "replaced_cost")
 
 
 BUDGET_STEPS = 300
@@ -610,6 +612,14 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                 if group(done[j]) == group(s) and j not in replaced_by:
                     replaced_by[j] = i + 1
                     break
+    # 구매(2026-12-08): 손댄 부위를 '그 대신' 사면 그 부위의 앞 강화·큐브·주문서 줄은 건너뛴다
+    buy_replaced = set()
+    for i, s in enumerate(done):
+        if s["path"] == "구매" and s.get("replaces"):
+            for j in range(i):
+                if done[j].get("slot") == s["slot"] and done[j]["path"] in ("스타포스", "큐브", "리턴작", "주흔작"):
+                    replaced_by[j] = i + 1
+                    buy_replaced.add(j)
     for j in replaced_by:                                       # 여러 번 바뀌면 마지막 줄로(16 → 39 → 64면 16도 64로)
         while replaced_by[j] - 1 in replaced_by:
             replaced_by[j] = replaced_by[replaced_by[j] - 1]
@@ -632,7 +642,8 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                       for x in chaos_rows(snap, Setting(**r["evaluation_setting"]), defense)],
             # 주스탯으로 치면(2026-12-01): 상승폭을 유저가 쓰는 단위로도 준다 — 줄마다 '여기까지'(main_stat_after)와 계획 전체(main_stat)
             "steps": [brief(s) | {"gain_pct_after": (s["multiplier"] - 1) * 100, "main_stat_after": (s["multiplier"] - 1) * 100 * per_pct}
-                      | ({"replaced_by": replaced_by[i]} if i in replaced_by else {}) for i, s in enumerate(done)],
+                      | ({"replaced_by": replaced_by[i]} if i in replaced_by else {})
+                      | ({"replaced_by_buy": True} if i in buy_replaced else {}) for i, s in enumerate(done)],
             "main_stat": (done[-1]["multiplier"] - 1) * 100 * per_pct if done else 0.0,
             "spent_text": (meso_text(spent) if spent else "0"),
             "left_text": meso_text(budget - spent) if budget is not None else None,

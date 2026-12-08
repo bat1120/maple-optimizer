@@ -69,3 +69,10 @@ export function bossBasis(b) {
   if (!b || b.defense == null) return "";
   return b.id ? `${b.name}(방어율 ${b.defense}%)` : `방어율 ${b.defense}% 보스`;
 }
+
+// 경매장 시세 탭에서 모은 판매 완료가(2026-12-07) — 판매일(KST)을 같이 적는다. 경로 비교·업그레이드 계획이 같이 쓴다
+export const SOLD_SOURCE = "경매장 판매 완료";
+export function soldDay(ts) {
+  const d = new Date((ts + 9 * 3600) * 1000);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+}

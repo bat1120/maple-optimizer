@@ -221,3 +221,65 @@ def test_budget_plan_offers_the_hexa_stat_type_change_and_never_mixes_it_with_a_
     assert not [s for s in r["steps"] if s["path"] == "HEXA 스탯"]           # 종류를 바꾼 계획에는 초기화·강화 계속을 같이 넣지 않는다
     plain = service.budget_roadmap(snap, 300.0, None, 300e8)
     assert not [s for s in plain["steps"] if s["path"] == "HEXA 스탯 종류"]   # 방어율 300%에서는 지금 배치가 최선(+0.06%)이라 넣지 않는다
+
+
+def _belt_listing(price):
+    """판매 완료 시세 한 줄(tools/import_auction_sold 변환) — 22성 INT 3줄 자쿰 벨트."""
+    import pathlib
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+    from import_auction_sold import convert
+    return convert({"p": price, "d": "2026-12-07", "s": 22, "nm": "분노한 자쿰의 벨트", "f": {"INT": 68}, "sc": {"마력": 16},
+                    "pg": "레전드리", "pl": ["INT +12%", "INT +12%", "INT +9%"], "ag": "레전드리", "al": ["마력 +14", "INT +9%", "INT +7%"]})
+
+
+def test_plan_buys_from_sold_prices_and_only_once_per_slot():
+    # 2026-12-08 사용자: 계획(목표·예산)에 경매장 구매도 — 같은 템이 싸게 팔렸으면 강화보다 사는 게 먼저
+    snap = snapshot(bundle("레테"))
+    setting = rank_settings(snap, BOSS, CAT)[0][0]
+    obs = [_belt_listing(1e8)]
+    r = target_roadmap(snap, setting, BOSS, CAT, Events(), obs, 100.0, 1e9, max_steps=60, budget=500e8)
+    buys = [s for s in r["steps"] if s["path"] == "구매"]
+    assert len(buys) == 1 and buys[0]["slot"] == "벨트" and buys[0]["listing"]["starforce"] == 22 and buys[0]["sold"]
+    i = r["steps"].index(buys[0])
+    assert all(s["path"] == "스타포스" for s in r["steps"][i + 1:] if s.get("slot") == "벨트")   # 산 뒤에는 산 템의 스타포스만
+    none = target_roadmap(snap, setting, BOSS, CAT, Events(), obs, 100.0, 1e9, max_steps=60, budget=500e8, purchases=False)
+    assert not any(s["path"] == "구매" for s in none["steps"])
+
+
+def _forced_belt_star(**kw):
+    """벨트 스타포스를 먼저 하게 한 계획(prefer) — 그다음 사는 벨트는 '그 대신'이어야 한다."""
+    from unittest import mock
+    import engine.market.target_roadmap as T
+    orig = T.target_roadmap
+
+    def first_star(*a, **k):
+        return orig(*a, **{**k, "prefer": ("스타포스", "벨트")})
+    return mock.patch.object(T, "target_roadmap", first_star)
+
+
+def test_buying_a_slot_already_upgraded_counts_only_the_extra_cost(tmp_path):
+    # 0성 템은 0→1성이 싸서 먼저 뽑힌다 — 그 부위를 막으면 18성 매물을 못 봤다(행복누림공익 어깨 4억 +4.9%). '그 대신 사기'로 견준다
+    from server import service
+    snap = snapshot(bundle("레테"))
+    with _forced_belt_star():
+        r = service.budget_roadmap(snap, 300.0, [_belt_listing(5e8)], budget=300e8)
+    first, buy = r["steps"][0], next(i for i, s in enumerate(r["steps"]) if s["path"] == "구매")
+    assert first["slot"] == "벨트" and first["path"] == "스타포스" and buy > 0
+    b = r["steps"][buy]
+    assert b["replaces"] and b["price"] == 5e8 and b["replaced_cost"] == pytest.approx(first["cost"])
+    assert b["cost"] == pytest.approx(5e8 - first["cost"])                          # 더 드는 만큼
+    assert first["replaced_by"] == buy + 1 and first["replaced_by_buy"]               # 앞 강화 줄은 건너뛴다
+    assert b["listing"]["potential_lines"] == ["INT +12%", "INT +12%", "INT +9%"]
+
+
+def test_end_state_drops_work_on_a_slot_that_is_bought_later():
+    from agent.tools import _end_state
+    steps = [{"path": "스타포스", "slot": "벨트", "name": "옛 벨트", "from_star": 0, "to_star": 17, "cost": 3e8, "cost_text": "3억"},
+             {"path": "구매", "slot": "벨트", "name": "분노한 자쿰의 벨트", "cost": 7e8, "price": 10e8, "replaces": True, "replaced_cost": 3e8,
+              "listing": {"starforce": 22, "potential_lines": ["INT +12%"], "additional": []}, "sold": True, "seen_at": 1796569200.0},
+             {"path": "스타포스", "slot": "벨트", "name": "분노한 자쿰의 벨트", "from_star": 22, "to_star": 23, "cost": 5e8, "cost_text": "5억"}]
+    rows = _end_state(steps)
+    assert [r["name"] for r in rows] == ["분노한 자쿰의 벨트"]                 # 옛 벨트 0→17성은 하지 않는다
+    assert rows[0]["do"].startswith("경매장에서 사기 — 22성 · 잠재 INT +12% (12/7 판매 완료가)") and "22→23성" in rows[0]["do"]
+    assert rows[0]["cost_text"].startswith("10억")                              # 산 값은 매물 값 그대로

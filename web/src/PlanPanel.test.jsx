@@ -370,6 +370,11 @@ describe("PlanPanel — 계획 하나", () => {
     expect(buyable(cube)).toBe(true);
     expect(buyable({ ...cube, route: "큐브" })).toBe(false);
     expect(buyable({ path: "추옵" })).toBe(false);
+    // 경매장 구매(2026-12-08): 판매 완료가로 그 템을 산다 — 계획 안에서 '사기'로
+    const buy = { path: "구매", slot: "벨트", name: "분노한 자쿰의 벨트", listing: { starforce: 22, potential_lines: ["INT +12%"], additional: [] },
+      source: "경매장 판매 완료", seen_at: 1796569200, sold: true };
+    expect(stepLabel(buy)).toBe("분노한 자쿰의 벨트 22성 사기");
+    expect(buyable(buy)).toBe(false);
   });
 
   it("위 컨설팅의 추천 조합과 같은 메소면 둘을 견주고, 다르면 그 메소로 계획도 볼 수 있게 한다", async () => {
