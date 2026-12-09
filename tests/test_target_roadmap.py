@@ -368,3 +368,17 @@ def test_plans_say_which_equipment_slots_are_empty():
     assert f"장비 칸 {len(r['empty_slots'])}곳" in r["empty_note"] and "빈 칸에 템을 채우는 것" in r["empty_note"]
     full = snapshot(bundle("레테"))
     assert "empty_slots" not in service.budget_roadmap(full, 300.0, [], budget=1_000_000_000)   # 다 낀 캐릭터에는 붙이지 않는다
+
+
+def test_plans_that_push_past_22_stars_say_swapping_gear_was_not_compared():
+    """고자본 유저: 목표가 높으면 지금 템을 23성 이상으로 올리는 줄이 나온다(아케인 22→24성 1,166억).
+    윗등급 템으로 갈아타는 쪽은 시세가 있는 매물만 후보라 빠질 수 있으니, 그 사실을 계획 주의에 적는다."""
+    from agent.tools import ToolBox
+
+    tb = ToolBox(lambda name, date=None: snapshot(bundle("비숍")), market=lambda: [])
+    r = tb.run("target_roadmap", {"name": "비숍", "target_gain_pct": 30})
+    assert r["reached"]
+    assert any("23성 이상" in n and "갈아타" in n for n in r["end_state_notes"])
+    low = ToolBox(lambda name, date=None: snapshot(bundle("나이트로드")), market=lambda: [])
+    r = low.run("target_roadmap", {"name": "나이트로드", "target_gain_pct": 5})
+    assert not any("23성 이상" in n for n in r["end_state_notes"])                         # 낮은 구간 계획에는 붙지 않는다

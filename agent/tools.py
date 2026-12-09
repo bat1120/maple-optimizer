@@ -404,6 +404,10 @@ def _end_state_notes(steps: list[dict]) -> list[str]:
     if any(s["path"] == "구매" for s in steps):
         notes.append("경매장 구매: 최근 30일 판매 완료 시세(경매장 화면에서 읽은 값)에 같은 템을 산다고 본 것 — 같은 옵션이 그 값에 다시 나온다는 "
                      "보장은 없고, 지금 템 판매 대금은 빼지 않았다. 산 부위는 산 템에 스타포스만 이어서 계산했다")
+    if any(s["path"] == "스타포스" and (s.get("to_star") or 0) >= 23 for s in steps):
+        # 고자본 유저(2026-12-09 페르소나 P4): 아케인 22→24성 1,166억 같은 줄만 보고 '갈아타기보다 이게 낫다'로 읽으면 안 된다
+        notes.append("23성 이상: 이 계획은 지금 낀 템을 계속 올리는 값만 계산했다 — 윗등급 템(에테르넬·칠흑 등)으로 갈아타는 쪽은 "
+                     "판매 완료 시세가 있는 매물만 후보라 빠졌을 수 있다. 갈아타기는 '목표 세팅 컨설팅'의 성별 비교와 함께 본다")
     price = next((s.get("trace_price") for s in steps if s["path"] == "주흔작"), None)
     if price is not None:
         notes.append(f"주흔작 비용 = 주흔 개수 × {price:g}메소" + (" — 순백은 실패 칸을 복구해 전부 성공할 때까지의 평균" if any(
