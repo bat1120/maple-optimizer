@@ -105,6 +105,14 @@ describe("agent panel character context", () => {
     expect(withScreenItems("q", "내신부레테", [])).not.toContain("수수료");
   });
 
+  it("넣어 둔 환산·헥사환산을 질문에 붙인다(2026-12-09 운영: 지금 환산을 몰라 '측정값 없음')", async () => {
+    const { withScreenItems } = await import("./AgentPanel.jsx");
+    const sent = withScreenItems("환산 5.5가려면 어떻게 해야해", "레테", [], null, { hexa: 40477, plain: 48773 });
+    expect(sent).toContain("[환산 사이트에서 본 지금 값: 헥사환산 40,477 · 환산 48,773]");
+    expect(withScreenItems("q", "레테", [], null, {})).not.toContain("환산 사이트");
+    expect(withScreenItems("q", "레테", [])).not.toContain("환산 사이트");
+  });
+
   it("확인 필요 줄을 첨부 매물에 함께 보낸다", async () => {
     const { withScreenItems } = await import("./AgentPanel.jsx");
     const item = { signature: "u", evaluated: true, slot: "장갑", unverified_lines: ["HP 회복 아이템 및 회복 스킬 +30%"],

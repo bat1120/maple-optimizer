@@ -48,10 +48,12 @@ _POWER = re.compile(r"전투력\s*(?:목표|목표는|목표가)\s*(?:" + _POWER
                     r"|(?:" + _POWER_NUM + r")" + _CUE.replace("까지|", "")[:-1] + r"|되려면|가려면)")
 # 환산(2026-12-09 사용자: 헥사환산으로 물어도 되게): '헥사환산 40,477'은 지금 값, '헥사환산 8만 되려면'·'목표 헥사환산 8만'은 목표.
 # 환산 사이트의 점수는 사이트마다 기준이 달라 절대값으로 맞추지 않는다 — 지금 값에서 실딜 비율로 바꾼다(agent/tools.py hwansan_after)
-_HW_NUM = r"(\d+)\s*만\s*(\d+)?|(\d{1,3}(?:,\d{3})+|\d+)"
-_HWANSAN = re.compile(r"(목표\s*(?:는|가)?\s*)?(헥사\s*환산|환산)\s*(?:주스[탯텟])?\s*(?:은|는|이|가|을|를)?\s*(?:" + _HW_NUM + r")(?!\s*[%배])(?:\s*(?:대|이상|넘게))?"
-                      r"(\s*(?:이|가|을|를|정도)?\s*(?:까지|목표|찍|만들|달성|넘기|넘게|" + _GOAL_VERB + r"))?")
-_HW_GOAL = re.compile(r"[^.?!\n0-9]{0,12}?(?:" + _HW_NUM + r")(?!\s*[%배])(?:\s*(?:대|이상))?\s*(?:이|가|을|를|정도)?\s*(?:까지|목표|찍|달성|넘기|넘게|" + _GOAL_VERB + ")")
+# 숫자: '4만 477'·'5.5만', '40,477'·'40477', 그리고 만을 뺀 '5.5'(2026-12-09 운영: '환산 5.5가려면'을 못 읽어 AI가 '측정값 없음'이라 했다)
+_HW_NUM = r"(\d+(?:\.\d+)?)\s*만\s*(\d+)?|(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
+_HW_NOT = r"(?![\d.]*\s*[%배위등])"
+_HWANSAN = re.compile(r"(목표\s*(?:는|가)?\s*)?(헥사\s*환산|환산)\s*(?:주스[탯텟])?\s*(?:은|는|이|가|을|를)?\s*(?:" + _HW_NUM + r")" + _HW_NOT + r"(?:\s*(?:대|이상|넘게|컷))?"
+                      r"(\s*(?:이|가|을|를|정도)?\s*(?:까지|목표|찍|만들|달성|넘기|넘게|맞추|맞출|" + _GOAL_VERB + r"))?")
+_HW_GOAL = re.compile(r"[^.?!\n0-9]{0,12}?(?:" + _HW_NUM + r")" + _HW_NOT + r"(?:\s*(?:대|이상|컷))?\s*(?:이|가|을|를|정도)?\s*(?:까지|목표|찍|달성|넘기|넘게|맞추|맞출|" + _GOAL_VERB + ")")
 _POWER_NOW = re.compile(r"(?:지금|현재|내|제)\s*전투력\s*(?:은|는|이|가)?\s*(?:" + _POWER_NUM + r")")
 _KIND = {"장비": "equipment", "하이퍼": "hyper", "어빌": "ability", "어빌리티": "ability", None: "equipment"}
 _KIND_KO = {"equipment": "장비", "hyper": "하이퍼", "ability": "어빌리티"}
@@ -165,19 +167,35 @@ def _power_said(value: int) -> str:
     return " ".join(p for p in (f"{eok}억" if eok else "", f"{man}만" if man else "") if p)
 
 
+def _hw_value(wan, rest, plain, goal: bool) -> int:
+    """환산 숫자 → 점수. 만을 뺀 소수('5.5')는 만 단위, 만을 뺀 작은 정수('6 가려면')는 목표일 때만 만 단위로 읽는다."""
+    if wan:
+        return round(float(wan) * 10**4) + int(rest or 0)
+    value = float(plain.replace(",", ""))
+    if value < 100 and ("." in plain or goal):
+        return round(value * 10**4)
+    return int(value)
+
+
 def hwansan_of(text: str) -> list[tuple[str, int, bool]]:
     """사용자 글의 환산 값들: (종류 '헥사환산'|'환산', 값, 목표인지). 1000 미만은 환산 점수가 아니다(퍼센트·배수 따위)."""
     out = []
+    # 줄임말·천 단위(2026-12-09 페르소나 점검): '헥환 6만', '5만5천' → '헥사환산 6만', '5만5000'
+    text = re.sub(r"(만\s*\d)\s*천", r"\g<1>000", text.replace("헥환", "헥사환산"))
     for m in _HWANSAN.finditer(text):
         kind = "헥사환산" if "헥사" in m.group(2) else "환산"
-        value = int(m.group(3)) * 10**4 + int(m.group(4) or 0) if m.group(3) else int(m.group(5).replace(",", ""))
+        goal = bool(m.group(1) or m.group(6))
+        value = _hw_value(m.group(3), m.group(4), m.group(5), goal)
+        # '환산 6만이면 익스우 가능해?'·'환산 7만컷이 뭐야' — 가정·기준을 묻는 말이지 내 지금 값이 아니다
+        if not goal and (m.group(0).rstrip().endswith("컷") or re.match(r"\s*(?:정도)?\s*(?:이면|면|이라면|라면)", text[m.end():])):
+            continue
         if value >= 1000:
-            out.append((kind, value, bool(m.group(1) or m.group(6))))
+            out.append((kind, value, goal))
         # '헥사환산 40477인데 6만까지 가려면' — 환산 값 뒤에 이어지는 목표 숫자(환산이라는 말 없이)는 같은 종류의 목표
         if not m.group(6):
             g = _HW_GOAL.match(text, m.end())
-            if g and not _HWANSAN.match(text, g.start(1) if g.lastindex else g.start()):
-                v = int(g.group(1)) * 10**4 + int(g.group(2) or 0) if g.group(1) else int(g.group(3).replace(",", ""))
+            if g and "환산" not in g.group(0):   # 사이에 '환산'이 또 나오면 그건 finditer가 따로 읽는다
+                v = _hw_value(g.group(1), g.group(2), g.group(3), True)
                 if v >= 1000:
                     out.append((kind, v, True))
     return out

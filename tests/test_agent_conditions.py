@@ -436,3 +436,42 @@ def test_hwansan_follows_the_site_measurements_not_a_proportional_rule():
                 assert guess == pytest.approx(score, rel=0.08)
     assert deal_gain_for_hwansan(40477, 60000) == pytest.approx(174.4, abs=0.5)         # 헥사환산 6만은 실딜 약 2.7배
     assert deal_gain_for_hwansan(40000, 40000) == 0
+
+
+def test_hwansan_goal_without_man_and_the_values_the_screen_attaches():
+    """2026-12-09 운영 로그: '환산 5.5가려면 어떻게 해야해' — 5.5(=5.5만)를 못 읽어 target_hwansan이 막혔고 AI가 '측정값 없음'이라고 답했다."""
+    import pytest
+    from agent.conditions import hwansan_of
+    assert hwansan_of("환산 5.5가려면 어떻게 해야해") == [("환산", 55000, True)]
+    assert hwansan_of("환산 5.5만 가려면") == [("환산", 55000, True)]
+    assert hwansan_of("헥사환산 40477인데 5.5가려면") == [("헥사환산", 40477, False), ("헥사환산", 55000, True)]
+    assert hwansan_of("헥사환산 40477인데 60000까지") == [("헥사환산", 40477, False), ("헥사환산", 60000, True)]
+    assert hwansan_of("헥사환산 40477 환산 6만 가려면") == [("헥사환산", 40477, False), ("환산", 60000, True)]
+    for not_score in ("환산 5.5% 오르면", "환산 3배", "환산 1위 가려면", "헥사환산 40477인데 템 3개 사려면"):
+        assert [x for x in hwansan_of(not_score) if x[2]] == [], not_score
+    # 화면이 '내 환산 넣기' 값을 질문에 붙인다(web/src/AgentPanel.jsx withScreenItems) — 지금 값으로 읽고 목표는 질문에서
+    q = "환산 5.5가려면 어떻게 해야해\n\n[조회한 캐릭터: 레테]\n[환산 사이트에서 본 지금 값: 헥사환산 40,477 · 환산 48,773]"
+    c = read([{"role": "user", "content": q}])
+    assert c.hwansan_now == {"헥사환산": 40477, "환산": 48773} and c.hwansan_target == ("환산", 55000)
+    load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
+    tb = ToolBox(load, market=lambda: [])
+    tb.conditions = c
+    args = {"name": "레테", "target_hwansan": 55000}
+    assert fill_arguments("target_roadmap", args, c, [q]) is None
+    r = tb.run("target_roadmap", args)
+    assert r["hwansan"]["now"] == 48773 and r["hwansan"]["target_gain_pct"] == pytest.approx(36.08, abs=0.05)   # (55000/48773)^(1/0.39)
+    # 지금 값을 모르면 계산하지 않고, 어디 값을 물어볼지 알려 준다(인게임 값이 아니라 환산 사이트 값)
+    tb.conditions = read([{"role": "user", "content": "환산 5.5가려면 어떻게 해야해\n\n[조회한 캐릭터: 레테]"}])
+    assert "환산 사이트의 지금 환산 값" in tb.run("target_roadmap", {"name": "레테", "target_hwansan": 55000})["error"]
+
+
+def test_hwansan_shorthand_from_the_number_asking_persona():
+    """2026-12-09 페르소나 점검(환산·전투력 숫자로 묻는 유저): 커뮤니티 말투 — '헥환', '7만컷', '5만5천', 가정 질문."""
+    from agent.conditions import hwansan_of
+    assert hwansan_of("헥환 6만 찍으려면") == [("헥사환산", 60000, True)]
+    assert hwansan_of("환산 7만컷 맞추려면") == [("환산", 70000, True)]
+    assert hwansan_of("헥사 환산 5만5천 가려면") == [("헥사환산", 55000, True)]
+    assert hwansan_of("헥환 4만 5천인데 6만컷 맞추려면") == [("헥사환산", 45000, False), ("헥사환산", 60000, True)]
+    assert hwansan_of("지금 환산 4.8인데 6 찍고싶어") == [("환산", 48000, False), ("환산", 60000, True)]
+    for hypothetical in ("환산 6만이면 익스우 가능해?", "환산 7만컷이 뭐야", "헥환 8만 정도면 어디까지 가?"):
+        assert hwansan_of(hypothetical) == [], hypothetical                             # 내 지금 값으로 읽지 않는다

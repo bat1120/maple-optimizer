@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { HWANSAN_EVENT, HWANSAN_KINDS, hwansanAfter, loadHwansan, parseHwansan, saveHwansan } from "./hwansan.js";
 
 const NOTE = "환산 사이트 점수는 실딜에 비례하지 않아요 — 실딜이 2배가 돼도 점수는 약 1.3배예요(maplescouter 직접입력으로 잰 관계, 직업마다 몇 % 달라요). "
-  + "넣은 값은 이 브라우저에만 저장돼요. 사이트의 보스 방어율과 위 보스 방어율이 다르면 조금 달라져요.";
+  + "넣은 값은 이 브라우저에 저장되고, AI에게 물어볼 때 질문에 함께 보내요. 사이트의 보스 방어율과 위 보스 방어율이 다르면 조금 달라져요.";
 
 // 실딜 상승(gainPct %) 옆에 '헥사환산 40,477 → 약 65,041'. 아직 안 넣었으면 '내 환산 넣기'.
 export default function HwansanEq({ name, gainPct }) {

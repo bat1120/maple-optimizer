@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { adminLogin, getAgentQuota, streamAgent } from "./api.js";
+import { HWANSAN_KINDS, loadHwansan } from "./hwansan.js";
 import ScreenWatch from "./ScreenWatch.jsx";
 import Markdown from "./ui/Markdown.jsx";
 import PlanCard from "./ui/PlanCard.jsx";
@@ -22,12 +23,17 @@ export function answerFirst(log) {
   return [...out, ...held];
 }
 
-export function withScreenItems(question, name, items, feeRate = null) {
+// hwansan: 계획 화면 '내 환산 넣기'에 넣어 둔 값({hexa, plain}) — 있으면 질문에 붙여 '환산 5.5 가려면'만 물어도 지금 값을 다시 묻지 않게 한다
+// (2026-12-09 운영: 지금 환산을 몰라 AI가 '측정값 없음'이라고만 했다)
+export function withScreenItems(question, name, items, feeRate = null, hwansan = null) {
   const who = name ? `${question}
 
 [조회한 캐릭터: ${name}]` : question;
-  const head = feeRate ? `${who}
-[경매장 판매 수수료: ${Math.round(feeRate * 1000) / 10}% — fee_rate ${feeRate}]` : who;
+  const known = HWANSAN_KINDS.filter(([k]) => hwansan?.[k] > 0).map(([k, label]) => `${label} ${hwansan[k].toLocaleString("en-US")}`);
+  const scored = known.length ? `${who}
+[환산 사이트에서 본 지금 값: ${known.join(" · ")}]` : who;
+  const head = feeRate ? `${scored}
+[경매장 판매 수수료: ${Math.round(feeRate * 1000) / 10}% — fee_rate ${feeRate}]` : scored;
   // 목록 행만 읽은 매물(총옵션·잠재 없음)은 평가할 수 없어 보내지 않는다. 대신 같은 이름의 목록 가격을 가격 후보로 쓴다.
   const rows = (items || []).filter((i) => !isListOnly(i));
   if (!rows.length) return head;
@@ -105,7 +111,7 @@ export default function AgentPanel({ name = "", screenItems = [], feeRate = null
   const ask = async (text, items = screenItems) => {
     if (!text.trim() || busy) return;
     // 서버는 메시지 20개까지만 받는다(2026-10-17) — 최근 18개(질문·답 9쌍)에 새 질문을 붙인다
-    const messages = [...history.slice(-18), { role: "user", content: withScreenItems(text.trim(), name, items, feeRate) }];
+    const messages = [...history.slice(-18), { role: "user", content: withScreenItems(text.trim(), name, items, feeRate, name ? loadHwansan(name) : null) }];
     setLog((l) => [...l, { type: "user", text: text.trim() }]);
     setQuestion("");
     setBusy(true);
