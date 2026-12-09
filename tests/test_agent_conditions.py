@@ -388,10 +388,10 @@ def test_target_roadmap_turns_a_hwansan_target_into_a_deal_target():
     tb.conditions = read([{"role": "user", "content": "헥사환산 40,000 이고 헥사환산 42,000 되려면"}])
     r = tb.run("target_roadmap", {"name": "레테", "target_hwansan": 42000})
     h = r["hwansan"]
-    assert h["kind"] == "헥사환산" and h["now"] == 40000 and h["target_gain_pct"] == pytest.approx(5.0)
-    same = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": 5.0})
+    assert h["kind"] == "헥사환산" and h["now"] == 40000 and h["target_gain_pct"] == pytest.approx(13.33, abs=0.01)   # (42000/40000)^(1/0.39)
+    same = tb.run("target_roadmap", {"name": "레테", "target_gain_pct": h["target_gain_pct"]})
     assert r["final_ratio"] == same["final_ratio"]                                      # 실딜 +5% 목표와 같은 계획
-    assert h["after"] == int(40000 * r["final_ratio"] / 100) >= 42000
+    assert h["after"] == int(40000 * (r["final_ratio"] / 100) ** 0.39) >= 42000
     assert "헥사환산 40,000 → 약" in r["all_units"]
 
 
@@ -403,7 +403,7 @@ def test_every_deal_tool_carries_the_hwansan_rate_the_user_said():
     assert "hwansan_per_1pct" not in plain                                              # 말하지 않았으면 붙이지 않는다
     tb.conditions = read([{"role": "user", "content": "환산 48,773 헥사환산 40,477"}])
     r = tb.run("rank_settings", {"name": "레테"})
-    assert r["hwansan_per_1pct"] == {"환산": 487.7, "헥사환산": 404.8}
+    assert r["hwansan_per_1pct"] == {"환산": 189.6, "헥사환산": 157.4}                     # 실딜 1%면 점수 1.01^0.39배
     assert "hwansan_per_1pct" not in tb.run("starforce_cost", {"level": 200, "start": 17, "target": 18, "destroy_cost": 0})
 
 
@@ -415,4 +415,24 @@ def test_every_deal_number_has_its_hwansan_text_next_to_it():
     tb.conditions = read([{"role": "user", "content": "환산 48,773 헥사환산 40,477"}])
     r = tb.run("budget_roadmap", {"name": "레테", "budget": 30_000_000_000})
     g = r["gain_pct"]
-    assert r["gain_pct_hwansan"] == f"환산 +{round(48773 * g / 100):,} · 헥사환산 +{round(40477 * g / 100):,}"
+    up = lambda now: round(now * (1 + g / 100) ** 0.39 - now)   # noqa: E731
+    assert r["gain_pct_hwansan"] == f"환산 +{up(48773):,} · 헥사환산 +{up(40477):,}"
+
+
+def test_hwansan_follows_the_site_measurements_not_a_proportional_rule():
+    """2026-12-09 사용자: '저 헥사 6만의 템들을 환산주스탯 사이트에 직접 넣었을 때 어떻게 되는지 봐바' — maplescouter 직접입력으로 잰 값.
+    실딜 비례로 보면 헥사환산 6만 계획(실딜 +48.382%) 끝이 60,060이었는데 사이트는 47,145였다. 공격력(실딜 ∝ 공격력)만 바꾼 보스380 헥사환산."""
+    import pytest
+    from agent.tools import deal_gain_for_hwansan, hwansan_after
+    assert hwansan_after(40477, 48.382) == pytest.approx(47145, rel=0.01)              # 계획 끝 상태를 사이트에 넣은 값
+    xenon = {1000: 29935, 2000: 38466, 2304: 40477, 3000: 44555, 4608: 52613, 10000: 70623}   # 제논: 기본 공격력 → 헥사환산
+    adele = {1000: 24052, 2000: 33973, 2304: 35782, 4608: 46866, 10000: 64052}               # 아델: 같은 실험
+    for table in (xenon, adele):
+        for atk, score in table.items():
+            guess = hwansan_after(table[2304], (atk / 2304 - 1) * 100)
+            if score >= 29000:                                                          # 지수를 맞춘 구간(3만~10만)
+                assert guess == pytest.approx(score, rel=0.03)
+            else:                                                                       # 그 아래는 곡선이 가팔라 더 어긋난다(아델 2.4만: +7.4%)
+                assert guess == pytest.approx(score, rel=0.08)
+    assert deal_gain_for_hwansan(40477, 60000) == pytest.approx(174.4, abs=0.5)         # 헥사환산 6만은 실딜 약 2.7배
+    assert deal_gain_for_hwansan(40000, 40000) == 0

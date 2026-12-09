@@ -71,7 +71,7 @@ TOOL_DEFS = [
                                                        "target_power": {"type": "integer", "description": "사용자가 말한 목표 전투력(1억 5000만 → 150000000). "
                                                                         "넣으면 target_gain_pct 대신 지금 전투력과의 비율로 목표를 정하고, 결과 power의 가정(assumption)을 답에 그대로 적는다"},
                                                        "target_hwansan": {"type": "integer", "description": "사용자가 말한 목표 환산·헥사환산(헥사환산 8만 → 80000). "
-                                                                          "지금 값은 대화 조건에서 읽어 목표 ÷ 지금을 실딜 목표로 쓴다 — 결과 hwansan의 가정을 답에 적는다"}},
+                                                                          "지금 값은 대화 조건에서 읽어 실딜 목표로 바꾼다(점수는 실딜에 비례하지 않는다 — 실딜 2배 ≈ 점수 ×1.3) — 결과 hwansan의 가정을 답에 적는다"}},
                       "required": ["name"]}},
     {"name": "consult_best", "description": "가진 메소 전체로 '어떤 세팅까지 가능한지'(템 갈아타기·스타포스 목표 성·HEXA 코어/스탯을 한꺼번에) 물을 때, 그리고 가진 솔 에르다·HEXA 코어 질문에. "
                     "화면 '목표 세팅 컨설팅'과 같은 계산: 성마다 강화 평균을 빼고 남는 메소로 칸마다 잠재·에디 목표와 HEXA를 골라 실딜이 가장 큰 성(mix.starforce)을 준다. "
@@ -200,15 +200,33 @@ def with_eff_text(value):
 DEAL_KEYS = ("delta_pct", "gain_pct", "gain_pct_after", "end_gain_pct", "boss_gain_pct", "with_current_delta_pct")
 
 
+# 환산 사이트(maplescouter) 점수 ↔ 보스 실딜: 점수 ∝ 실딜^HWANSAN_EXP. 2026-12-09 그 사이트 직접입력으로 잰 값 —
+# 공격력만 300~25,000으로 바꿔(실딜 ∝ 공격력) 보스380 헥사환산을 읽으니 3만~10만 구간 기울기가 제논 0.381·아델 0.401
+# (실딜 2배 → 점수 ×1.3). 예전엔 비례(1.0)로 봐서 헥사환산 6만 계획(실딜 +48%)을 60,060이라 했는데 사이트에 그 끝 상태를 넣으면 47,145였다.
+# 직업마다 조금 다르다(측정 2개 직업) — 가운데 0.39. tests/test_agent_conditions.py가 측정값을 고정한다. web/src/hwansan.js와 같은 값.
+HWANSAN_EXP = 0.39
+HWANSAN_NOTE = "환산 사이트 점수는 실딜에 비례하지 않는다 — 그 사이트 직접입력으로 잰 관계(점수 ∝ 실딜^0.39, 실딜 2배 ≈ 점수 ×1.3)로 바꿨고 직업마다 몇 % 다를 수 있다"
+
+
+def hwansan_after(now: float, gain_pct: float) -> float:
+    """실딜이 gain_pct% 오르면 환산 사이트 점수는 얼마가 되나."""
+    return now * (1 + gain_pct / 100) ** HWANSAN_EXP
+
+
+def deal_gain_for_hwansan(now: float, target: float) -> float:
+    """환산 사이트 점수를 now → target으로 올리려면 실딜이 몇 % 올라야 하나."""
+    return ((target / now) ** (1 / HWANSAN_EXP) - 1) * 100
+
+
 def with_hwansan_text(value, hw: dict):
     """실딜 상승(%) 칸마다 옆에 '<칸>_hwansan'(사용자가 말한 환산·헥사환산이 오르는 양)을 붙인다 — 2026-12-09 운영: 환율만 주니
-    모델이 곱한 값을 '측정값이 없다'고 했다(답의 숫자는 도구 결과에 있어야 한다). 환산 사이트 점수는 실딜에 비례한다고 본다."""
+    모델이 곱한 값을 '측정값이 없다'고 했다(답의 숫자는 도구 결과에 있어야 한다). 변환은 hwansan_after."""
     if isinstance(value, dict):
         out = {k: with_hwansan_text(v, hw) for k, v in value.items()}
         for k in DEAL_KEYS:
             v = value.get(k)
             if isinstance(v, (int, float)) and not isinstance(v, bool):
-                out[f"{k}_hwansan"] = " · ".join(f"{kind} {'+' if v >= 0 else ''}{round(now * v / 100):,}" for kind, now in hw.items())
+                out[f"{k}_hwansan"] = " · ".join(f"{kind} {'+' if v >= 0 else ''}{round(hwansan_after(now, v) - now):,}" for kind, now in hw.items())
         return out
     if isinstance(value, list):
         return [with_hwansan_text(v, hw) for v in value]
@@ -454,8 +472,8 @@ def _units_text(snap: CharacterSnapshot, r: dict, power_now: float | None = None
     after = f"(약 {power_text(power_now * (1 + p / 100))})" if power_now else ""
     text = (f"계획을 끝낸 상태: 보스 실딜({m['boss_label']}) +{m['boss_gain_pct']:.2f}% · 전투력 +{p:.2f}%{after} · "
             f"환산 주스탯 +{m['main_stat']:,.0f}")
-    for kind, now in (getattr(conditions, "hwansan_now", None) or {}).items():   # 사용자가 말한 환산 사이트 값 — 실딜 비율만큼
-        text += f" · {kind} {now:,} → 약 {now * (1 + m['boss_gain_pct'] / 100):,.0f}"
+    for kind, now in (getattr(conditions, "hwansan_now", None) or {}).items():   # 사용자가 말한 환산 사이트 값 — hwansan_after
+        text += f" · {kind} {now:,} → 약 {hwansan_after(now, m['boss_gain_pct']):,.0f}"
     notes = []
     cores = any(s.get("path") == "HEXA 코어" for s in r.get("steps") or []) or r.get("hexa_core_multiplier", 1) not in (None, 1, 1.0)
     if cores:
@@ -522,9 +540,10 @@ class ToolBox:
             hw = getattr(c, "hwansan_now", None) if c is not None else None
             if hw and isinstance(out, dict) and "error" not in out and name in HWANSAN_TOOLS:
                 # 2026-12-09 사용자: '다 똑같이 적용해' — 실딜 %가 나오는 모든 답에 사용자가 말한 환산·헥사환산 단위도 같이.
-                # 환산 사이트 점수는 실딜에 비례한다고 본다(계획 도구의 all_units와 같은 셈)
+                # 변환은 hwansan_after(계획 도구의 all_units와 같은 셈)
                 out = with_hwansan_text(out, hw)
-                out["hwansan_per_1pct"] = {k: round(v / 100, 1) for k, v in hw.items()}
+                out["hwansan_per_1pct"] = {k: round(hwansan_after(v, 1) - v, 1) for k, v in hw.items()}
+                out["hwansan_note"] = HWANSAN_NOTE
             return out
         except AttributeError:
             return {"error": f"알 수 없는 도구: {name}"}
@@ -656,7 +675,7 @@ class ToolBox:
         hwansan = None
         if target_hwansan is not None and target_power is None:
             # 2026-12-09 사용자: '헥사환산으로 물어도 되게' — 환산 사이트 점수는 사이트마다 기준이 달라 절대값으로 맞추지 않는다.
-            # 실딜에 비례한다고 보고 목표 ÷ 지금(사용자가 말한 사이트 값)을 실딜 목표로 쓴다
+            # 지금(사용자가 말한 사이트 값) → 목표를 실딜 목표로 바꾼다(deal_gain_for_hwansan — 비례가 아니다)
             c = self.conditions
             kind = (getattr(c, "hwansan_target", None) or ("헥사환산", None))[0]
             now = (getattr(c, "hwansan_now", None) or {}).get(kind)
@@ -664,9 +683,9 @@ class ToolBox:
                 return {"error": f"지금 {kind}을 모른다 — 사용자에게 환산 사이트의 지금 {kind} 값(보스 세팅을 낀 상태)과 그 사이트의 보스 방어율을 물어본다"}
             if target_hwansan <= now:
                 return {"hwansan": {"kind": kind, "now": now, "target": int(target_hwansan), "reached": True}, "note": f"지금 {kind}가 이미 목표 이상이다"}
-            target_gain_pct = (target_hwansan / now - 1) * 100
+            target_gain_pct = deal_gain_for_hwansan(now, target_hwansan)
             hwansan = {"kind": kind, "now": now, "target": int(target_hwansan), "target_gain_pct": round(target_gain_pct, 2),
-                       "assumption": f"{kind}은 환산 사이트 점수라 기준을 모른다 — 보스 실딜에 비례한다고 보고 목표 ÷ 지금 = 실딜 목표로 잡았다. "
+                       "assumption": f"{HWANSAN_NOTE}. {kind} {now:,} → {int(target_hwansan):,}은 실딜 +{target_gain_pct:.1f}%로 잡았다. "
                                      "환산 사이트와 보스 방어율이 다르면 상승률이 조금 달라진다"
                                      + ("" if kind == "헥사환산" else " — 일반 환산이라 HEXA 스킬 코어는 뺐다")}
         if target_power is not None:
@@ -727,7 +746,7 @@ class ToolBox:
             del power["estimated_power_after"]
             r["power"] = power
         if hwansan:
-            hwansan["after"] = int(hwansan["now"] * r.get("final_ratio", 100.0) / 100)
+            hwansan["after"] = int(hwansan_after(hwansan["now"], r.get("final_ratio", 100.0) - 100))
             r["hwansan"] = hwansan
         r["all_units"] = _units_text(snap, r, power["current_power"] if power else None, self.conditions)
         self.cards.append(plan_card("target", r, steps, power))

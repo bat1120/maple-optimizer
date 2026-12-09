@@ -375,7 +375,7 @@ describe("PlanPanel — 계획 하나", () => {
     fireEvent.click(screen.getByRole("button", { name: "내 환산 넣기" }));               // 아직 안 넣었으면 넣는 버튼만
     fireEvent.change(screen.getByLabelText("헥사환산"), { target: { value: "4만 477" } });
     fireEvent.click(screen.getByRole("button", { name: "저장" }));
-    expect(await screen.findByText("헥사환산 40,477 → 약 42,068")).toBeInTheDocument();   // 40,477 × 1.039299
+    expect(await screen.findByText("헥사환산 40,477 → 약 41,090")).toBeInTheDocument();   // 40,477 × 1.039299^0.39(점수는 실딜에 비례하지 않는다)
     expect(JSON.parse(localStorage.getItem("maple-optimizer:hwansan:레테"))).toEqual({ hexa: 40477 });   // 이 브라우저에만
     localStorage.removeItem("maple-optimizer:hwansan:레테");
   });
