@@ -328,6 +328,8 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
           {data.events_label && data.events_label !== "이벤트 없음" && (
             <p className="muted small plan-events-on" role="note">강화 비용에 넣은 스타포스 이벤트: <strong>{data.events_label}</strong></p>
           )}
+          {/* 2026-12-09 페르소나 점검(입문 유저): 장비 칸이 비어 있으면 낀 템을 올리는 계획보다 그게 먼저다 */}
+          {data.empty_note && <p className="muted small empty-slots" role="note">{data.empty_note}</p>}
           {data.budget_text && (done > 0 ? (
             <p className="budget-headline">
               <span><strong>{data.budget_text}</strong>이면 보스 실딜</span>

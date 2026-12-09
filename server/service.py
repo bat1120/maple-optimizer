@@ -525,6 +525,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     for s in hexa_core:
         mult_core *= 1 + s["delta_pct"] / 100
     return {"evaluation_setting": asdict(chosen), "boss": asdict(b), "force": force_of(snap, chosen, b),
+            **empty_slots(snap, chosen),
             "events": {**asdict(events), "label": events.label()},
             "current_ratio": current_ratio, "target_ratio": target_ratio, "needed_multiplier": r["needed_multiplier"],
             "reached": r["reached"], "final_ratio": r["final_ratio"], "total_cost": r["total_cost"],
@@ -558,6 +559,27 @@ PLAN_FRAGMENT_PRICE = 7e6   # 솔 에르다 조각 1개 메소 — 추천 조합
 OWNED_NOTE = ("가진 큐브(교환 불가)는 등급 올리기에 먼저 써요 — 실버(장인의 큐브와 같은 확률) → 골드(명장의 큐브와 같은 확률), 에디는 브론즈 "
               "에디셔널. 다 써도 못 오르면 그 등급은 메소 재설정(천장 포함 평균)으로 셌고, 줄 맞추기는 메소 재설정이에요. 에테르넬(250제)에는 안 써요. "
               "쓰는 개수는 평균이에요")
+
+
+# 넥슨 장비 칸(예비 특수 반지 제외). 펜던트는 '펜던트'·'펜던트2'
+EQUIP_SLOTS = ("무기", "보조무기", "엠블렘", "모자", "상의", "하의", "신발", "장갑", "망토", "어깨장식", "얼굴장식", "눈장식", "귀고리",
+               "벨트", "펜던트", "펜던트2", "반지1", "반지2", "반지3", "반지4", "포켓 아이템", "기계 심장", "뱃지", "훈장")
+
+
+def empty_slots(snap: CharacterSnapshot, setting) -> dict:
+    """비어 있는 장비 칸(2026-12-09 페르소나 점검 — 입문 유저): 계획은 낀 템을 올리는 것만 계산한다. 칸이 여럿 빈 캐릭터에
+    '귀고리 큐브 5억'을 권하고 빈 칸은 말하지 않았다. 한벌옷이면 하의는 빈 칸이 아니다."""
+    from engine.stats.residual import preset_items
+    setting = setting if isinstance(setting, Setting) else Setting(**setting)
+    worn = preset_items(snap, setting.equipment)
+    top = worn.get("상의")
+    overall = top is not None and "한벌" in (getattr(top, "part", "") or "")
+    empty = [s for s in EQUIP_SLOTS if s not in worn and not (s == "하의" and overall)]
+    if not empty:
+        return {}
+    return {"empty_slots": empty,
+            "empty_note": f"장비 칸 {len(empty)}곳({'·'.join(empty)})이 비어 있어요 — 이 계획은 지금 낀 템을 올리는 것만 계산해요. "
+                          "빈 칸에 템을 채우는 것이 보통 가장 큰 스펙업이라, 그것부터 하세요(채운 뒤 다시 조회하면 그 템도 계획에 들어가요)."}
 
 
 def owned_summary(r: dict) -> dict:
@@ -667,6 +689,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "events_label": events.label(),
             "erda_used": r.get("erda_used", 0), "erda_have": erda, "fragment_price": events.fragment_price, "trace_price": trace_price,
             **owned_summary(r),
+            **empty_slots(snap, r["evaluation_setting"]),
             "next_step": None if skipped is None else (
                 brief(skipped | {"cost_text": meso_text(skipped["cost"])})
                 | {"short_text": meso_text(skipped["cost"] - (budget - spent))}),

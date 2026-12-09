@@ -357,3 +357,14 @@ def test_meso_text_writes_negative_amounts_plainly():
     assert meso_text(-669_035_722) == "-6억 6903만"
     assert meso_text(-5e8) == "-5억"
     assert meso_text(3e12) == "3조"
+
+
+def test_plans_say_which_equipment_slots_are_empty():
+    """2026-12-09 페르소나 점검(입문 유저): 장비 칸이 여럿 빈 캐릭터에 계획이 '귀고리 큐브 5억'만 권하고 빈 칸은 말하지 않았다."""
+    from server import service
+    hero = snapshot(bundle("히어로"))                                   # 모자·상의·장갑 등 방어구와 보조무기·엠블렘이 비어 있는 캐릭터
+    r = service.budget_roadmap(hero, 300.0, [], budget=1_000_000_000)
+    assert {"모자", "상의", "장갑", "보조무기", "엠블렘"} <= set(r["empty_slots"]) and "무기" not in r["empty_slots"]
+    assert f"장비 칸 {len(r['empty_slots'])}곳" in r["empty_note"] and "빈 칸에 템을 채우는 것" in r["empty_note"]
+    full = snapshot(bundle("레테"))
+    assert "empty_slots" not in service.budget_roadmap(full, 300.0, [], budget=1_000_000_000)   # 다 낀 캐릭터에는 붙이지 않는다

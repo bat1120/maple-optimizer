@@ -364,6 +364,13 @@ describe("PlanPanel — 계획 하나", () => {
     expect(rows()[0].querySelector(".plan-sum").textContent).toBe("4395만 · +0.16%");                     // 값이 없으면 적지 않는다
   });
 
+  it("장비 칸이 비어 있으면 계획 위에 그것부터 채우라고 적는다(2026-12-09 페르소나 점검 — 입문 유저)", async () => {
+    const note = "장비 칸 2곳(모자·상의)이 비어 있어요 — 이 계획은 지금 낀 템을 올리는 것만 계산해요.";
+    mock({ ...plan, empty_slots: ["모자", "상의"], empty_note: note });
+    render(<PlanPanel name="레테" defense={300} />);
+    expect(await screen.findByText(note)).toBeInTheDocument();
+  });
+
   it("결론 옆에 전투력 상승률과 넣어 둔 헥사환산이 어디까지 오르는지도 적는다(2026-12-09 '다 똑같이 적용해')", async () => {
     localStorage.removeItem("maple-optimizer:hwansan:레테");
     mock(plan, { ...budgeted, metrics: { boss_gain_pct: 3.9299, power_gain_pct: 3.1, main_stat: 1000, boss_label: "방어율 300%" } });
