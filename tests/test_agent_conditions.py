@@ -475,3 +475,16 @@ def test_hwansan_shorthand_from_the_number_asking_persona():
     assert hwansan_of("지금 환산 4.8인데 6 찍고싶어") == [("환산", 48000, False), ("환산", 60000, True)]
     for hypothetical in ("환산 6만이면 익스우 가능해?", "환산 7만컷이 뭐야", "헥환 8만 정도면 어디까지 가?"):
         assert hwansan_of(hypothetical) == [], hypothetical                             # 내 지금 값으로 읽지 않는다
+
+
+def test_units_text_says_why_power_drops_when_the_plan_trades_attack_for_ignore_defense():
+    """무기 잠재를 방무 줄로 가는 계획은 실딜이 오르고 전투력이 내려간다(방무는 전투력에 안 잡힌다).
+    '전투력 +-19.84%'처럼 부호가 겹치면 안 되고, 왜 내려가는지와 낮은 방어율 보스면 다시 계산하라는 말이 같이 나와야 한다."""
+    load = lambda name, date=None: snapshot(bundle("나이트로드"))   # noqa: E731
+    tb = ToolBox(load, market=lambda: [])
+    tb.conditions = read([{"role": "user", "content": "50억 있어"}])
+    r = tb.run("budget_roadmap", {"name": "나이트로드", "budget": 50e8})
+    m = r["metrics"]
+    assert m["boss_gain_pct"] > 0 > m["power_gain_pct"]                                  # 이 캐릭터·예산이 바로 그 경우다
+    assert "+-" not in r["all_units"] and f"전투력 {m['power_gain_pct']:.2f}%" in r["all_units"]
+    assert "전투력은 내려간다" in r["all_units"] and "보스를 바꿔 다시 계산" in r["all_units"]

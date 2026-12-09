@@ -470,11 +470,14 @@ def _units_text(snap: CharacterSnapshot, r: dict, power_now: float | None = None
         power_now = service.power_estimate(snap, r["evaluation_setting"]) or snap.final.combat_power
     p = m["power_gain_pct"]
     after = f"(약 {power_text(power_now * (1 + p / 100))})" if power_now else ""
-    text = (f"계획을 끝낸 상태: 보스 실딜({m['boss_label']}) +{m['boss_gain_pct']:.2f}% · 전투력 +{p:.2f}%{after} · "
+    text = (f"계획을 끝낸 상태: 보스 실딜({m['boss_label']}) +{m['boss_gain_pct']:.2f}% · 전투력 {p:+.2f}%{after} · "
             f"환산 주스탯 +{m['main_stat']:,.0f}")
     for kind, now in (getattr(conditions, "hwansan_now", None) or {}).items():   # 사용자가 말한 환산 사이트 값 — hwansan_after
         text += f" · {kind} {now:,} → 약 {hwansan_after(now, m['boss_gain_pct']):,.0f}"
     notes = []
+    if p < 0:   # 방무 줄로 갈면 실딜은 오르고 전투력은 내려간다 — 낮은 구간 유저가 '+-19%'만 보고 놀라지 않게 이유를 먼저 적는다
+        notes.append(f"전투력은 내려간다: {m['boss_label']} 보스에는 방무 옵션이 더 세서 고른 것이고 방무는 전투력에 안 잡힌다 — "
+                     "방어율이 낮은 보스를 돈다면 보스를 바꿔 다시 계산해야 한다")
     cores = any(s.get("path") == "HEXA 코어" for s in r.get("steps") or []) or r.get("hexa_core_multiplier", 1) not in (None, 1, 1.0)
     if cores:
         notes.append("HEXA 스킬 코어는 전투력에 안 잡혀 실딜에만 들어 있다")

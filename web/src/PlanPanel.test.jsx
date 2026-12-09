@@ -371,6 +371,16 @@ describe("PlanPanel — 계획 하나", () => {
     expect(await screen.findByText(note)).toBeInTheDocument();
   });
 
+  it("실딜은 오르는데 전투력이 내려가는 계획이면 왜 그런지 적는다(방무는 전투력에 안 잡힌다)", async () => {
+    mock(plan, { ...budgeted, metrics: { boss_gain_pct: 70.2, power_gain_pct: -19.84, main_stat: 1000, boss_label: "방어율 300%" } });
+    render(<PlanPanel name="레테" defense={300} />);
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
+    fireEvent.change(screen.getByLabelText("가진 메소"), { target: { value: "50억" } });
+    fireEvent.click(screen.getByRole("button", { name: "계산하기" }));
+    expect(await screen.findByText("전투력 -19.84%")).toBeInTheDocument();
+    expect(screen.getByText(/전투력은 내려가요 — 방무 옵션은 전투력에 안 잡혀서예요/)).toBeInTheDocument();
+  });
+
   it("결론 옆에 전투력 상승률과 넣어 둔 헥사환산이 어디까지 오르는지도 적는다(2026-12-09 '다 똑같이 적용해')", async () => {
     localStorage.removeItem("maple-optimizer:hwansan:레테");
     mock(plan, { ...budgeted, metrics: { boss_gain_pct: 3.9299, power_gain_pct: 3.1, main_stat: 1000, boss_label: "방어율 300%" } });
