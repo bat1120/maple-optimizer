@@ -59,6 +59,18 @@ async function waitHealthy(server) {
   throw new Error(`검증 서버가 60초 안에 응답하지 않았어요:\n${server.log()}`);
 }
 
+// WCAG 2.2 '대상 크기(최소)' 기준: 누르는 것은 24x24px 이상. 문장 속 링크는 그 기준에서도 예외다.
+// 체크박스는 감싼 라벨 전체가 눌리므로 라벨 크기로 잰다.
+const SMALL_TARGETS = `[...document.querySelectorAll('button, a[href], select, input:not([type=hidden]), [role=button], [role=tab], summary')]
+  .filter((el) => {
+    const r = ((/^(checkbox|radio)$/.test(el.type) && el.closest('label')) || el).getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') return false;
+    if (el.tagName === 'A' && getComputedStyle(el).display === 'inline') return false;
+    if (el.closest('.sr-only, [aria-hidden=true]')) return false;
+    return r.width < 24 || r.height < 24;
+  })
+  .map((el) => (el.getAttribute('aria-label') || el.textContent || el.className || el.tagName).trim().slice(0, 14) + ' ' + Math.round(el.getBoundingClientRect().width) + 'x' + Math.round(el.getBoundingClientRect().height))`;
+
 async function runFeature(cdp, feature, device) {
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
   const { sessionId: S } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
@@ -106,6 +118,15 @@ async function runFeature(cdp, feature, device) {
       problems.push(`API ${ev.params.response.status}: ${decodeURIComponent(new URL(ev.params.response.url).pathname)}`);
     }
     if (ev.method === "Network.loadingFailed" && !ev.params.canceled) problems.push(`요청 실패: ${ev.params.errorText}`);
+  }
+
+  // 휴대폰: 가로로 넘치는 화면과 손가락으로 누르기 어려운 버튼을 기능마다 따로 적지 않고 여기서 한 번에 본다.
+  let small = [];
+  if (ready && device.id === "mobile") {
+    const wide = await evalJs("document.documentElement.scrollWidth");
+    if (wide > device.width + 1) problems.push(`가로로 넘쳐요: 화면 ${device.width}px인데 내용이 ${wide}px`);
+    small = (await evalJs(SMALL_TARGETS)) || [];
+    if (small.length) problems.push(`누르기 작은 버튼(24px 미만): ${small.slice(0, 6).join(" · ")}${small.length > 6 ? ` 외 ${small.length - 6}개` : ""}`);
   }
 
   const height = Math.min((await evalJs("document.documentElement.scrollHeight")) || device.height, MAX_H);

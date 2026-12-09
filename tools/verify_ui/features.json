@@ -352,7 +352,8 @@
       "id": "symbol-region-boss",
       "title": "세렌을 고르면 세르니움 11레벨 단계에 '실딜에 넣었어요'가 붙는다(데미지 +20%)",
       "devices": [
-        "pc"
+        "pc",
+        "mobile"
       ],
       "url": "/c/{character}?tab=upgrade",
       "ready": "!!document.querySelector('select option[value=\"seren-hard-1\"]')",
@@ -385,7 +386,8 @@
       "id": "target-roadmap",
       "title": "목표 실딜 로드맵은 우리 계산값(지금=100)으로 +30%까지 쌓는다 — 다른 사이트 배율 입력칸이 없다",
       "devices": [
-        "pc"
+        "pc",
+        "mobile"
       ],
       "url": "/c/{character}?tab=upgrade",
       "ready": "[...document.querySelectorAll('details summary')].some((x) => x.textContent.includes('목표 실딜까지'))",
