@@ -197,6 +197,24 @@ def with_eff_text(value):
     return value
 
 
+DEAL_KEYS = ("delta_pct", "gain_pct", "gain_pct_after", "end_gain_pct", "boss_gain_pct", "with_current_delta_pct")
+
+
+def with_hwansan_text(value, hw: dict):
+    """실딜 상승(%) 칸마다 옆에 '<칸>_hwansan'(사용자가 말한 환산·헥사환산이 오르는 양)을 붙인다 — 2026-12-09 운영: 환율만 주니
+    모델이 곱한 값을 '측정값이 없다'고 했다(답의 숫자는 도구 결과에 있어야 한다). 환산 사이트 점수는 실딜에 비례한다고 본다."""
+    if isinstance(value, dict):
+        out = {k: with_hwansan_text(v, hw) for k, v in value.items()}
+        for k in DEAL_KEYS:
+            v = value.get(k)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[f"{k}_hwansan"] = " · ".join(f"{kind} {'+' if v >= 0 else ''}{round(now * v / 100):,}" for kind, now in hw.items())
+        return out
+    if isinstance(value, list):
+        return [with_hwansan_text(v, hw) for v in value]
+    return value
+
+
 def _by_item(steps: list[dict], raw_cost: bool = False) -> list[dict]:
     """계획 단계를 템(경로·부위·이름·종류)마다 묶는다: 몇 성→몇 성(심볼은 레벨), 단계 수, 합친 비용, 그 템이 끝나는 단계 번호와
     그때까지의 누적 비용·누적 실딜. 처음 나온 순서대로."""
@@ -505,6 +523,7 @@ class ToolBox:
             if hw and isinstance(out, dict) and "error" not in out and name in HWANSAN_TOOLS:
                 # 2026-12-09 사용자: '다 똑같이 적용해' — 실딜 %가 나오는 모든 답에 사용자가 말한 환산·헥사환산 단위도 같이.
                 # 환산 사이트 점수는 실딜에 비례한다고 본다(계획 도구의 all_units와 같은 셈)
+                out = with_hwansan_text(out, hw)
                 out["hwansan_per_1pct"] = {k: round(v / 100, 1) for k, v in hw.items()}
             return out
         except AttributeError:

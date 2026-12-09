@@ -196,6 +196,8 @@ def test_power_target_is_read_and_money_amounts_are_not():
     for not_goal in ("지금 전투력 8000만 되게 낮지?", "내 전투력 1억 되면서 보스 잡기 쉬워졌어", "지금 전투력 1억 2000 되면 어느 보스 가능?"):
         assert power_of(not_goal) is None, not_goal                          # '되게'(=매우)·'되면'은 목표가 아니다(2026-12-09 검토)
     assert power_of("지금 전투력 1억 2000인데 1억 5000 되려면") == (150_000_000, "1억 5000만")
+    # 2026-12-09 운영 로그: 오타 '되렴념'을 못 읽어 AI가 실딜 목표로 바꿔 '목표에 못 미쳐요'라고 답했다
+    assert power_of("전투력 1억 5000되렴념 뭐부터해야해") == (150_000_000, "1억 5000만")
     c = read([{"role": "user", "content": "[조회한 캐릭터: 레테] 1억 5000이 목표라니까"}])
     assert c.power_target == 150_000_000 and c.budget is None
     assert "target_power=150000000" in c.line()
@@ -363,6 +365,9 @@ def test_hwansan_values_and_targets_are_read_from_the_conversation():
     assert hwansan_of("지금 헥사 환산은 4만 477") == [("헥사환산", 40477, False)]
     assert hwansan_of("헥사환산 40477인데 6만까지 가려면") == [("헥사환산", 40477, False), ("헥사환산", 60000, True)]
     assert hwansan_of("환산 10% 오르면") == [] and hwansan_of("300억 있어") == []
+    # 2026-12-09 운영 로그: '6만대 가려면'을 지금 값으로 읽어 AI가 '이미 6만대'라고 답했다
+    assert hwansan_of("환산 6만대 가려면 어떻게해야해") == [("환산", 60000, True)]
+    assert hwansan_of("헥사환산 40477인데 6만 이상 가려면") == [("헥사환산", 40477, False), ("헥사환산", 60000, True)]
     c = read([{"role": "user", "content": "[조회한 캐릭터: 레테] 환산 48,773 헥사환산 40,477"},
               {"role": "user", "content": "헥사환산 8만 되려면?"}])
     assert c.hwansan_now == {"환산": 48773, "헥사환산": 40477} and c.hwansan_target == ("헥사환산", 80000)
@@ -400,3 +405,14 @@ def test_every_deal_tool_carries_the_hwansan_rate_the_user_said():
     r = tb.run("rank_settings", {"name": "레테"})
     assert r["hwansan_per_1pct"] == {"환산": 487.7, "헥사환산": 404.8}
     assert "hwansan_per_1pct" not in tb.run("starforce_cost", {"level": 200, "start": 17, "target": 18, "destroy_cost": 0})
+
+
+def test_every_deal_number_has_its_hwansan_text_next_to_it():
+    """2026-12-09 운영 로그: 환율(1%당 값)만 주니 AI가 '환산 상승량은 측정값이 없다'고 했다 — 실딜 % 칸 옆에 환산 글자를 미리 붙인다."""
+    load = lambda name, date=None: snapshot(bundle("레테"))   # noqa: E731
+    tb = ToolBox(load, market=lambda: [])
+    assert "_hwansan" not in str(tb.run("rank_settings", {"name": "레테"}))
+    tb.conditions = read([{"role": "user", "content": "환산 48,773 헥사환산 40,477"}])
+    r = tb.run("budget_roadmap", {"name": "레테", "budget": 30_000_000_000})
+    g = r["gain_pct"]
+    assert r["gain_pct_hwansan"] == f"환산 +{round(48773 * g / 100):,} · 헥사환산 +{round(40477 * g / 100):,}"
