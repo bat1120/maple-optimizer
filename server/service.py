@@ -525,7 +525,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
     for s in hexa_core:
         mult_core *= 1 + s["delta_pct"] / 100
     return {"evaluation_setting": asdict(chosen), "boss": asdict(b), "force": force_of(snap, chosen, b),
-            **empty_slots(snap, chosen),
+            **empty_slots(snap, chosen, r["steps"]),
             "events": {**asdict(events), "label": events.label()},
             "current_ratio": current_ratio, "target_ratio": target_ratio, "needed_multiplier": r["needed_multiplier"],
             "reached": r["reached"], "final_ratio": r["final_ratio"], "total_cost": r["total_cost"],
@@ -539,7 +539,7 @@ def target_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                      "(심볼 비용은 강화 메소만 — 심볼 개수는 단계마다 따로), "
                      f"큐브는 부위마다 한 단계, HEXA 코어는 코어마다 몇 레벨까지 갈지(솔 에르다 {r.get('erda_used', 0)}개가 있다고 봤어요 — 거래 불가). "
                      "경매장 구매 = 경로 비교와 같은 매물(최근 30일 판매 완료 시세·화면 관측)을 그 값에 산다고 본 것 — 같은 템이 그 값에 다시 나온다는 보장은 없고, "
-                     "지금 템 판매 대금은 빼지 않았어요. 직작은 넣지 않았어요. 변화량 복사에는 HEXA 코어가 빠져요"
+                     "지금 템 판매 대금은 빼지 않았어요. " + CRAFT_NOTE + "변화량 복사에는 HEXA 코어가 빠져요"
                      "(입력칸이 없어요) — 그 몫은 따로 곱해 계산했어요.")}
 
 
@@ -548,7 +548,7 @@ PLAN_STEPS = 16  # 메소를 넣지 않았을 때 계산하는 단계 수(화면
 _BUDGET_STEP = ("slot", "path", "name", "kind", "grade", "lines_good", "target", "flame", "from_star", "to_star", "from_level", "to_level", "labels",
                 "cost", "cost_text", "delta_pct", "per_100m", "total_cost_text", "mode", "slots", "attempts", "traces", "removed",
                 "erda", "fragments", "replaces", "pct", "stat", "stat_any", "chaos_pct", "white", "whites", "trace_price", "assumed",
-                "owned_used", "listing", "sold", "seen_at", "source", "price", "replaced_cost")
+                "owned_used", "listing", "sold", "seen_at", "source", "price", "replaced_cost", "craft", "fills_empty")
 
 
 BUDGET_STEPS = 300
@@ -562,24 +562,34 @@ OWNED_NOTE = ("가진 큐브(교환 불가)는 등급 올리기에 먼저 써요
 
 
 # 넥슨 장비 칸(예비 특수 반지 제외). 펜던트는 '펜던트'·'펜던트2'
-EQUIP_SLOTS = ("무기", "보조무기", "엠블렘", "모자", "상의", "하의", "신발", "장갑", "망토", "어깨장식", "얼굴장식", "눈장식", "귀고리",
-               "벨트", "펜던트", "펜던트2", "반지1", "반지2", "반지3", "반지4", "포켓 아이템", "기계 심장", "뱃지", "훈장")
+from engine.market.paths import empty_slots_of  # noqa: E402
 
 
-def empty_slots(snap: CharacterSnapshot, setting) -> dict:
+CRAFT_NOTE = ("'사서 강화'(직작 갈아타기)는 지금 끼우면 손해인 매물을 사서 17~22성까지 올리고 필요하면 잠재·에디를 큐브로 맞춘 값이에요 — "
+              "스타포스는 평균 비용이고 파괴되면 같은 값의 베이스를 다시 산다고 봤어요. 추옵은 매물 그대로예요. "
+              "산 템의 성별 상승은 직업 스탯 두 개와 공/마만 셌어요(매물의 기본 옵션을 몰라 낮게 잡은 값). ")
+
+
+def empty_slots(snap: CharacterSnapshot, setting, steps: list[dict] | None = None) -> dict:
     """비어 있는 장비 칸(2026-12-09 페르소나 점검 — 입문 유저): 계획은 낀 템을 올리는 것만 계산한다. 칸이 여럿 빈 캐릭터에
     '귀고리 큐브 5억'을 권하고 빈 칸은 말하지 않았다. 한벌옷이면 하의는 빈 칸이 아니다."""
     from engine.stats.residual import preset_items
     setting = setting if isinstance(setting, Setting) else Setting(**setting)
     worn = preset_items(snap, setting.equipment)
-    top = worn.get("상의")
-    overall = top is not None and "한벌" in (getattr(top, "part", "") or "")
-    empty = [s for s in EQUIP_SLOTS if s not in worn and not (s == "하의" and overall)]
+    empty = empty_slots_of(worn)
     if not empty:
         return {}
-    return {"empty_slots": empty,
-            "empty_note": f"장비 칸 {len(empty)}곳({'·'.join(empty)})이 비어 있어요 — 이 계획은 지금 낀 템을 올리는 것만 계산해요. "
-                          "빈 칸에 템을 채우는 것이 보통 가장 큰 스펙업이라, 그것부터 하세요(채운 뒤 다시 조회하면 그 템도 계획에 들어가요)."}
+    filled = [s for s in empty if any(st.get("fills_empty") and st.get("slot") == s for st in steps or ())]
+    rest = [s for s in empty if s not in filled]
+    head = f"장비 칸 {len(empty)}곳({'·'.join(empty)})이 비어 있어요 — "
+    if filled:   # 2026-12-10 사용자: '둘다 만들어' — 판매 완료 시세가 있는 부위는 빈 칸에 살 템을 계획에 넣는다
+        note = (f"이 계획에 {'·'.join(filled)} 칸을 경매장 시세로 채우는 줄('빈 칸 채우기')이 들어 있어요. "
+                + (f"{'·'.join(rest)}은(는) 시세 자료가 없거나 예산·순서에 안 들어와 빠졌어요(무기·보조무기·엠블렘은 낄 수 있는 종류를 확인할 수 없어 권하지 않아요). " if rest else "")
+                + "빈 칸에 템을 채우는 것이 보통 가장 큰 스펙업이에요.")
+    else:
+        note = ("이 계획에는 빈 칸을 채우는 줄이 없어요(그 부위 시세 자료가 없거나 예산에 안 들어와요) — 낀 템을 올리는 것만 계산했어요. "
+                "빈 칸에 템을 채우는 것이 보통 가장 큰 스펙업이라, 그것부터 하세요(채운 뒤 다시 조회하면 그 템도 계획에 들어가요).")
+    return {"empty_slots": empty, "empty_filled": filled, "empty_note": head + note}
 
 
 def owned_summary(r: dict) -> dict:
@@ -689,7 +699,7 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
             "events_label": events.label(),
             "erda_used": r.get("erda_used", 0), "erda_have": erda, "fragment_price": events.fragment_price, "trace_price": trace_price,
             **owned_summary(r),
-            **empty_slots(snap, r["evaluation_setting"]),
+            **empty_slots(snap, r["evaluation_setting"], done),
             "next_step": None if skipped is None else (
                 brief(skipped | {"cost_text": meso_text(skipped["cost"])})
                 | {"short_text": meso_text(skipped["cost"] - (budget - spent))}),
@@ -705,7 +715,8 @@ def budget_roadmap(snap: CharacterSnapshot, defense: float, observed: list[dict]
                      "비용은 평균 기대값이라 실제로는 더 들거나 덜 들 수 있어요. 추옵은 목표 이상에서 멈췄을 때의 평균 상승(근사)이에요. "
                      "큐브 단계의 비용은 내 템에 큐브를 직접 돌릴 때의 평균이에요 — 경매장에 그 옵션 매물이 이보다 싸면 사는 쪽이 이득이에요. "
                      "스타포스 이벤트는 위에서 켠 것만 강화 비용에 들어가요. 스타포스 스페어 값은 들어 있지 않아요. "
-                     "경매장 구매는 최근 30일 판매 완료 시세 매물을 그 값에 산다고 본 것이라, 같은 값의 매물이 다시 나온다는 보장은 없어요.")}
+                     "경매장 구매는 최근 30일 판매 완료 시세 매물을 그 값에 산다고 본 것이라, 같은 값의 매물이 다시 나온다는 보장은 없어요. "
+                     + CRAFT_NOTE.strip())}
 
 
 def scroll_rows(snap: CharacterSnapshot, setting: Setting, defense: float) -> list[dict]:

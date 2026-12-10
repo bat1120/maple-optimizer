@@ -7,12 +7,15 @@
   심볼(2026-10-11: 같은 심볼을 한 레벨씩 이어서 — 비용은 강화 메소, 실딜은 그때까지 오른 심볼 스탯·포스 기준으로 다시)
 - (2026-10-17) 후보는 고르기 직전에 지금 상태 기준으로 다시 잰다(지연 탐욕) — 처음 상태 실딜을 그대로 곱하면
   같은 칸(보공·주스탯%)을 채울수록 줄어드는 효과가 빠져 '도달'을 거짓으로 보였다. 배율은 고른 변경을 모두 적용해 다시 잰 값.
-  HEXA 코어(스킬 최종뎀)·HEXA 스탯 '강화 계속'(분포 평균)만 그 값을 곱한다. 직작은 넣지 않는다
+  HEXA 코어(스킬 최종뎀)·HEXA 스탯 '강화 계속'(분포 평균)만 그 값을 곱한다. 경로 비교의 '직작'(사서 큐브만) 줄은 넣지 않는다 — 아래 '사서 강화'가 대신한다
 - (2026-12-08 사용자: 'AI한테 물어봤는데 직작만 추천하는 것 같다' → 1번 진행) purchases=True면 경매장 구매(경로 비교와 같은 매물·같은 실딜,
   판매 완료 시세 포함)도 후보다 — 부위마다 처음 상태 억당 상위·실딜 상위 BUY_TOP개씩을 지금 상태 기준으로 다시 잰다. 이미 손댄 부위(강화·큐브·주문서)도
   '그 대신 사기'(replaces)로 견준다 — 비용은 그 부위에 쓴 만큼을 뺀 더 드는 만큼, 실딜은 지금(손댄) 상태 → 산 템(rescroll과 같은 셈 —
   0성 템은 0→1성이 22만이라 억당이 커서 먼저 뽑히고, 그 부위를 막으면 4억에 +4.9%인 18성 매물을 못 봤다). 추옵(상태로 못 나타내 곱한 배율)을
   한 부위도 산다 — 그 배율을 나눠 되돌리고 추옵 값도 '그 대신'에 넣는다. 산 부위도 더 센 매물을 '그 대신' 다시 산다. 사면 그 부위는 산 템이 되고 산 템의 스타포스만 이어서 본다(큐브·추옵·주문서 후보는 지금 템 기준이라 뺀다)
+- (2026-12-10 사용자: '둘다 만들어') ① 사서 강화(직작 갈아타기): 그대로 끼우면 손해인 매물(upgrade_paths의 bases)을 사서 17~22성까지 올리고
+  필요하면 잠재·에디를 큐브로 맞춘 모습도 구매 후보로 견준다(crafted). 스타포스는 평균 비용 + 파괴 횟수 × 매물 값. 매물 템의 스타포스 칸은
+  engine/market/paths.starforceable이 채운다(직업 스탯 두 개 + 공/마 — 낮게 잡은 값). ② 빈 칸 채우기: 비어 있는 칸(fills_empty)에도 매물을 산다
 - (2026-11-23) 예산 모드(budget): 목표 대신 쓸 수 있는 메소로 멈춘다 — 남은 돈으로 못 사는 후보는 건너뛰고 그다음 효율 후보를
   본다(남는 돈을 채운다). 가장 먼저 건너뛴 후보는 skipped_first. flames=True면 추옵 재설정(부위마다 억당이 가장 좋은 목표 1개)도
   후보다 — 추옵 실딜은 '목표 이상에서 멈췄을 때 평균'(선형 근사)이라 상태로 못 나타내 HEXA 코어처럼 그 값을 곱한다
@@ -41,6 +44,8 @@ from engine.stats.model import StatBlock
 SF_LOOKAHEAD_TO = 17   # 스타포스 후보: 17성 아래면 17성까지 한 번에 가는 목표도 본다(한 성 = 기존)
 BUY_TOP = 8            # 구매 후보: 부위마다 처음 상태 억당 상위 + 실딜 상위 매물 몇 개씩만 단계마다 다시 잰다(매물 수천 개를 단계마다 재면 느리다)
 BUY_FREE_EFF = 1e6  # '그 대신' 구매가 쓴 돈보다 싸면(비용 0 이하) 억당 자리에 넣는 값 — 어떤 실제 억당보다 크고 유한하다
+CRAFT_TOP = 4          # '사서 강화' 후보: 부위마다 처음 상태에서 억당 상위·실딜 상위 베이스 몇 개씩만 단계마다 다시 잰다
+CRAFT_STARS = (17, 18, 19, 20, 21, 22)   # 사서 올릴 목표 성 — 그 뒤(23성 이상)는 산 템의 스타포스 후보가 한 성씩 이어 간다
 SLOT_KEYS = ("큐브", "추옵", "리턴작", "주흔작", "구매")   # 키의 두 번째가 부위인 후보 — 산 부위에서는 뺀다
 
 
@@ -123,9 +128,10 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
 
     cands: dict = {}
     buy_pool: dict = {}   # 부위 → 처음 상태 억당 상위 구매 매물(경로 비교 결과 — 끼울 템 _item 포함)
-    for p in upgrade_paths(snap, setting, boss, catalog, observed, None, events, keep_items=purchases)["all"]:
+    paths0 = upgrade_paths(snap, setting, boss, catalog, observed, None, events, keep_items=purchases)
+    for p in paths0["all"]:
         if p["path"] == "구매":
-            if purchases and p["slot"] in raw:
+            if purchases and (p["slot"] in raw or p.get("fills_empty")):
                 buy_pool.setdefault(p["slot"], []).append(p)
             continue
         if p["path"] == "큐브":
@@ -143,7 +149,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         elif p["path"] == "추옵" and flames:
             key = ("추옵", p["slot"])
         else:
-            continue  # 스타포스는 아래에서 한 성씩, 구매는 아래 buy_candidate, 직작은 넣지 않는다
+            continue  # 스타포스는 아래에서 한 성씩, 구매·사서 강화는 아래 buy_candidate
         if key not in cands or p["per_100m"] > cands[key]["per_100m"]:
             cands[key] = p
 
@@ -191,15 +197,70 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
         buy_pool[slot] = list({id(p): p for p in eff + strong}.values())
 
     slot_spent: dict = {}   # 부위 → 그 부위 템에 쓴 메소(사면 '그 대신'이라 그만큼 덜 든다)
+    craft_pool: dict = {}   # 부위 → '사서 강화' 베이스 매물(처음 상태에서 추린 것)
     no_buy: set = set()     # 사지 않을 부위(지금은 비어 있다 — 산 부위도 다시 '그 대신' 산다)
     flame_mult: dict = {}   # 부위 → 고른 추옵 배율(fixed에 곱해 둔 값 — 그 부위를 사면 나눠서 되돌린다)
 
+    def crafted(p, now, slot, spent):
+        """사서 강화(2026-12-10 사용자: '둘다 만들어' — 직작 갈아타기): 지금은 끼우면 손해인 매물을 사서 목표 성까지 올리고, 필요하면
+        잠재·에디도 큐브로 맞춘 모습. 비용 = 매물 값 + 스타포스 평균(파괴되면 같은 값의 베이스를 다시 산다고 본다) + 큐브 평균 − 그 부위에 쓴 값.
+        성 → 잠재 → 에디 순으로, 억당이 좋아질 때만(또는 아직 손해일 때) 얹는다. 추옵은 매물 그대로."""
+        it0, mult = p["_item"], flame_mult.get(slot, 1.0)
+
+        def measured(item, cost):
+            d = (index_of({**raw, slot: item}) / now / mult - 1) * 100
+            net = cost - spent
+            return d, (d / (net / 1e8) if net > 0 else (BUY_FREE_EFF + d if d > 0 else d))
+
+        best = None   # (억당, 실딜, 템, 비용, 성 정보, 큐브)
+        for target in CRAFT_STARS:
+            if target <= it0.starforce or target > max_star(it0.level):
+                continue
+            new, _ = apply_star(it0, target)
+            if new is None:
+                continue
+            t = expected_totals(it0.level, it0.starforce, target, events.starforce(), p["cost"])
+            d, eff = measured(new, p["cost"] + t["cost"])
+            if best is None or (eff > best[0] if d > 0 or best[1] > 0 else d > best[1]):
+                best = (eff, d, new, p["cost"] + t["cost"], {"from_star": it0.starforce, "to_star": target, "starforce_cost": t["cost"],
+                                                             "expected_destroys": t["destroys"]}, [])
+        if best is None:
+            return None
+        for kind in ("잠재", "에디"):
+            pick = None
+            for c in p["_cubes"]:
+                if c["kind"] != kind:
+                    continue
+                item = SWAP[kind](best[2], c["target"], snap.level)
+                if keep_crit and item.stats.cr < best[2].stats.cr:
+                    continue
+                d, eff = measured(item, best[3] + c["cost"])
+                if d > best[1] and (best[1] <= 0 or eff > best[0]) and (pick is None or eff > pick[0]):
+                    pick = (eff, d, item, best[3] + c["cost"], best[4], best[5] + [{k: v for k, v in c.items() if k != "target"} | {"target": c["target"]}])
+            if pick:
+                best = pick
+        eff, d, item, total, star, cubes = best
+        if d <= 0:
+            return None
+        return {**{k: v for k, v in p.items() if k != "_cubes"}, "_item": item, "cost": total, "delta_pct": d,
+                "craft": {**star, "base_price": p["cost"], "cubes": cubes}}
+
     def buy_candidate(slot):
-        """경매장 구매: 이 부위 매물 중 지금 상태 기준 억당 최고. 손댄 부위는 '그 대신'(쓴 만큼을 뺀 비용)."""
-        if slot in no_buy or not buy_pool.get(slot):
+        """경매장 구매: 이 부위 매물 중 지금 상태 기준 억당 최고. 손댄 부위는 '그 대신'(쓴 만큼을 뺀 비용).
+        '사서 강화' 후보(craft_pool)도 같이 견준다 — 고르면 구매와 똑같이 그 부위가 산 템이 된다."""
+        if slot in no_buy or not (buy_pool.get(slot) or craft_pool.get(slot)):
             return None
         spent = slot_spent.get(slot, 0.0)
         now, best = index_of(), None
+        made = [c for c in (crafted(p, now, slot, spent) for p in craft_pool.get(slot, ())) if c]
+        for p in made:
+            cost = p["cost"] - spent
+            if budget is not None and out["total_cost"] + cost > budget:
+                continue
+            eff = p["delta_pct"] / (cost / 1e8) if cost > 0 else BUY_FREE_EFF + p["delta_pct"]
+            c = {**p, "price": p["cost"], "cost": cost, "per_100m": eff} | ({"replaces": True, "replaced_cost": spent} if spent else {})
+            if best is None or c["per_100m"] > best["per_100m"]:
+                best = c
         for p in buy_pool[slot]:
             cost = p["cost"] - spent
             if budget is not None and out["total_cost"] + cost > budget:
@@ -212,8 +273,22 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
             c = {**p, "price": p["cost"], "cost": cost, "delta_pct": d, "per_100m": eff} | ({"replaces": True, "replaced_cost": spent} if spent else {})
             if best is None or c["per_100m"] > best["per_100m"]:
                 best = c
+        if best and slot in raw:
+            best.pop("fills_empty", None)   # 이미 채운 칸을 다시 사는 건 '그 대신'이지 빈 칸 채우기가 아니다
         return best
 
+    if purchases:
+        now0, first = index_of(), {}
+        for p in paths0.get("bases", ()):
+            if p["slot"] in raw:
+                c = crafted(p, now0, p["slot"], 0.0)
+                if c:
+                    first.setdefault(p["slot"], []).append((c["delta_pct"] / (c["cost"] / 1e8), c["delta_pct"], p))
+        for slot, lst in first.items():
+            eff = sorted(lst, key=lambda x: x[0], reverse=True)[:CRAFT_TOP]
+            strong = sorted(lst, key=lambda x: x[1], reverse=True)[:CRAFT_TOP]
+            craft_pool[slot] = list({id(x[2]): x[2] for x in eff + strong}.values())
+            buy_pool.setdefault(slot, [])
     for slot in buy_pool:
         c = buy_candidate(slot)
         if c:

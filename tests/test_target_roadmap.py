@@ -382,3 +382,67 @@ def test_plans_that_push_past_22_stars_say_swapping_gear_was_not_compared():
     low = ToolBox(lambda name, date=None: snapshot(bundle("나이트로드")), market=lambda: [])
     r = low.run("target_roadmap", {"name": "나이트로드", "target_gain_pct": 5})
     assert not any("23성 이상" in n for n in r["end_state_notes"])                         # 낮은 구간 계획에는 붙지 않는다
+
+
+def _sold(name, star, price, grade="레전드리", lines=("INT +12%", "INT +12%", "INT +9%"), stat="INT", sc=None, al=None):
+    import pathlib
+    import sys
+    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "tools"))
+    from import_auction_sold import convert
+    return convert({"p": price, "d": "2026-12-07", "s": star, "nm": name, "f": {stat: 68}, "sc": sc or {},
+                    "pg": grade, "pl": list(lines), "ag": "레전드리", "al": al or [f"{stat} +9%", f"{stat} +7%"]})
+
+
+def test_a_listing_that_is_worse_now_is_bought_and_starforced_when_that_pays():
+    """2026-12-10 사용자: '둘다 만들어' — 직작 갈아타기. 12성 매물은 그대로 끼우면 22성 지금 템보다 약해 후보가 아니었다.
+    사서 17성까지 올리면 더 세므로 '사서 강화' 한 줄로 들어간다: 비용 = 매물 값 + 스타포스 평균(파괴되면 같은 값에 다시 산다)."""
+    snap = snapshot(bundle("레테"))
+    setting = rank_settings(snap, BOSS, CAT)[0][0]
+    obs = [_sold("분노한 자쿰의 벨트", 12, 1e8, "유니크", ("INT +6%", "INT +6%", "INT +6%"), sc={"마력": 16}, al=["마력 +14", "INT +9%", "INT +7%"])]
+    r = target_roadmap(snap, setting, BOSS, CAT, Events(), obs, 100.0, 1e9, max_steps=60, budget=500e8)
+    buys = [s for s in r["steps"] if s["path"] == "구매"]
+    assert len(buys) == 1 and buys[0]["slot"] == "벨트"
+    c = buys[0]["craft"]
+    assert c["from_star"] == 12 and c["to_star"] >= 17 and c["base_price"] == 1e8 and c["starforce_cost"] > 0
+    assert buys[0]["price"] == pytest.approx(1e8 + c["starforce_cost"] + sum(q["cost"] for q in c["cubes"]))
+    assert buys[0]["cost"] == pytest.approx(buys[0]["price"]) and buys[0]["delta_pct"] > 0
+    i = r["steps"].index(buys[0])
+    later = [s for s in r["steps"][i + 1:] if s.get("slot") == "벨트"]
+    assert all(s["path"] == "스타포스" and s["from_star"] >= c["to_star"] for s in later)   # 그 뒤는 산 템을 이어서 올린다
+    none = target_roadmap(snap, setting, BOSS, CAT, Events(), obs, 100.0, 1e9, max_steps=60, budget=500e8, purchases=False)
+    assert not any(s["path"] == "구매" for s in none["steps"])
+
+
+def test_a_bought_item_keeps_being_starforced():
+    """매물은 합계 옵션뿐이라 산 템의 스타포스를 잴 수 없었다 — '산 템에 스타포스만 이어서'라고 적어 놓고 실제로는 멈췄다(2026-12-10)."""
+    from engine.enhance.starforce_stats import cumulative
+    from engine.market.paths import listing_item, starforceable
+    snap = snapshot(bundle("레테"))
+    setting = rank_settings(snap, BOSS, CAT)[0][0]
+    obs = [_sold("분노한 자쿰의 벨트", 17, 1e8)]
+    r = target_roadmap(snap, setting, BOSS, CAT, Events(), obs, 100.0, 1e9, max_steps=60, budget=500e8)
+    i = next(i for i, s in enumerate(r["steps"]) if s["path"] == "구매")
+    after = [s for s in r["steps"][i + 1:] if s.get("slot") == "벨트"]
+    assert after and after[0]["path"] == "스타포스" and after[0]["from_star"] == 17
+    it = starforceable(listing_item("벨트", obs[0], snap.level), {"분노한 자쿰의 벨트"})
+    now = cumulative(it, 17)
+    assert it.sf_option["INT"] == now["STAT"] and it.sf_option["ATK"] == now["ATK"]          # 지금 성의 옵션 = 성별 표 누적
+    zero = starforceable(listing_item("벨트", _sold("분노한 자쿰의 벨트", 0, 1e8), snap.level), set())
+    assert not zero.sf_option and zero.upgrade_slots == 0                                      # 강화된 기록이 없는 0성 템은 올리지 않는다
+
+
+def test_empty_slots_are_filled_from_sold_prices_and_level_is_respected():
+    """2026-12-10 사용자: '둘다 만들어' — 빈 칸에 무엇을 살지. 전에는 낀 템이 있는 칸만 매물과 견줬다."""
+    import dataclasses
+    from agent.tools import buy_text
+    from server import service
+    hero = snapshot(bundle("히어로"))                                   # 모자가 비어 있다
+    obs = [_sold("하이네스 워리어헬름", 17, 2e8, lines=("STR +12%", "STR +9%", "STR +9%"), stat="STR")]
+    r = service.budget_roadmap(hero, 300.0, obs, budget=1_000_000_000)
+    fill = [s for s in r["steps"] if s.get("fills_empty")]
+    assert len(fill) == 1 and fill[0]["slot"] == "모자" and fill[0]["path"] == "구매"
+    assert r["empty_filled"] == ["모자"] and "빈 칸 채우기" in r["empty_note"] and "모자" in r["empty_slots"]
+    assert buy_text(fill[0]).startswith("빈 칸 채우기: 경매장에서 사기")
+    low = dataclasses.replace(hero, level=140)                          # 150제는 140레벨이 낄 수 없다
+    r = service.budget_roadmap(low, 300.0, obs, budget=1_000_000_000)
+    assert not any(s["path"] == "구매" for s in r["steps"]) and r["empty_filled"] == []

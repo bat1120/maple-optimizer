@@ -253,7 +253,7 @@ def _by_item(steps: list[dict], raw_cost: bool = False) -> list[dict]:
             g = groups[key] = {k: s[k] for k in ("path", "slot", "name", "kind", "grade", "lines_good", "target", "labels",
                                                   "mode", "slots", "attempts", "traces", "from_star", "from_level", "from_blank", "target_main",
                                                   "pct", "stat", "trace_price", "white", "whites", "chaos_pct", "assumed", "stat_any", "replaces",
-                                                  "owned_used", "listing", "sold", "seen_at", "source", "price", "replaced_by", "replaced_by_buy")
+                                                  "owned_used", "listing", "sold", "seen_at", "source", "price", "replaced_by", "replaced_by_buy", "craft", "fills_empty")
                                if s.get(k) is not None}
             g.update(first_step=i, steps=0, _cost=0.0)
         g["steps"] += 1
@@ -391,7 +391,15 @@ def buy_text(s: dict) -> str:
     if s.get("seen_at"):
         d = _dt.datetime.fromtimestamp(s["seen_at"], _dt.timezone(_dt.timedelta(hours=9)))
         when = f" ({d.month}/{d.day} {'판매 완료가' if s.get('sold') else '판매 중 값'})"
-    return "경매장에서 사기 — " + " · ".join(p for p in parts if p) + when
+    text = "경매장에서 사기 — " + " · ".join(p for p in parts if p) + when
+    if s.get("fills_empty"):
+        text = "빈 칸 채우기: " + text
+    c = s.get("craft")
+    if c:   # 사서 강화(직작 갈아타기): 매물 값 + 스타포스 평균 + 큐브 평균
+        cubes = "".join(f" · {q['kind']} {q['grade']} {q['lines_good']}줄 큐브 {service.meso_text(q['cost'])}" for q in c.get("cubes") or ())
+        text += (f" → 사서 강화: {c['from_star']}→{c['to_star']}성(평균 {service.meso_text(c['starforce_cost'])}, 평균 파괴 {c['expected_destroys']:.1f}번)"
+                 f"{cubes} · 매물 값 {service.meso_text(c['base_price'])}")
+    return text
 
 
 def _end_state_notes(steps: list[dict]) -> list[str]:
@@ -409,10 +417,15 @@ def _end_state_notes(steps: list[dict]) -> list[str]:
         notes.append("놀긍 100% 떡작: 칸마다 놀긍 100% 한 장, 리턴 없이")
     if any(s["path"] == "구매" for s in steps):
         notes.append("경매장 구매: 최근 30일 판매 완료 시세(경매장 화면에서 읽은 값)에 같은 템을 산다고 본 것 — 같은 옵션이 그 값에 다시 나온다는 "
-                     "보장은 없고, 지금 템 판매 대금은 빼지 않았다. 산 부위는 산 템에 스타포스만 이어서 계산했다")
+                     "보장은 없고, 지금 템 판매 대금은 빼지 않았다. 산 부위는 산 템에 스타포스만 이어서 계산했다(매물은 기본 옵션을 몰라 성별 상승을 직업 스탯 두 개와 공/마만 센 낮은 값)")
+    if any(s.get("craft") for s in steps):
+        notes.append("사서 강화(직작 갈아타기): 지금 끼우면 손해인 매물을 사서 17~22성까지 올리고 필요하면 잠재·에디를 큐브로 맞춘 값 — 스타포스는 평균 비용이고 "
+                     "파괴되면 같은 값의 베이스를 다시 산다고 가정했다. 추옵은 매물 그대로다")
+    if any(s.get("fills_empty") for s in steps):
+        notes.append("빈 칸 채우기: 비어 있는 장비 칸에 판매 완료 시세 매물을 산다고 본 줄 — 무기·보조무기·엠블렘과 시세 자료가 없는 부위는 권하지 못한다")
     if any(s["path"] == "스타포스" and (s.get("to_star") or 0) >= 23 for s in steps):
         # 고자본 유저(2026-12-09 페르소나 P4): 아케인 22→24성 1,166억 같은 줄만 보고 '갈아타기보다 이게 낫다'로 읽으면 안 된다
-        notes.append("23성 이상: 이 계획은 지금 낀 템을 계속 올리는 값만 계산했다 — 윗등급 템(에테르넬·칠흑 등)으로 갈아타는 쪽은 "
+        notes.append("23성 이상: 이 계획은 지금 낀 템을 계속 올리는 값만 계산했다 — 윗등급 템(에테르넬·칠흑 등)으로 갈아타는 쪽(사거나, 사서 22성까지 강화)은 "
                      "판매 완료 시세가 있는 매물만 후보라 빠졌을 수 있다. 갈아타기는 '목표 세팅 컨설팅'의 성별 비교와 함께 본다")
     price = next((s.get("trace_price") for s in steps if s["path"] == "주흔작"), None)
     if price is not None:

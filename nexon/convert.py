@@ -172,9 +172,7 @@ def _add_option(opt: dict) -> dict:
 _SF_KEYS = {"str": "STR", "dex": "DEX", "int": "INT", "luk": "LUK", "attack_power": "ATK", "magic_power": "MATK"}
 
 
-_CLASS_STATS = (("시프", ("DEX", "LUK")), ("나이트", ("STR", "DEX")), ("메이지", ("INT", "LUK")), ("아처", ("STR", "DEX")),
-                 ("파이렛", ("STR", "DEX")), ("워리어", ("STR", "DEX")), ("어새신", ("DEX", "LUK")), ("레인져", ("STR", "DEX")),
-                 ("던위치", ("INT", "LUK")), ("원더러", ("STR", "DEX")))
+from engine.enhance.starforce_stats import CLASS_STATS as _CLASS_STATS  # noqa: E402 — 표는 engine 쪽에 둔다(매물 템의 스타포스 칸도 쓴다)
 
 
 def _sf_stat_keys(item_json: dict) -> tuple:

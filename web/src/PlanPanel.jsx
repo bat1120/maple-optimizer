@@ -31,7 +31,9 @@ export function stepLabel(s) {
   if (s.path === "리턴작") return `${s.name} 놀긍 리턴작 · 공/마 ${s.target}${s.target < 6 ? " 이상" : ""}`;
   if (s.path === "주흔작") return `${s.name} 주흔 ${s.pct}% ${s.stat_any ? `${s.stat_any} 중 하나` : s.stat || "공/마"}작 ${s.slots}칸`;
   // 경매장 구매(2026-12-08 사용자: 계획에 구매도 넣기) — 최근 30일 판매 완료가로 그 템을 산다
-  if (s.path === "구매") return `${s.name}${s.listing?.starforce ? ` ${s.listing.starforce}성` : ""} 사기`;
+  // 사서 강화(2026-12-10 — 직작 갈아타기): 매물을 사서 목표 성까지 올리고 필요하면 큐브까지 / 빈 칸 채우기: 비어 있는 칸에 사기
+  if (s.path === "구매" && s.craft) return `${s.name} 사서 ${s.craft.to_star}성까지 강화`;
+  if (s.path === "구매") return `${s.fills_empty ? "빈 칸 채우기 · " : ""}${s.name}${s.listing?.starforce ? ` ${s.listing.starforce}성` : ""} 사기`;
   return s.name;
 }
 // 그 줄을 어디서 하는지 — 목록만 있고 다음 행동이 없었다(심사 2회차)
@@ -52,7 +54,7 @@ const ownedSub = (s) => {
   const used = Object.entries(s.owned_used || {}).filter(([, u]) => u >= 0.5);
   return used.length ? `가진 큐브 ${used.map(([n, u]) => `${n} ${Math.round(u).toLocaleString("ko-KR")}개`).join(" · ")}` : null;
 };
-const stepSub = (s) => [replacedBy(s), s.replaces ? replacesText(s) : null, ownedSub(s), baseSub(s)].filter(Boolean).join(" · ") || null;
+export const stepSub = (s) => [replacedBy(s), s.replaces ? replacesText(s) : null, ownedSub(s), baseSub(s)].filter(Boolean).join(" · ") || null;
 const baseSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · ${s.target.join(" / ")}`
   : s.path === "스타포스" && s.from_star === 0 ? `${s.slot} · ${ZERO_SF}` : s.path === "추옵" || s.path === "큐브" || s.path === "스타포스" ? s.slot
   : s.path === "HEXA 스탯 종류" ? "레벨은 그대로, 코어당 1억"
@@ -64,7 +66,9 @@ const baseSub = (s) => (s.path === "큐브" && s.target?.length ? `${s.slot} · 
   : s.path === "주흔작" ? `${s.slot} · 주흔 ${(s.traces || 0).toLocaleString("ko-KR")}개${s.whites ? ` · 실패 칸은 순백으로 복구(평균 ${s.whites.toFixed(1)}장)` : ""}`
   : s.path === "리턴작" ? `${s.slot} · ${s.mode} ${s.slots}칸 · 평균 ${Math.round(s.attempts)}번${s.traces ? ` · 아크 이노센트 주흔 ${s.traces.toLocaleString("ko-KR")}개 따로` : ""}` : null);
 // 구매 줄: 부위 · 잠재/에디 줄 · 어느 날 판매 완료가인지(같은 옵션이 그 값에 다시 나온다는 보장은 없다)
-const buySub = (s) => [s.slot, s.listing?.potential_lines?.length ? s.listing.potential_lines.join(" / ") : null,
+const craftSub = (c) => (!c ? null : [`매물 ${formatMeso(c.base_price)}(${c.from_star}성)`, `스타포스 평균 ${formatMeso(c.starforce_cost)}(평균 파괴 ${c.expected_destroys.toFixed(1)}번 — 터지면 같은 값에 다시 산다고 봤어요)`,
+  ...(c.cubes || []).map((q) => `${q.kind} ${q.grade} ${q.lines_good}줄 큐브 평균 ${formatMeso(q.cost)}`)].join(" + "));
+const buySub = (s) => [s.slot, craftSub(s.craft), s.listing?.potential_lines?.length ? s.listing.potential_lines.join(" / ") : null,
   s.listing?.additional?.length ? `에디 ${s.listing.additional.join(" / ")}` : null,
   s.source === SOLD_SOURCE && s.seen_at ? `${soldDay(s.seen_at)} 판매 완료가` : s.sold ? "체결가" : "판매 중 값"].filter(Boolean).join(" · ");
 export const buyable = (s) => s.path === "큐브" && s.route === "경매장";

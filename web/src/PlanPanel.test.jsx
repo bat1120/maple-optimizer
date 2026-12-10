@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import PlanPanel, { GLOSSARY, buyable, effPct, stepLabel } from "./PlanPanel.jsx";
+import PlanPanel, { GLOSSARY, buyable, effPct, stepLabel, stepSub } from "./PlanPanel.jsx";
 import { resetAbbrForTest } from "./abbr.js";
 import { resetIconsForTest } from "./icons.jsx";
 
@@ -420,6 +420,12 @@ describe("PlanPanel — 계획 하나", () => {
     const buy = { path: "구매", slot: "벨트", name: "분노한 자쿰의 벨트", listing: { starforce: 22, potential_lines: ["INT +12%"], additional: [] },
       source: "경매장 판매 완료", seen_at: 1796569200, sold: true };
     expect(stepLabel(buy)).toBe("분노한 자쿰의 벨트 22성 사기");
+    // 빈 칸 채우기 · 사서 강화(2026-12-10 사용자: '둘다 만들어')
+    expect(stepLabel({ ...buy, fills_empty: true })).toBe("빈 칸 채우기 · 분노한 자쿰의 벨트 22성 사기");
+    const craft = { ...buy, listing: { starforce: 12 }, craft: { from_star: 12, to_star: 17, base_price: 100000000, starforce_cost: 522728353, expected_destroys: 0.13,
+      cubes: [{ kind: "잠재", grade: "레전드리", lines_good: 2, cost: 300000000 }] } };
+    expect(stepLabel(craft)).toBe("분노한 자쿰의 벨트 사서 17성까지 강화");
+    expect(stepSub(craft)).toContain("매물 1억(12성) + 스타포스 평균 5억 2272만(평균 파괴 0.1번 — 터지면 같은 값에 다시 산다고 봤어요) + 잠재 레전드리 2줄 큐브 평균 3억");
     expect(buyable(buy)).toBe(false);
   });
 

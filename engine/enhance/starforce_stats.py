@@ -20,6 +20,10 @@ _T = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "star
 STATS = ("STR", "DEX", "INT", "LUK")
 _SKIP_SLOTS = ("보조무기", "엠블렘", "뱃지", "훈장", "포켓 아이템")
 _SKIP_NAMES = ("제네시스", "타일런트", "노바 ")
+# 직업 장비 이름의 직업 단어 → 그 직업군 두 스탯(1~15성 스타포스 스탯이 붙는 칸 — nexon/convert._sf_stat_keys, engine/market/paths.starforceable)
+CLASS_STATS = (("시프", ("DEX", "LUK")), ("나이트", ("STR", "DEX")), ("메이지", ("INT", "LUK")), ("아처", ("STR", "DEX")),
+               ("파이렛", ("STR", "DEX")), ("워리어", ("STR", "DEX")), ("어새신", ("DEX", "LUK")), ("레인져", ("STR", "DEX")),
+               ("던위치", ("INT", "LUK")), ("원더러", ("STR", "DEX")))
 
 
 def _bracket(level: int) -> str | None:

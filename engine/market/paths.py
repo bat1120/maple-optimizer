@@ -35,6 +35,19 @@ from engine.options import StatLine
 from engine.stats.sets import SetCatalog, count_sets
 from engine.stats.snapshot import CharacterSnapshot, Item, Setting
 
+EQUIP_SLOTS = ("무기", "보조무기", "엠블렘", "모자", "상의", "하의", "신발", "장갑", "망토", "어깨장식", "얼굴장식", "눈장식", "귀고리",
+               "벨트", "펜던트", "펜던트2", "반지1", "반지2", "반지3", "반지4", "포켓 아이템", "기계 심장", "뱃지", "훈장")
+# 빈 칸에 매물을 끼워 볼 수 없는 부위: 무기·보조무기·엠블렘은 직업이 낄 수 있는 종류인지 지금 템 없이는 확인할 수 없다
+NO_FILL = {"무기", "보조무기", "엠블렘"}
+
+
+def empty_slots_of(worn) -> list[str]:
+    """비어 있는 장비 칸. 한벌옷이면 하의는 빈 칸이 아니다."""
+    top = worn.get("상의")
+    overall = top is not None and "한벌" in (getattr(top, "part", "") or "")
+    return [s for s in EQUIP_SLOTS if s not in worn and not (s == "하의" and overall)]
+
+
 SLOTS_BY_CATEGORY = {"반지": ("반지1", "반지2", "반지3", "반지4"), "펜던트": ("펜던트", "펜던트2")}
 # 직업 전용 방어구 이름의 직업 단어(에테르넬 메이지햇·아케인셰이드 나이트슈즈…) — 다른 직업 방어구 매물로 그 칸을 바꾸라고 하지 않는다(2026-12-07)
 CLASS_WORDS = {"나이트": "전사", "메이지": "마법사", "아처": "궁수", "시프": "도적", "파이렛": "해적",       # 에테르넬·아케인셰이드·앱솔랩스
@@ -84,6 +97,25 @@ def listing_item(slot: str, row: dict, level: int) -> Item:
               potential_grade=row.get("potential_grade"), additional_grade=row.get("additional_grade"))
     it = SWAP["잠재"](it, list(row.get("potential_lines") or []), level)
     return SWAP["에디"](it, list(row.get("additional") or []), level)
+
+
+def starforceable(it: Item, starred_names: set) -> Item:
+    """매물 템에 스타포스 계산에 필요한 칸을 채운다(2026-12-10). 매물은 합계 옵션뿐이라 전에는 산 템의 스타포스를 잴 수 없었다.
+    - 스탯이 오르는 칸: 직업 장비(이름의 시프·나이트…)는 그 직업군 두 스탯, 공용 장비는 네 스탯. 직업 장비가 16성부터 받는
+      직업군 밖 스탯은 매물의 기본 옵션을 몰라 세지 않는다(낮게 잡은 값 — 화면에 적는다). 공격력·마력은 성별 표 그대로.
+    - 지금 성의 스타포스 옵션은 같은 표의 누적값으로 둔다(실측 옵션이 표와 일치 — tests/test_starforce_stats.py).
+    - 0성 매물은 같은 이름이 1성 이상으로 팔린 기록이 있을 때만 강화할 수 있다고 본다(강화가 안 되는 템을 올리지 않게).
+    무기·장갑·반지 0성은 계산하지 않는다(스타포스 표가 주문서 공격력·직업 공격 종류를 요구한다)."""
+    from engine.enhance.starforce_stats import CLASS_STATS as _CLASS_STATS, STATS, _kind, cumulative
+    if _kind(it) != "방어구" or not it.level or (it.starforce == 0 and it.name not in starred_names):
+        return it
+    pair = next((p for word, p in _CLASS_STATS if word in (it.name or "")), None) or STATS
+    probe = dataclasses.replace(it, sf_stat_keys=(pair, pair), upgrade_slots=max(it.upgrade_slots, 1))
+    now = cumulative(probe, it.starforce)
+    if now is None:
+        return it
+    option = {k: now["STAT"] for k in pair if now["STAT"]} | {k: now[k] for k in ("ATK", "MATK") if now.get(k)}
+    return dataclasses.replace(probe, sf_option=option)
 
 
 class _Paths:
@@ -254,22 +286,29 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
     out += symbol_paths(pl)  # 아케인·어센틱 심볼(다음 레벨부터 최대 레벨까지, 강화 메소)
     branches = job_profile(snap.character_class).branches
     listings, craft_ok = _listings(observed or [], branches)
+    starred = {o.get("name") for o in listings if o.get("starforce")}
+    # 빈 칸(2026-12-10 사용자: '둘다 만들어'): 비어 있는 칸에도 매물을 끼워 본다 — 전에는 낀 템이 있는 칸만 견줘서
+    # 칸이 여럿 빈 캐릭터에게 살 것을 알려 주지 못했다. 무기·보조무기·엠블렘은 낄 수 있는 종류를 확인할 수 없어 뺀다
+    empty = set(empty_slots_of(pl.raw)) - NO_FILL
+    bases = []   # 지금은 끼우면 손해지만 사서 강화하면 나을 수 있는 매물(목표·예산 계획의 '사서 강화' 후보 — keep_items일 때만)
     for obs in listings:
-        slots = [s for s in SLOTS_BY_CATEGORY.get(obs["category"], (obs["category"],)) if s in pl.raw
+        slots = [s for s in SLOTS_BY_CATEGORY.get(obs["category"], (obs["category"],)) if (s in pl.raw or s in empty)
                  and not (_part(s) == "보조무기" and snap.character_class in UNTRADEABLE_SECONDARY_JOBS)]  # 그 직업은 보조무기를 살 수 없다
         # 보조무기는 그 직업이 낄 수 있는 종류로 확인된 매물만(engine/market/secondary.py)
-        slots = [s for s in slots if _part(s) != "보조무기" or secondary_fits(
+        slots = [s for s in slots if _part(s) != "보조무기" or s in pl.raw and secondary_fits(
             pl.raw[s].part, job_profile(snap.character_class).branches, obs.get("equip_type"), obs.get("job_groups")) is True]
         # 특수 반지(리스트레인트 등) 스킬 효과는 실딜에 없다 — 일반 반지 매물로 그 칸을 바꾸라고 하지 않는다(2026-10-11)
         if not obs.get("special_ring_level"):
-            slots = [s for s in slots if not pl.raw[s].special_ring_level]
+            slots = [s for s in slots if s not in pl.raw or not pl.raw[s].special_ring_level]
+        if (obs.get("level") or 0) > snap.level:   # 착용 레벨이 캐릭터 레벨보다 높은 템은 낄 수 없다(2026-12-10 — 전에는 확인하지 않았다)
+            slots = []
         if not slots:
             continue
         price = obs["price"] * (1 + OTHER_WORLD_FEE if obs.get("other_world") else 1)
         meta = {"name": obs.get("name"), "sold": bool(obs.get("sold")), "seen_at": obs.get("seen_at"), "source": obs.get("source"),
                 "listing": {k: obs.get(k) for k in ("starforce", "potential_lines", "additional", "price")}}
         try:
-            built = {s: listing_item(s, obs, snap.level) for s in slots}
+            built = {s: starforceable(listing_item(s, obs, snap.level), starred) for s in slots}
         except ValueError:
             continue
         scored = {s: px.delta(s, built[s]) for s in slots}
@@ -277,11 +316,22 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
         d, change = scored[slot]
         if d >= MIN_GAIN:
             out.append(_entry(slot, "구매", price, d, kind=None, set_change=change, **meta)
+                       | ({"fills_empty": True} if slot in empty else {})
                        | ({"_item": built[slot]} if keep_items else {}))
-        if id(obs) not in craft_ok:
+        if id(obs) not in craft_ok or slot in empty:   # 빈 칸은 견줄 큐브 목표(지금 템 기준 로드맵)가 없다
             continue
         base_item = built[slot]
         level = obs.get("level") or pl.raw[slot].level
+        if keep_items and d < MIN_GAIN and eligible(base_item) and base_item.starforce < sf_max_star(base_item.level):
+            cubes = []
+            for kind in KINDS:
+                grade = obs.get("potential_grade") if kind == "잠재" else obs.get("additional_grade")
+                for t in rm.get(slot, {}).get(kind, []):
+                    cube = expected_cost(kind, level, grade, t["grade"], t["reach_probability"], miracle=events.miracle)
+                    if cube:
+                        cubes.append({"kind": kind, "grade": t["grade"], "target": t["target"], "lines_good": t["lines_good"],
+                                      "cost": cube, "reach_probability": t["reach_probability"]})
+            bases.append({"slot": slot, "path": "구매", "cost": price, "_item": base_item, "_cubes": cubes, **meta})
         for kind in KINDS:
             grade = obs.get("potential_grade") if kind == "잠재" else obs.get("additional_grade")
             for t in rm.get(slot, {}).get(kind, []):
@@ -300,7 +350,7 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
         if p["slot"] not in seen:
             seen.add(p["slot"])
             best.append(p)
-    return {"all": out, "best_by_slot": best}
+    return {"all": out, "best_by_slot": best} | ({"bases": bases} if keep_items else {})
 
 
 __all__ = ["upgrade_paths", "listing_item", "_part"]
