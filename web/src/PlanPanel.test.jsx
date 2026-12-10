@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import PlanPanel, { buyable, effPct, stepLabel } from "./PlanPanel.jsx";
+import PlanPanel, { GLOSSARY, buyable, effPct, stepLabel } from "./PlanPanel.jsx";
 import { resetAbbrForTest } from "./abbr.js";
 import { resetIconsForTest } from "./icons.jsx";
 
@@ -369,6 +369,19 @@ describe("PlanPanel — 계획 하나", () => {
     mock({ ...plan, empty_slots: ["모자", "상의"], empty_note: note });
     render(<PlanPanel name="레테" defense={300} />);
     expect(await screen.findByText(note)).toBeInTheDocument();
+  });
+
+  it("계획에 나온 줄임말만 '모르는 말 풀이'로 풀어 준다(입문·복귀 유저)", async () => {
+    mock(plan);
+    render(<PlanPanel name="레테" defense={300} />);
+    await screen.findByText("에스텔라 이어링 추옵 재설정");
+    const fold = screen.getByText(/모르는 말 풀이/).closest("details");
+    expect(within(fold).getByText("추옵")).toBeInTheDocument();
+    expect(within(fold).getByText(/환생의 불꽃으로 다시 뽑는/)).toBeInTheDocument();
+    const text = JSON.stringify(plan.steps);
+    for (const [w] of GLOSSARY) {                                     // 이 계획에 없는 말은 싣지 않는다
+      if (!text.includes(w) && !(w === "추옵" && text.includes("추가옵션"))) expect(within(fold).queryByText(w)).toBeNull();
+    }
   });
 
   it("실딜은 오르는데 전투력이 내려가는 계획이면 왜 그런지 적는다(방무는 전투력에 안 잡힌다)", async () => {

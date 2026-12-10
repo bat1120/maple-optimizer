@@ -184,6 +184,35 @@ export function ChaosChoices({ chaos, steps }) {
   );
 }
 
+// 입문·복귀 유저(2026-12-10 페르소나 P1): 계획 줄의 줄임말을 모르면 할 일이 읽히지 않는다 — 이 계획에 실제로 나온 말만 풀어 준다.
+export const GLOSSARY = [
+  ["추옵", "추가옵션. 환생의 불꽃으로 다시 뽑는, 장비마다 붙는 덤 옵션이에요."],
+  ["잠재", "잠재능력. 큐브로 다시 뽑는 옵션 세 줄이에요."],
+  ["에디", "에디셔널 잠재능력. 잠재능력과 따로 붙는 옵션 세 줄이고, 에디셔널 큐브로 다시 뽑아요."],
+  ["스타포스", "장비에 별을 붙이는 강화예요. '17→18성'은 별 17개에서 18개로 올린다는 뜻이에요."],
+  ["주흔작", "주문의 흔적으로 주문서를 발라 업그레이드 칸을 채우는 것이에요."],
+  ["놀긍", "놀라운 긍정의 혼돈 주문서. 바를 때마다 오르는 수치가 달라지는 주문서예요."],
+  ["떡작", "수치가 잘 뜰 때까지 고르지 않고, 칸마다 한 장씩 그대로 바르는 방식이에요."],
+  ["리턴작", "리턴 스크롤을 써서, 놀긍 결과가 목표보다 낮으면 되돌리고 다시 바르는 방식이에요."],
+  ["순백", "순백의 주문서. 실패해서 사라진 업그레이드 칸을 되살려요."],
+  ["아크 이노센트", "아크 이노센트 주문서. 발라 둔 주문서만 지우고 스타포스·잠재능력은 남겨요."],
+  ["HEXA 코어", "6차 스킬 강화예요. 솔 에르다와 솔 에르다 조각으로 레벨을 올려요."],
+  ["솔 에르다", "HEXA 강화 재료예요. 솔 에르다는 거래가 안 되고, 솔 에르다 조각은 경매장에서 살 수 있어요."],
+  ["심볼", "아케인·어센틱 심볼. 레벨을 올리면 주스탯과 포스가 올라요."],
+];
+
+function Glossary({ steps }) {
+  const text = JSON.stringify(steps || []);
+  const words = GLOSSARY.filter(([w]) => text.includes(w) || (w === "추옵" && text.includes("추가옵션")));
+  if (!words.length) return null;
+  return (
+    <details className="plan-glossary">
+      <summary>모르는 말 풀이 {words.length}개</summary>
+      <dl>{words.map(([w, m]) => <div key={w}><dt>{w}</dt><dd>{m}</dd></div>)}</dl>
+    </details>
+  );
+}
+
 // onEvaluate(step): 그 줄의 조건으로 화면 공유 평가를 연다. watch: 화면 공유 칸(하나뿐인 인스턴스 — 공유 세션이 끊기지 않게
 // 다시 만들지 않고, CSS order로 고른 줄 바로 아래에 보이게만 한다). onStage(n): 지금 단계(1 추천 · 2 검색 조건 · 3 화면 공유)
 // compare: 위 '목표 세팅 컨설팅'의 추천 조합 { budget, star, delta_pct } — 같은 메소를 템 갈아타기에 쓰면 얼마인지 견준다(2026-11-27:
@@ -435,6 +464,7 @@ export default function PlanPanel({ name, defense, onEvaluate = null, watch = nu
                   {all ? "처음 단계만 보기" : `${done}단계 모두 보기`}
                 </button>
               ) : null}
+              <Glossary steps={steps} />
               {/* 솔 에르다(2026-12-06): 계획 첫 줄을 밀지 않게 목록 아래에 — 첫 줄 위치는 화면 검증(PC 1050px)이 본다 */}
               {data.owned_cubes && (
                 <p className="muted small plan-erda" role="note">위 '가진 큐브' {Object.entries(data.owned_cubes).map(([n, c]) =>

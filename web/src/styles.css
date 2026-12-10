@@ -1304,3 +1304,11 @@ details.agent-fold .agent-head h3 { position: absolute; width: 1px; height: 1px;
 }
 .budget-cubes-inputs label { display: inline-flex; align-items: center; gap: 4px; }
 .budget-cubes-inputs input { width: 72px; min-height: 36px; }
+
+/* 계획의 '모르는 말 풀이'(입문·복귀 유저) — 접혀 있다가 누르면 이 계획에 나온 말만 */
+.plan-glossary { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); color: var(--text-2); }
+.plan-glossary > summary { display: inline-flex; align-items: center; min-height: 40px; cursor: pointer; font-weight: 600; }
+.plan-glossary dl { margin: var(--sp-2) 0 0; display: grid; gap: var(--sp-2); }
+.plan-glossary dl > div { display: grid; grid-template-columns: minmax(84px, max-content) 1fr; gap: var(--sp-3); }
+.plan-glossary dt { font-weight: 700; color: var(--text); }
+.plan-glossary dd { margin: 0; }
