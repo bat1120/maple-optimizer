@@ -188,6 +188,8 @@ def _run(client, toolbox, messages, max_turns, on_usage, model, exclude_tools, t
     rewritten = False
     cond = read_conditions(messages)
     toolbox.conditions = cond
+    if hasattr(toolbox, "settle"):
+        toolbox.settle()                                          # 캐릭터 레벨에 맞춘 보스 컷 목표(보스 컷 질문일 때만 캐릭터를 읽는다)
     # 조건 확인 단계(2026-12-05): 마지막 글에서 정하지 못한 조건(칼로스 노멀 = 330/380)이 생겼으면 모델을 부르지 않고 바로 묻는다 —
     # 짐작한 방어율로 계획을 세운 뒤 고치는 것보다 싸고 정확하다. 답('2페')은 다음 질문에서 conditions가 정한다
     question = ask_condition(cond)

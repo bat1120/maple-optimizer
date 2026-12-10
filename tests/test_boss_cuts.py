@@ -66,9 +66,11 @@ def test_without_a_score_the_tool_gives_cuts_and_asks_for_one():
     r = tb.run("boss_cut", {})
     assert [b["boss"] for b in r["bosses"]] == ["노멀 대적자"] and "verdict" not in r["bosses"][0]
     assert "헥사환산을 알려 주면" in r["next"]
-    c = said("환산 5만이면 하세 가능해?")                                                           # 일반 환산으로 물으면 기준이 다르다고 알린다
-    tb.conditions = c
-    assert "헥사환산 기준" in tb.run("boss_cut", {})["kind_note"]
+    # 2026-12-10 사용자: "헥사환산 기준으로 해" — 일반 환산으로 물으면 견주지 않고(캐릭터마다 비율이 다르다) 헥사환산을 알려 달라고 한다
+    tb.conditions = said("환산 5만이면 하세 가능해?")
+    r = tb.run("boss_cut", {})
+    assert "헥사환산 기준" in r["kind_note"] and "50,000" in r["kind_note"] and "verdict" not in r["bosses"][0]
+    assert r["bosses"][0]["cut"] == cut("세렌", "하드")["hexa"] and "compared_with" not in r
 
 
 def test_a_cut_question_does_not_ask_back_which_phase():
@@ -78,3 +80,35 @@ def test_a_cut_question_does_not_ask_back_which_phase():
     c = said("헥사환산 6만이면 익스우 가능해?")
     assert c.ambiguous is None and [boss_cuts.label(b) for b in c.boss_cuts] == ["익스트림 스우"]
     assert said("칼로스 노멀 기준으로 뭐부터 올려?").ambiguous                                       # 컷 질문이 아니면 그대로 되묻는다
+
+
+def test_lower_levels_need_more_because_the_site_applies_less_of_the_score():
+    """2026-12-10 사용자: "내 레테가 익스우 104%인데 7만 2천" — 컷 63,900은 290레벨 이상일 때다. 레벨이 모자라면 그 사이트가
+    헥사환산을 깎아 적용하므로(직접입력으로 레벨만 바꿔 잰 곡선) 같은 보스에 더 높은 헥사환산이 필요하다."""
+    lotus = cut("스우", "익스트림")
+    assert lotus["full_level"] == 290
+    assert boss_cuts.level_factor(lotus, 290) == 1 and boss_cuts.level_factor(lotus, 295) == 1
+    assert boss_cuts.level_factor(lotus, 289) == 0.992 and boss_cuts.level_factor(lotus, 280) == 0.876   # 잰 값 그대로
+    assert 0.876 < boss_cuts.level_factor(lotus, 282) < 0.925                                           # 사이는 잇는다
+    at_282 = boss_cuts.compare(lotus, 72000, 282)
+    assert 69000 < at_282["cut"] < 71500 and at_282["verdict"].startswith("넘음") and "282레벨" in at_282["level_text"]
+    assert boss_cuts.compare(lotus, 72000, 275)["verdict"].startswith("모자람")                          # 275레벨이면 7만 2천으로도 모자란다
+    assert boss_cuts.compare(lotus, None)["cut"] == lotus["hexa"] and "290레벨 이상 기준" in boss_cuts.compare(lotus, None)["level_text"]
+    c = said("282레벨인데 헥사환산 72000이면 익스우 가능해?")
+    assert c.level_said == 282
+    tb = ToolBox(lambda name, date=None: None, market=lambda: [])
+    tb.conditions = c
+    r = tb.run("boss_cut", {})
+    assert r["level"] == 282 and r["bosses"][0]["cut"] == at_282["cut"]
+
+
+def test_a_looked_up_character_gets_the_cut_for_its_own_level():
+    from types import SimpleNamespace as NS
+
+    tb = ToolBox(lambda name, date=None: NS(level=280), market=lambda: [])
+    tb.conditions = said("[조회한 캐릭터: 예시제논] 지금 헥사환산 60000인데 익스우 솔플하려면 얼마 들어?")
+    assert tb.conditions.hwansan_target == ("헥사환산", cut("스우", "익스트림")["hexa"])
+    tb.settle()
+    want = boss_cuts.compare(cut("스우", "익스트림"), None, 280)["cut"]
+    assert want > 72000 and tb.conditions.hwansan_target == ("헥사환산", want)
+    assert tb.run("boss_cut", {})["bosses"][0]["cut"] == want

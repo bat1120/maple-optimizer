@@ -56,13 +56,44 @@ def asked(text: str) -> list[dict]:
     return found
 
 
-def compare(cut: dict, now: int | None) -> dict:
-    """컷 한 줄. now(사용자가 말한 헥사환산)가 있으면 넘는지·얼마나 모자란지까지."""
-    out = {"boss": label(cut), "cut": cut["hexa"], "cut_text": f"헥사환산 약 {cut['hexa']:,}"}
+LEVEL = re.compile(r"(?:레벨|렙|lv\.?)\s*(2\d\d)|(2\d\d)\s*(?:레벨|렙)", re.I)
+
+
+def level_of(text: str) -> int | None:
+    """사용자가 말한 캐릭터 레벨('281레벨', '레벨 281') — 마지막 것."""
+    found = None
+    for m in LEVEL.finditer(text):
+        found = int(m.group(1) or m.group(2))
+    return found
+
+
+def level_factor(cut: dict, level: int | None) -> float | None:
+    """그 레벨에서 적용 환산 ÷ 내 헥사환산(1 = 손실 없음). 레벨을 모르거나 재지 못한 보스면 None."""
+    full = cut.get("full_level")
+    if level is None or full is None:
+        return None
+    gap, curve = max(full - level, 0), data()["level_curve"]
+    for (g0, f0), (g1, f1) in zip(curve, curve[1:]):
+        if gap <= g1:
+            return f0 + (f1 - f0) * (gap - g0) / (g1 - g0)
+    return curve[-1][1]
+
+
+def compare(cut: dict, now: int | None, level: int | None = None) -> dict:
+    """컷 한 줄. level이 있으면 그 레벨에 맞춘 컷으로, now(사용자가 말한 헥사환산)가 있으면 넘는지·얼마나 모자란지까지."""
+    need, factor = cut["hexa"], level_factor(cut, level)
+    out = {"boss": label(cut)}
+    if factor is not None and factor < 1:
+        need = int(round(cut["hexa"] / factor, -2))
+        out["level_text"] = (f"{level}레벨은 이 보스에서 헥사환산의 {factor * 100:.1f}%만 적용된다 — "
+                             f"{cut['full_level']}레벨 이상이면 컷은 {cut['hexa']:,}")
+    elif level is None and cut.get("full_level"):
+        out["level_text"] = f"{cut['full_level']}레벨 이상 기준 — 레벨이 그보다 낮으면 더 필요하다(예: {cut['full_level'] - 10}레벨이면 약 {int(round(cut['hexa'] / 0.876, -2)):,})"
+    out.update(cut=need, cut_text=f"헥사환산 약 {need:,}")
     if cut.get("approx"):
         out["approx"] = "잰 범위 밖이라 어림값이다"
     if now is not None:
-        gap = cut["hexa"] - now
+        gap = need - now
         out["verdict"] = f"모자람 — 헥사환산 {gap:,} 부족" if gap > 0 else f"넘음 — 헥사환산 {-gap:,} 여유"
         out["short"] = max(gap, 0)
     return out

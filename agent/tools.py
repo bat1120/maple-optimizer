@@ -766,6 +766,20 @@ class ToolBox:
         r["card_shown"] = CARD_SHOWN
         return r
 
+    def settle(self):
+        """대화 조건 가운데 캐릭터를 알아야 정해지는 것: '노말 칼로스 솔플하려면'의 목표 헥사환산은 그 캐릭터 레벨에 맞춘 컷이다
+        (레벨이 모자라면 환산주스탯이 헥사환산을 깎아 적용한다 — boss_cuts.level_factor). 사용자가 레벨을 말했으면 conditions가 이미 맞췄다."""
+        from agent import boss_cuts
+        c = self.conditions
+        cuts = getattr(c, "boss_cuts", None) or []
+        if len(cuts) != 1 or c.level_said is not None or not c.character or c.hwansan_target != ("헥사환산", cuts[0]["hexa"]):
+            return
+        try:
+            level = self._raw_load(c.character).level
+        except Exception:  # noqa: BLE001 — 캐릭터를 못 읽으면 레벨 보정 없이 간다(조회 오류는 캐릭터 도구가 알린다)
+            return
+        c.hwansan_target = ("헥사환산", boss_cuts.compare(cuts[0], None, level)["cut"])
+
     def _boss_cut(self):
         """보스 솔플 컷(헥사환산)과 사용자가 말한 환산의 차이. 보스·환산은 대화 조건(conditions.read)에서 온다."""
         from agent import boss_cuts
@@ -774,20 +788,35 @@ class ToolBox:
         said = getattr(c, "cut_hwansan", None) or next(((k, v) for k, v in (getattr(c, "hwansan_now", None) or {}).items() if k == "헥사환산"), None) \
             or next(iter((getattr(c, "hwansan_now", None) or {}).items()), None)
         d = boss_cuts.data()
+        level = getattr(c, "level_said", None)
+        if level is None and getattr(c, "character", None):
+            try:
+                level = self._raw_load(c.character).level          # 조회한 캐릭터의 레벨(이미 받아 둔 스냅샷)
+            except Exception:  # noqa: BLE001 — 위와 같다
+                level = None
+        # 2026-12-10 사용자: "헥사환산 기준으로 해" — 컷은 헥사환산이다. 일반 환산은 캐릭터마다 헥사환산과의 비율이 달라(잰 두 캐릭터 83%·89%)
+        # 견주지 않고, 헥사환산을 알려 달라고 한다
+        other = said if said and said[0] != "헥사환산" else None
+        if other:
+            said = None
         rows = []
         for cut in cuts or sorted(d["cuts"], key=lambda x: x["hexa"]):
-            row = boss_cuts.compare(cut, said[1] if said else None)
+            row = boss_cuts.compare(cut, said[1] if said else None, level)
             if said and row.get("short"):
-                gain = deal_gain_for_hwansan(said[1], cut["hexa"])
+                gain = deal_gain_for_hwansan(said[1], row["cut"])
                 row["need_gain_pct"] = round(gain, 1)
                 row["need_text"] = f"실딜로 약 +{gain:.1f}% 더 올려야 한다"
             rows.append(row)
         out = {"bosses": rows, "note": d["note"], "source": d["source"], "measured": d["measured"]}
+        if level is not None:
+            out["level"] = level
         if said:
             out["compared_with"] = f"{said[0]} {said[1]:,}"
-            if said[0] != "헥사환산":
-                out["kind_note"] = "컷은 헥사환산 기준이다 — 사용자가 말한 값은 일반 환산이라 그대로 견주면 어긋날 수 있다(헥사환산이 보통 더 낮다)"
             out["next"] = "모자란 보스까지의 비용·순서는 target_roadmap(조회한 캐릭터가 있고 지금 헥사환산을 말했을 때)"
+        elif other:
+            out["kind_note"] = (f"컷은 헥사환산 기준이다 — 사용자가 말한 {other[1]:,}은 일반 환산이라 견주지 않았다(헥사환산은 일반 환산보다 낮고 "
+                                "그 비율이 캐릭터마다 다르다). 환산주스탯 화면의 '헥사' 값을 알려 달라고 한다")
+            out["next"] = "컷(헥사환산)만 말하고, 헥사환산 값을 알려 주면 모자란 만큼을 계산한다고 말한다"
         else:
             out["next"] = "사용자의 지금 헥사환산을 모른다 — 컷만 말하고, 환산주스탯에서 본 헥사환산을 알려 주면 모자란 만큼을 계산한다고 말한다"
         return out

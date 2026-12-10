@@ -83,6 +83,7 @@ class Conditions:
     hwansan_now: dict = dataclasses.field(default_factory=dict)   # {'헥사환산': 40477, '환산': 48773} 사용자가 말한 지금 환산(사이트 값)
     hwansan_target: tuple | None = None    # ('헥사환산', 80000) 목표 환산
     boss_cuts: list = dataclasses.field(default_factory=list)     # 마지막 글이 솔플 컷을 물은 보스들(boss_cuts.asked)
+    level_said: int | None = None           # 사용자가 말한 캐릭터 레벨('281레벨') — 보스 컷의 레벨 보정에 쓴다
     cut_hwansan: tuple | None = None        # 그 글에서 '환산 6만이면'처럼 가정으로 말한 (종류, 값)
     ambiguous: str | None = None            # 정하지 못한 조건 — 모델이 사용자에게 묻는다
     ambiguous_last: bool = False            # 그 조건이 마지막 사용자 글에서 생겼는지(그때는 모델을 부르지 않고 바로 묻는다)
@@ -301,11 +302,12 @@ def read(messages: list[dict]) -> Conditions:
                 c.hwansan_target = (kind, value)
             else:
                 c.hwansan_now[kind] = value
+        c.level_said = boss_cuts.level_of(body) or c.level_said
         c.boss_cuts = boss_cuts.asked(body)                        # 컷 질문은 그 글에서만 — 다음 글까지 끌고 가지 않는다
         supposed = [h for h in hwansan_of(body, hypothetical=True) if not h[2]]
         c.cut_hwansan = supposed[-1][:2] if c.boss_cuts and supposed else None
         if len(c.boss_cuts) == 1 and boss_cuts.WANTS.search(body) and not any(h[2] for h in hwansan_of(body)):
-            c.hwansan_target = ("헥사환산", c.boss_cuts[0]["hexa"])   # '노말 칼로스 솔플하려면' = 그 컷이 목표 헥사환산
+            c.hwansan_target = ("헥사환산", boss_cuts.compare(c.boss_cuts[0], None, c.level_said)["cut"])   # '노말 칼로스 솔플하려면' = 그 컷이 목표 헥사환산
         for m in _ERDA.finditer(body):
             c.erda = int(m.group(1))
         for m in _CUBE.finditer(body):
