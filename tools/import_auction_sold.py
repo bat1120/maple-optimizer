@@ -83,11 +83,21 @@ def convert(r: dict) -> dict | None:
             "flame": flame}
 
 
+def _read(path: pathlib.Path) -> list[dict]:
+    """수집본: JSON 배열 또는 받는 쪽(tools/auction_sold_receiver.py)이 쓴 jsonl."""
+    text = path.read_text(encoding="utf-8")
+    if text.lstrip().startswith("["):
+        return json.loads(text)
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
+
+
 def main(paths: list[str]) -> None:
-    raw = [r for p in paths for r in json.loads(pathlib.Path(p).read_text(encoding="utf-8"))]
+    raw = [r for p in paths for r in _read(pathlib.Path(p))]
+    # 주 1회 수집(2026-12-10, docs/AUCTION_SOLD.md): 지금 파일의 줄에 새 줄을 더한다 — 이름 검색은 최근 500건만 읽혀서
+    # 매번 처음부터 다시 만들면 지난주 판매분이 사라진다. 합친 뒤 최근 30일만 남긴다
+    old = json.loads(OUT.read_text(encoding="utf-8"))["rows"] if OUT.exists() else []
     rows, seen = [], set()
-    for r in raw:
-        row = convert(r)
+    for row in old + [convert(r) for r in raw]:
         if row is None:
             continue
         key = json.dumps([row[k] for k in ("name", "starforce", "potential_lines", "additional", "price", "seen_at", "flame")],
@@ -103,7 +113,7 @@ def main(paths: list[str]) -> None:
     days = sorted({dt.datetime.fromtimestamp(x["seen_at"], KST).date().isoformat() for x in rows})
     OUT.write_text(json.dumps({"source": SOURCE, "collected": days[-1] if days else None, "from": days[0] if days else None,
                                "rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"{len(raw)}줄 → {len(rows)}줄 ({days[0] if days else '-'} ~ {days[-1] if days else '-'}) → {OUT.relative_to(ROOT)}")
+    print(f"기존 {len(old)}줄 + 새 {len(raw)}줄 → {len(rows)}줄 ({days[0] if days else '-'} ~ {days[-1] if days else '-'}) → {OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

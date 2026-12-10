@@ -14,13 +14,31 @@ from server.observations import RECENT_SECONDS
 PATH = pathlib.Path(__file__).resolve().parents[1] / "engine" / "data" / "auction_sold.json"
 
 
+OUTLIER_RATIO = 0.1   # 같은 이름·같은 성 판매가 중앙값의 이 비율 미만이면 뺀다
+OUTLIER_MIN = 5       # 그 묶음에 판매 기록이 이만큼은 있어야 중앙값을 믿는다
+
+
+def drop_outliers(rows: list[dict]) -> list[dict]:
+    """비정상적으로 싸게 팔린 기록을 뺀다(2026-12-10 사용자: '진행해'): 21성 아케인셰이드 어깨장식이 190만(중앙값 107억)에 팔린 기록이
+    계획 맨 앞에 '190만에 사기'로 나왔다 — 실수로 올렸거나 지인 거래로 보이는 값은 시세가 아니다. 12-08 수집본에서는 방어구·장신구 8,101건 중
+    12건이 걸린다. 보조무기는 종류·잠재에 따라 값 차이가 커서 건드리지 않는다."""
+    import statistics
+    groups: dict[tuple, list[float]] = {}
+    for r in rows:
+        if r.get("category") != "보조무기" and r.get("price"):
+            groups.setdefault((r.get("name"), r.get("starforce") or 0), []).append(r["price"])
+    floor = {k: statistics.median(v) * OUTLIER_RATIO for k, v in groups.items() if len(v) >= OUTLIER_MIN}
+    return [r for r in rows if r.get("category") == "보조무기" or not r.get("price")
+            or r["price"] >= floor.get((r.get("name"), r.get("starforce") or 0), 0)]
+
+
 def load(path: pathlib.Path = PATH) -> list[dict]:
     if not path.exists():
         return []
     rows = json.loads(path.read_text(encoding="utf-8"))["rows"]
     for r in rows:
         r.pop("flame", None)  # 중복 판정용으로만 남긴 값 — 소비처는 total을 쓴다
-    return rows
+    return drop_outliers(rows)
 
 
 class WithSold:

@@ -112,3 +112,17 @@ def test_market_price_uses_same_secondary_type_only():
              "price": p, "seen_at": 1} for n, t, p in (("파사부", "부적", 10e8), ("퍼펙트 렐릭", "렐릭", 1e8), ("옛 기록", None, 1e8))]
     m = _market(rows, "보조무기", "잠재", it, tier, 290, ("도적",))
     assert m["count"] == 1 and m["min"] == 10e8                                  # 렐릭·종류 모름은 부적 시세에 섞이지 않는다
+
+
+def test_far_too_cheap_sales_are_not_prices():
+    """2026-12-10: 21성 아케인셰이드 어깨장식이 190만(같은 성 중앙값 107억)에 팔린 기록이 계획 맨 앞에 '190만에 사기'로 나왔다."""
+    from server.auction_sold import drop_outliers
+    row = lambda price, star=21, name="아케인셰이드 나이트숄더", cat="어깨장식": {"category": cat, "name": name, "starforce": star, "price": price}  # noqa: E731
+    normal = [row(p) for p in (9e9, 10e9, 10.5e9, 11e9, 12e9, 3e9)]
+    assert drop_outliers(normal + [row(1_900_000)]) == normal                  # 중앙값의 10% 미만만 뺀다(3억/105억 = 29%는 남는다)
+    few = [row(9e9, 20), row(10e9, 20), row(1_900_000, 20)]
+    assert drop_outliers(few) == few                                            # 기록이 5건 미만이면 중앙값을 믿지 않는다
+    sec = [row(p, 0, "어떤 보조무기", "보조무기") for p in (9e9, 10e9, 11e9, 12e9, 13e9, 1e6)]
+    assert drop_outliers(sec) == sec                                            # 보조무기는 건드리지 않는다
+    kept = load()
+    assert not any(r["name"] == "아케인셰이드 나이트숄더" and r["starforce"] == 21 and r["price"] < 1e8 for r in kept)
