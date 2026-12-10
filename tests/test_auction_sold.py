@@ -127,6 +127,10 @@ def test_far_too_cheap_sales_are_not_prices():
     assert drop_outliers(few) == few                                            # 기록이 5건 미만이면 중앙값을 믿지 않는다
     sec = [row(p, 0, "어떤 보조무기", "보조무기") for p in (9e9, 10e9, 11e9, 12e9, 13e9, 1e6)]
     assert drop_outliers(sec) == sec                                            # 보조무기는 건드리지 않는다
+    # 블레이드만 예외(2026-12-11): 스타포스가 붙어 이름·성으로 값이 묶인다 — 18성 블레이드 140만 같은 기록은 시세가 아니다
+    blades = [{"category": "보조무기", "equip_type": "블레이드", "name": "아케인셰이드 블레이드", "starforce": 18, "price": p}
+              for p in (18_000_000_000, 18_500_000_000, 19_000_000_000, 20_000_000_000, 2_600_000_000, 1_400_000)]
+    assert [r["price"] for r in drop_outliers(blades)] == [18_000_000_000, 18_500_000_000, 19_000_000_000, 20_000_000_000, 2_600_000_000]
     kept = load()
     assert not any(r["name"] == "아케인셰이드 나이트숄더" and r["starforce"] == 21 and r["price"] < 1e8 for r in kept)
 
@@ -167,4 +171,29 @@ def test_secondary_base_table_matches_api_bases_and_fills_totals():
     assert grown["total"] == {} and "base_known" not in grown
     kept, _ = _listings([medal, card, grown], ("전사", "도적"))
     assert sorted(o["name"] for o in kept) == ["데르니에 카르트", "버츄스 메달"]   # 합계가 없어도 base_known이면 경로 비교에 쓴다
+
+
+def test_blade_total_matches_tooltips_and_api():
+    """2026-12-11 사용자: '블레이드 보조무기 블레이드 있지않아?' — 블레이드는 스타포스·주문서가 붙어 매물마다 합계를 계산한다.
+    기대값은 경매장 툴팁 실측(아케인셰이드 블레이드)과 픽스처 듀얼블레이더의 25성 블레이드(넥슨 API)."""
+    from import_auction_sold import blade_total
+    assert blade_total("아케인셰이드 블레이드", 0, {}) == {"LUK": 65, "ATK": 140}
+    assert blade_total("아케인셰이드 블레이드", 0, {"LUK": 36, "공격력": 81}) == {"LUK": 101, "ATK": 221}
+    assert blade_total("아케인셰이드 블레이드", 12, {}) == {"LUK": 96, "DEX": 31, "ATK": 184}
+    assert blade_total("아케인셰이드 블레이드", 22, {}) == {"LUK": 210, "DEX": 145, "ATK": 298}
+    # 17성·주문서 LUK 36: LUK 65+36+70 = 171, DEX 70(툴팁 실측). 주문서에 STR이 있으면 16성부터 몫만 오른다(23성 STR 27+105 = 132)
+    t17 = blade_total("아케인셰이드 블레이드", 17, {"LUK": 36, "공격력": 81})
+    assert t17["LUK"] == 171 and t17["DEX"] == 70 and "STR" not in t17
+    assert blade_total("아케인셰이드 블레이드", 23, {"STR": 27, "LUK": 27, "DEX": 27, "공격력": 81})["STR"] == 132
+    # 무기 방식 스타포스 공격력: 픽스처의 아스트라 블레이드(기본 225 + 주문서 90, 25성 → 스타포스 공격력 325)와 같은 식
+    from engine.enhance.starforce_stats import cumulative
+    from engine.stats.model import StatBlock
+    from engine.stats.snapshot import Item
+    astra = Item(slot="무기", part="블레이드", name="x", starforce=25, stats=StatBlock(), level=200, scroll_attack={"ATK": 315})
+    assert cumulative(astra, 25) == {"STAT": 145, "ATK": 325}
+    row = {"p": 17_000_000_000, "d": "2026-12-10", "s": 17, "nm": "아케인셰이드 블레이드", "f": {}, "sc": {"LUK": 36, "공격력": 81},
+           "pg": "레전드리", "pl": ["보스 몬스터 데미지 +40%"], "al": [], "lv": 200, "jb": "듀얼블레이드 직업군", "q": "mo_sec_블레이드"}
+    r = convert(row)
+    assert r["equip_type"] == "블레이드" and r["level"] == 200 and r["starforce"] == 17 and r["total"] == t17
+    assert convert({**row, "nm": "쟈이힌 블레이드"})["total"] == {}   # 표에 없는 블레이드는 여전히 시세에만
 

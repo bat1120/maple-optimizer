@@ -40,7 +40,35 @@ SEC_KEY = "mo_sec_"  # 수집기(tools/auction_sold_collector.js)가 종류 선�
 AUCTION_TYPE_TO_PART = {"패스": "패스 오브 어비스", "노바의 정수": "용의 정수"}
 # 실측 표(item_bases)에 없는 보조무기의 기본 옵션(2026-12-11, 경매장 툴팁 실측 — engine/data/secondary_bases.json).
 # 강화가 안 되는 템이라 합계 = 기본 옵션. 여기 있는 이름은 base_known을 붙인다(기본 옵션이 아예 없는 템도 있어 합계가 빈 사전일 수 있다)
-SEC_BASES: dict[str, dict] = json.loads((ROOT / "engine" / "data" / "secondary_bases.json").read_text(encoding="utf-8"))["items"]
+_SEC = json.loads((ROOT / "engine" / "data" / "secondary_bases.json").read_text(encoding="utf-8"))
+SEC_BASES: dict[str, dict] = _SEC["items"]
+BLADES: dict[str, dict] = _SEC["blades"]   # 스타포스·주문서가 붙는 보조무기(듀얼블레이더) — 매물마다 합계를 계산한다
+
+
+def blade_total(name: str, star: int, scroll: dict) -> dict | None:
+    """블레이드 매물의 합계 = 기본 + 주문서(scroll: 툴팁 이름 → 값) + 스타포스(무기 방식). 표에 없는 성이면 None.
+    근거와 대조는 engine/data/secondary_bases.json의 _blades."""
+    from engine.enhance.starforce_stats import STATS, cumulative
+    from engine.stats.model import StatBlock
+    from engine.stats.snapshot import Item
+    b = BLADES[name]
+    sc = {API_TO_TOTAL[TIP_TO_API[k]]: v for k, v in (scroll or {}).items() if k in TIP_TO_API and TIP_TO_API[k] in API_TO_TOTAL and v}
+    total = dict(b["base"])
+    for k, v in sc.items():
+        total[k] = total.get(k, 0) + v
+    if star > 0:
+        prov = Item(slot="무기", part="블레이드", name=name, starforce=star, stats=StatBlock(), level=b["level"],
+                    scroll_attack={"ATK": total.get("ATK", 0)})
+        sf, upto15 = cumulative(prov, star), cumulative(prov, min(star, 15))
+        if sf is None or upto15 is None:
+            return None
+        for k in STATS:
+            if k in b["sf_stats"]:
+                total[k] = total.get(k, 0) + sf["STAT"]
+            elif sc.get(k) and star > 15:   # 직업 스탯이 아닌 칸은 주문서에 그 스탯이 있을 때 16성부터만 오른다
+                total[k] = total.get(k, 0) + sf["STAT"] - upto15["STAT"]
+        total["ATK"] = total.get("ATK", 0) + sf["ATK"]
+    return {k: v for k, v in total.items() if v}
 
 
 def _api(block: dict | None) -> dict:
@@ -88,6 +116,9 @@ def convert(r: dict) -> dict | None:
             return None
         if name in SEC_BASES:
             level, total = SEC_BASES[name]["level"], dict(SEC_BASES[name]["total"])
+        elif name in BLADES and "sc" in r:
+            total = blade_total(name, star, r.get("sc") if isinstance(r.get("sc"), dict) else {}) or {}
+            level = BLADES[name]["level"]
     day = dt.date.fromisoformat(r["d"])
     seen_at = dt.datetime.combine(day, dt.time(0, 0), KST).timestamp()  # 그날 0시 — 오늘 판매도 바로 쓰인다
     return {"category": SECONDARY if sec else part, "name": name, "part": part, "starforce": star, "level": level,
