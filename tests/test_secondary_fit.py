@@ -55,3 +55,36 @@ def test_screen_eval_skips_other_job_secondary_and_flags_unknown():
     unknown = vision_items(snap, None, 300.0, [{**read, "name": "녹스 마법깃펜", "equip_type": None, "job_groups": None,
                                                 "total": {"INT": 100, "MATK": 100}, "potentials": ["마력 +12%"]}], set())[0]
     assert unknown["evaluated"] is True and "확인" in unknown["secondary_note"]
+
+
+def test_job_table_decides_without_a_worn_secondary():
+    # 2026-12-10: 경매장 툴팁 '착용 직업' 실측 표(engine/data/secondary_types.json) — 직업을 알면 빈 칸이어도 판정한다
+    from engine.market.secondary import types_for
+    from engine.stats import jobs
+    assert types_for("히어로") == ["메달"] and types_for("비숍") == ["마도서"] and types_for("레테") == ["마법깃펜"]
+    assert types_for("데몬어벤져") == ["포스실드"] and types_for("소울마스터") == ["보석"] and types_for("미하일") == ["소울실드"]
+    assert [j for j in jobs._TABLE if not types_for(j)] == ["제로"]              # 제로만 보조무기 종류가 없다
+    assert secondary_fits(None, ("전사",), "메달", None, "히어로") is True
+    assert secondary_fits(None, ("전사",), "메달", None, "팔라딘") is False
+    assert secondary_fits("로자리오", ("전사",), "메달", None, "팔라딘") is False
+    assert secondary_fits(None, ("전사",), "패스 오브 어비스", None, "아크") is True  # 넥슨 API 표기
+    assert secondary_fits(None, ("전사",), "보석", None, "미하일") is False           # 미하일은 소울실드(가정 — 데이터 파일 _assumed)
+    # 마도서는 같은 종류 안에서 직업이 갈린다 — 매물의 '착용 직업'을 읽었을 때만 맞다고 본다
+    assert secondary_fits("마도서", MAGE, "마도서", None, "비숍") is None
+    assert secondary_fits("마도서", MAGE, "마도서", None, "비숍", "비숍 계열 마법사") is True
+    assert secondary_fits("마도서", MAGE, "마도서", None, "비숍", "불,독 계열 마법사") is False
+    assert secondary_fits("방패", MAGE, "방패", ["마법사"], "비숍") is True            # 표에 없는 공용 방패는 옛 규칙
+    assert secondary_fits(None, MAGE, "방패", ["마법사"], "비숍") is None
+
+
+def test_empty_secondary_slot_is_filled_only_with_the_jobs_type():
+    import dataclasses
+    snap = snapshot(bundle("레테"))
+    presets = {k: {s: it for s, it in v.items() if s != "보조무기"} for k, v in snap.equipment_presets.items()}
+    bare = dataclasses.replace(snap, equipment_presets=presets)
+    setting = rank_settings(bare, BOSS, CAT)[0][0]
+
+    def slots(observed):
+        return [p["slot"] for p in upgrade_paths(bare, setting, BOSS, CAT, observed=observed)["all"] if p["path"] != "큐브"]
+    assert "보조무기" in slots([{**SUB, "equip_type": "마법깃펜"}])
+    assert "보조무기" not in slots([{**SUB, "name": "y", "equip_type": "포스실드"}])

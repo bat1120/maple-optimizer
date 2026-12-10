@@ -126,3 +126,19 @@ def test_far_too_cheap_sales_are_not_prices():
     assert drop_outliers(sec) == sec                                            # 보조무기는 건드리지 않는다
     kept = load()
     assert not any(r["name"] == "아케인셰이드 나이트숄더" and r["starforce"] == 21 and r["price"] < 1e8 for r in kept)
+
+
+def test_convert_new_collector_rows_gloves_and_wear_job():
+    # 2026-12-10 수집기: 종류 선택 검색 줄은 q가 'mo_sec_<종류>', 툴팁의 '착용 직업' 줄(jb)을 같이 읽는다
+    sec = {"p": 3_000_000_000, "d": "2026-12-10", "s": 0, "nm": "얼티밋 패스", "f": {}, "sc": {}, "pg": "레전드리",
+           "pl": ["공격력 +12%"], "ag": "에픽", "al": ["공격력 +6%"], "q": "mo_sec_패스", "jb": "아크", "lv": 100}
+    r = convert(sec)
+    assert r["category"] == "보조무기" and r["equip_type"] == "패스 오브 어비스" and r["wear_job"] == "아크"
+    # 장갑: 기본 옵션이 공격력·마력 중 하나뿐인 직업 장갑은 그쪽으로 5·7·9…성 추가 공격력을 센다(전에는 장갑을 통째로 뺐다)
+    glove = {"p": 500_000_000, "d": "2026-12-10", "nm": "아케인셰이드 메이지글러브", "f": {"INT": 60}, "sc": {}, "pg": "유니크",
+             "pl": ["INT +9%"], "al": [], "q": "mo_name_아케인셰이드 메이지글러브"}
+    g0, g17 = convert({**glove, "s": 0}), convert({**glove, "s": 17})
+    assert g0["category"] == "장갑" and g0["wear_job"] is None and g0["total"]["MATK"] == 9   # 기본 마력 9
+    assert g17["total"]["MATK"] > g0["total"]["MATK"] + 7 and g17["total"].get("ATK", 0) < g17["total"]["MATK"]  # 보너스 7성은 마력에
+    knight = convert({**glove, "nm": "아케인셰이드 나이트글러브", "f": {"STR": 60}, "pl": ["STR +9%"], "s": 17})
+    assert knight["total"]["ATK"] > knight["total"].get("MATK", 0)

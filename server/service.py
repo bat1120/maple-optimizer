@@ -419,7 +419,7 @@ def vision_items(snap: CharacterSnapshot | None, setting: Setting | None, defens
                 continue
             mine = snap.equipment_presets.get(chosen.equipment, {}).get("보조무기")
             fits = secondary_fits(mine.part if mine else None, job_profile(snap.character_class).branches,
-                                  x.get("equip_type"), x.get("job_groups"))
+                                  x.get("equip_type"), x.get("job_groups"), snap.character_class, x.get("wear_job"))
             if fits is False:
                 row["reason"] = (f"이 캐릭터가 낄 수 없는 보조무기로 보여요(매물 {x.get('equip_type')}"
                                  + (f"·{'/'.join(x.get('job_groups') or [])}" if x.get("job_groups") else "")
@@ -584,7 +584,7 @@ def empty_slots(snap: CharacterSnapshot, setting, steps: list[dict] | None = Non
     head = f"장비 칸 {len(empty)}곳({'·'.join(empty)})이 비어 있어요 — "
     if filled:   # 2026-12-10 사용자: '둘다 만들어' — 판매 완료 시세가 있는 부위는 빈 칸에 살 템을 계획에 넣는다
         note = (f"이 계획에 {'·'.join(filled)} 칸을 경매장 시세로 채우는 줄('빈 칸 채우기')이 들어 있어요. "
-                + (f"{'·'.join(rest)}은(는) 시세 자료가 없거나 예산·순서에 안 들어와 빠졌어요(무기·보조무기·엠블렘은 낄 수 있는 종류를 확인할 수 없어 권하지 않아요). " if rest else "")
+                + (f"{'·'.join(rest)}은(는) 시세 자료가 없거나 예산·순서에 안 들어와 빠졌어요(무기·엠블렘은 낄 수 있는 종류를 확인할 수 없어 권하지 않아요. 보조무기는 이 직업이 끼는 종류의 매물만 봐요). " if rest else "")
                 + "빈 칸에 템을 채우는 것이 보통 가장 큰 스펙업이에요.")
     else:
         note = ("이 계획에는 빈 칸을 채우는 줄이 없어요(그 부위 시세 자료가 없거나 예산에 안 들어와요) — 낀 템을 올리는 것만 계산했어요. "

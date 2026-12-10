@@ -1,0 +1,381 @@
+{
+ "_source": "웹 경매장 시세 탭 보조무기 종류별 검색(2026-12-10 실측) — 종류마다 판매 완료 매물 툴팁의 '착용 직업' 줄과 주소의 분류 코드(itemCategory)를 읽었다. 종류 이름은 넥슨 Open API item_equipment_part 표기(경매장 '패스'·'노바의 정수'는 '패스 오브 어비스'·'용의 정수')",
+ "_assumed": "wear의 '시그너스 기사단 착용 가능'은 툴팁 글자 그대로이고, 그것을 소울마스터·플레임위자드·윈드브레이커·나이트워커·스트라이커 다섯 직업으로 푼 것은 가정이다(미하일은 '소울실드' 종류가 따로 있어 뺐다 — 미하일이 보석을 낄 수 있는지는 확인하지 못했다). 툴팁 표기를 이 저장소의 직업 이름으로 옮긴 것(캐논 슈터 → 캐논마스터, 듀얼블레이드 → 듀얼블레이더, 얼음,번개 → 아크메이지(썬,콜))도 이름 맞춤이다. 방패(전사·마법사·도적 공용)는 이 분류에 없다",
+ "types": {
+  "메달": {
+   "code": "WEAPON_SUB_HERO_MEDAL",
+   "wear": [
+    "히어로 직업군"
+   ]
+  },
+  "로자리오": {
+   "code": "WEAPON_SUB_ROSARIO",
+   "wear": [
+    "팔라딘 직업군"
+   ]
+  },
+  "쇠사슬": {
+   "code": "WEAPON_SUB_CHAIN",
+   "wear": [
+    "다크나이트 직업군"
+   ]
+  },
+  "마도서": {
+   "code": "WEAPON_SUB_BOOK",
+   "wear": [
+    "불,독 계열 마법사",
+    "얼음,번개 계열 마법사",
+    "비숍 계열 마법사"
+   ]
+  },
+  "화살깃": {
+   "code": "WEAPON_SUB_BOW_MASTER_FEATHER",
+   "wear": [
+    "보우마스터 직업군"
+   ]
+  },
+  "활골무": {
+   "code": "WEAPON_SUB_CROSSBOW_THIMBLE",
+   "wear": [
+    "신궁 직업군"
+   ]
+  },
+  "단검용 검집": {
+   "code": "WEAPON_SUB_SHADOWER_SHEATH",
+   "wear": [
+    "섀도어 직업군"
+   ]
+  },
+  "블레이드": {
+   "code": "WEAPON_SUB_BLADE",
+   "wear": [
+    "듀얼블레이드 직업군"
+   ]
+  },
+  "부적": {
+   "code": "WEAPON_SUB_NIGHT_LORD_POUCH",
+   "wear": [
+    "나이트로드 직업군"
+   ]
+  },
+  "리스트밴드": {
+   "code": "WEAPON_SUB_VIPER_WRISTBAND",
+   "wear": [
+    "바이퍼 직업군"
+   ]
+  },
+  "조준기": {
+   "code": "WEAPON_SUB_CAPTAIN_SIGHT",
+   "wear": [
+    "캡틴 직업군"
+   ]
+  },
+  "화약통": {
+   "code": "WEAPON_SUB_CANNON_GUN_POWDER",
+   "wear": [
+    "캐논 슈터 직업군"
+   ]
+  },
+  "보석": {
+   "code": "WEAPON_SUB_CYGNUS_GEM",
+   "wear": [
+    "시그너스 기사단 착용 가능"
+   ]
+  },
+  "무게추": {
+   "code": "WEAPON_SUB_ARAN_PENDULUM",
+   "wear": [
+    "아란"
+   ]
+  },
+  "문서": {
+   "code": "WEAPON_SUB_EVAN_PAPER",
+   "wear": [
+    "에반"
+   ]
+  },
+  "오브": {
+   "code": "WEAPON_SUB_ORB",
+   "wear": [
+    "루미너스"
+   ]
+  },
+  "마법화살": {
+   "code": "WEAPON_SUB_MAGIC_ARROW",
+   "wear": [
+    "메르세데스"
+   ]
+  },
+  "카드": {
+   "code": "WEAPON_SUB_CARD",
+   "wear": [
+    "팬텀"
+   ]
+  },
+  "여우구슬": {
+   "code": "WEAPON_SUB_EUNWOL_FOX_ORB",
+   "wear": [
+    "은월"
+   ]
+  },
+  "마법구슬": {
+   "code": "WEAPON_SUB_BATTLEMAGE_ORB",
+   "wear": [
+    "배틀메이지"
+   ]
+  },
+  "화살촉": {
+   "code": "WEAPON_SUB_WILD_HUNTER_ARROW_HEAD",
+   "wear": [
+    "와일드헌터"
+   ]
+  },
+  "컨트롤러": {
+   "code": "WEAPON_SUB_XENON_CONTROLLER",
+   "wear": [
+    "제논"
+   ]
+  },
+  "매그넘": {
+   "code": "WEAPON_SUB_MECHANIC_MAGNUM",
+   "wear": [
+    "메카닉"
+   ]
+  },
+  "용의 정수": {
+   "code": "WEAPON_SUB_KAISER_NOVA",
+   "wear": [
+    "카이저"
+   ]
+  },
+  "소울링": {
+   "code": "WEAPON_SUB_ANGELIC_BUSTER_SOUL_RING",
+   "wear": [
+    "엔젤릭버스터"
+   ]
+  },
+  "체스피스": {
+   "code": "WEAPON_SUB_CHESS_PIECE",
+   "wear": [
+    "키네시스"
+   ]
+  },
+  "장약": {
+   "code": "WEAPON_SUB_CHARGE",
+   "wear": [
+    "블래스터"
+   ]
+  },
+  "무기 전송장치": {
+   "code": "WEAPON_SUB_TRANSMITTER",
+   "wear": [
+    "카데나"
+   ]
+  },
+  "매직 윙": {
+   "code": "WEAPON_SUB_MAGIC_WING",
+   "wear": [
+    "일리움"
+   ]
+  },
+  "패스 오브 어비스": {
+   "code": "WEAPON_SUB_PASS",
+   "wear": [
+    "아크"
+   ]
+  },
+  "렐릭": {
+   "code": "WEAPON_SUB_RELIC",
+   "wear": [
+    "패스파인더 직업군"
+   ]
+  },
+  "선추": {
+   "code": "WEAPON_SUB_FAN_STONE",
+   "wear": [
+    "호영"
+   ]
+  },
+  "브레이슬릿": {
+   "code": "WEAPON_SUB_BRACELET",
+   "wear": [
+    "아델"
+   ]
+  },
+  "포스실드": {
+   "code": "WEAPON_SUB_FORCE_SHIELD",
+   "wear": [
+    "데몬 직업군"
+   ]
+  },
+  "소울실드": {
+   "code": "WEAPON_SUB_SOUL_SHIELD",
+   "wear": [
+    "미하일"
+   ]
+  },
+  "웨폰벨트": {
+   "code": "WEAPON_SUB_WEAPON_BELT",
+   "wear": [
+    "카인"
+   ]
+  },
+  "노리개": {
+   "code": "WEAPON_SUB_NORIGAE",
+   "wear": [
+    "라라"
+   ]
+  },
+  "헥스시커": {
+   "code": "WEAPON_SUB_HEX_SEEKER",
+   "wear": [
+    "칼리"
+   ]
+  },
+  "여의보주": {
+   "code": "WEAPON_SUB_SACRED_JEWEL",
+   "wear": [
+    "렌"
+   ]
+  },
+  "마법깃펜": {
+   "code": "WEAPON_SUB_DEMON_MAGE",
+   "wear": [
+    "레테"
+   ]
+  }
+ },
+ "wear": {
+  "히어로 직업군": [
+   "히어로"
+  ],
+  "팔라딘 직업군": [
+   "팔라딘"
+  ],
+  "다크나이트 직업군": [
+   "다크나이트"
+  ],
+  "불,독 계열 마법사": [
+   "아크메이지(불,독)"
+  ],
+  "얼음,번개 계열 마법사": [
+   "아크메이지(썬,콜)"
+  ],
+  "비숍 계열 마법사": [
+   "비숍"
+  ],
+  "보우마스터 직업군": [
+   "보우마스터"
+  ],
+  "신궁 직업군": [
+   "신궁"
+  ],
+  "섀도어 직업군": [
+   "섀도어"
+  ],
+  "듀얼블레이드 직업군": [
+   "듀얼블레이더"
+  ],
+  "나이트로드 직업군": [
+   "나이트로드"
+  ],
+  "바이퍼 직업군": [
+   "바이퍼"
+  ],
+  "캡틴 직업군": [
+   "캡틴"
+  ],
+  "캐논 슈터 직업군": [
+   "캐논마스터"
+  ],
+  "시그너스 기사단 착용 가능": [
+   "소울마스터",
+   "플레임위자드",
+   "윈드브레이커",
+   "나이트워커",
+   "스트라이커"
+  ],
+  "패스파인더 직업군": [
+   "패스파인더"
+  ],
+  "데몬 직업군": [
+   "데몬슬레이어",
+   "데몬어벤져"
+  ],
+  "아란": [
+   "아란"
+  ],
+  "에반": [
+   "에반"
+  ],
+  "루미너스": [
+   "루미너스"
+  ],
+  "메르세데스": [
+   "메르세데스"
+  ],
+  "팬텀": [
+   "팬텀"
+  ],
+  "은월": [
+   "은월"
+  ],
+  "배틀메이지": [
+   "배틀메이지"
+  ],
+  "와일드헌터": [
+   "와일드헌터"
+  ],
+  "제논": [
+   "제논"
+  ],
+  "메카닉": [
+   "메카닉"
+  ],
+  "카이저": [
+   "카이저"
+  ],
+  "엔젤릭버스터": [
+   "엔젤릭버스터"
+  ],
+  "키네시스": [
+   "키네시스"
+  ],
+  "블래스터": [
+   "블래스터"
+  ],
+  "카데나": [
+   "카데나"
+  ],
+  "일리움": [
+   "일리움"
+  ],
+  "아크": [
+   "아크"
+  ],
+  "호영": [
+   "호영"
+  ],
+  "아델": [
+   "아델"
+  ],
+  "미하일": [
+   "미하일"
+  ],
+  "카인": [
+   "카인"
+  ],
+  "라라": [
+   "라라"
+  ],
+  "칼리": [
+   "칼리"
+  ],
+  "렌": [
+   "렌"
+  ],
+  "레테": [
+   "레테"
+  ]
+ }
+}

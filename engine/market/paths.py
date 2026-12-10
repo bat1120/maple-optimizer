@@ -27,7 +27,7 @@ from engine.market.hexa_core_paths import core_paths, shares_for
 from engine.market.hexa_paths import hexa_stat_paths
 from engine.market.symbol_paths import symbol_paths
 from engine.market.listing import item_from_input
-from engine.market.secondary import secondary_fits
+from engine.market.secondary import secondary_fits, types_for
 from engine.market.recommend import KINDS, MIN_GAIN, SKIP_SLOTS, SWAP, UNTRADEABLE_SECONDARY_JOBS, _part, _Planner, _valued, roadmap
 from engine.stats.jobs import job_profile
 from engine.stats.metrics import BossProfile
@@ -37,7 +37,8 @@ from engine.stats.snapshot import CharacterSnapshot, Item, Setting
 
 EQUIP_SLOTS = ("무기", "보조무기", "엠블렘", "모자", "상의", "하의", "신발", "장갑", "망토", "어깨장식", "얼굴장식", "눈장식", "귀고리",
                "벨트", "펜던트", "펜던트2", "반지1", "반지2", "반지3", "반지4", "포켓 아이템", "기계 심장", "뱃지", "훈장")
-# 빈 칸에 매물을 끼워 볼 수 없는 부위: 무기·보조무기·엠블렘은 직업이 낄 수 있는 종류인지 지금 템 없이는 확인할 수 없다
+# 빈 칸에 매물을 끼워 볼 수 없는 부위: 무기·엠블렘은 직업이 낄 수 있는 종류인지 지금 템 없이는 확인할 수 없다.
+# 보조무기는 직업별 종류 표(secondary.types_for)가 있는 직업만 아래에서 따로 넣는다
 NO_FILL = {"무기", "보조무기", "엠블렘"}
 
 
@@ -290,13 +291,17 @@ def upgrade_paths(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, 
     # 빈 칸(2026-12-10 사용자: '둘다 만들어'): 비어 있는 칸에도 매물을 끼워 본다 — 전에는 낀 템이 있는 칸만 견줘서
     # 칸이 여럿 빈 캐릭터에게 살 것을 알려 주지 못했다. 무기·보조무기·엠블렘은 낄 수 있는 종류를 확인할 수 없어 뺀다
     empty = set(empty_slots_of(pl.raw)) - NO_FILL
+    # 보조무기 빈 칸은 직업별 종류 표(engine/market/secondary.py, 2026-12-10)로 맞는 매물만 끼워 본다 — 무기·엠블렘은 여전히 뺀다
+    if "보조무기" not in pl.raw and types_for(snap.character_class) and snap.character_class not in UNTRADEABLE_SECONDARY_JOBS:
+        empty.add("보조무기")
     bases = []   # 지금은 끼우면 손해지만 사서 강화하면 나을 수 있는 매물(목표·예산 계획의 '사서 강화' 후보 — keep_items일 때만)
     for obs in listings:
         slots = [s for s in SLOTS_BY_CATEGORY.get(obs["category"], (obs["category"],)) if (s in pl.raw or s in empty)
                  and not (_part(s) == "보조무기" and snap.character_class in UNTRADEABLE_SECONDARY_JOBS)]  # 그 직업은 보조무기를 살 수 없다
         # 보조무기는 그 직업이 낄 수 있는 종류로 확인된 매물만(engine/market/secondary.py)
-        slots = [s for s in slots if _part(s) != "보조무기" or s in pl.raw and secondary_fits(
-            pl.raw[s].part, job_profile(snap.character_class).branches, obs.get("equip_type"), obs.get("job_groups")) is True]
+        slots = [s for s in slots if _part(s) != "보조무기" or secondary_fits(
+            pl.raw[s].part if s in pl.raw else None, job_profile(snap.character_class).branches, obs.get("equip_type"),
+            obs.get("job_groups"), snap.character_class, obs.get("wear_job")) is True]
         # 특수 반지(리스트레인트 등) 스킬 효과는 실딜에 없다 — 일반 반지 매물로 그 칸을 바꾸라고 하지 않는다(2026-10-11)
         if not obs.get("special_ring_level"):
             slots = [s for s in slots if s not in pl.raw or not pl.raw[s].special_ring_level]
