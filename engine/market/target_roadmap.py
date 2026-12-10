@@ -64,6 +64,25 @@ def apply_star(it, target: int):
     return dataclasses.replace(it, starforce=target, stats=stats, core=core, sf_option=sf), g
 
 
+_PATHS_MEMO: tuple | None = None   # 마지막 경로 비교 한 번(같은 스냅샷·시세 목록 객체일 때만 다시 쓴다)
+
+
+def _paths_once(snap, setting, boss, catalog, observed, events, purchases) -> dict:
+    """경로 비교(upgrade_paths)를 같은 입력으로 연달아 부를 때 한 번만 계산한다(2026-12-11). 예산 계획은 '건너뛴 큰 단계를 먼저 하는
+    계획'도 재느라 계획을 두 번 세우는데, 경로 비교는 예산·순서와 무관해 두 번 다 같은 값이다 — 가장 느린 경우 전체 시간의 30%였다.
+    스냅샷·시세 목록은 같은 객체일 때만 같은 것으로 본다(내용 비교는 비싸다). 돌려줄 때마다 줄(사전)을 새로 만들어, 부르는 쪽이 줄을
+    고쳐도 기억해 둔 값은 그대로다."""
+    global _PATHS_MEMO
+    m = _PATHS_MEMO
+    if (m is not None and m[0] is snap and m[1] == setting and m[2] == boss and m[3] is catalog and m[4] is observed
+            and m[5] == events and m[6] == purchases):
+        res = m[7]
+    else:
+        res = upgrade_paths(snap, setting, boss, catalog, observed, None, events, keep_items=purchases)
+        _PATHS_MEMO = (snap, setting, boss, catalog, observed, events, purchases, res)
+    return {k: [dict(p) for p in v] for k, v in res.items()}
+
+
 def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed, current_ratio: float,
                    target_ratio: float, max_steps: int = 120, keep_crit: bool = True,
                    budget: float | None = None, flames: bool = False, prefer: tuple | None = None,
@@ -128,7 +147,7 @@ def target_roadmap(snap, setting, boss, catalog, events: Events | None, observed
 
     cands: dict = {}
     buy_pool: dict = {}   # 부위 → 처음 상태 억당 상위 구매 매물(경로 비교 결과 — 끼울 템 _item 포함)
-    paths0 = upgrade_paths(snap, setting, boss, catalog, observed, None, events, keep_items=purchases)
+    paths0 = _paths_once(snap, setting, boss, catalog, observed, events, purchases)
     for p in paths0["all"]:
         if p["path"] == "구매":
             if purchases and (p["slot"] in raw or p.get("fills_empty")):

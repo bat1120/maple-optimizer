@@ -41,6 +41,10 @@ class StatBlock:
         out.ied = out.ied + other.ied
         return out
 
+    def copy(self) -> "StatBlock":
+        """값이 전부 숫자라 사전·목록만 새로 만들면 깊은 복사와 같다(copy.deepcopy보다 훨씬 싸다 — 2026-12-11)."""
+        return StatBlock(dict(self.flat), dict(self.pct), self.dmg, self.boss, self.cd, self.cr, self.fd, list(self.ied))
+
     @classmethod
     def total(cls, blocks) -> "StatBlock":
         """여러 묶음을 차례로 더한 합. `a + b + c …`와 더하는 순서가 같아 값이 똑같다 — 다만 묶음마다 새 사전을

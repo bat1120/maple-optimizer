@@ -76,11 +76,12 @@ def line_tables(kind: str, grade: str, slot: str, level: int) -> list[dict[str, 
 
 
 def cooldown_seconds(it: Item) -> int:
-    return sum(int(m[1]) for t in it.potentials + it.after if (m := _COOLDOWN.match(t.strip())))
+    # 대부분의 템은 쿨감 줄이 없다 — 줄마다 정규식을 돌리기 전에 글자로 먼저 거른다(계획 한 번에 30만 번 불린다, 2026-12-11)
+    return sum(int(m[1]) for ls in (it.potentials, it.after) for t in ls if "재사용" in t and (m := _COOLDOWN.match(t.strip())))
 
 
 def _rebuild(it: Item, potentials: list[str], after: list[str], additional: list[str], level: int) -> Item:
-    stats = copy.deepcopy(it.core)
+    stats = it.core.copy()   # 잠재를 뺀 스탯(숫자뿐) — deepcopy는 계획 한 번에 4만 번 불려 5초를 썼다(2026-12-11 실측)
     excluded = []
     for t in potentials + after:
         parsed = parse_option(t, level)
@@ -319,11 +320,13 @@ class _Planner:
             yield slot, it
 
 
-def _line_stats(line: str, level: int) -> list[tuple]:
+@functools.lru_cache(maxsize=50_000)
+def _line_stats(line: str, level: int) -> tuple[tuple, ...]:
+    """줄 → (스탯, %여부, 값)들. 같은 줄을 시세 줄마다·목표마다 다시 풀지 않게 기억해 둔다(읽기만 하는 값)."""
     m = _COOLDOWN.match(line.strip())
     if m:
-        return [("COOLDOWN", False, float(m[1]))]
-    return [(x.key, x.percent, x.value) for x in parse_option(line, level) or []]
+        return (("COOLDOWN", False, float(m[1])),)
+    return tuple((x.key, x.percent, x.value) for x in parse_option(line, level) or [])
 
 
 def covers(lines: list[str], target: list[str], level: int) -> bool:

@@ -446,3 +446,31 @@ def test_empty_slots_are_filled_from_sold_prices_and_level_is_respected():
     low = dataclasses.replace(hero, level=140)                          # 150제는 140레벨이 낄 수 없다
     r = service.budget_roadmap(low, 300.0, obs, budget=1_000_000_000)
     assert not any(s["path"] == "구매" for s in r["steps"]) and r["empty_filled"] == []
+
+
+def test_path_comparison_is_computed_once_for_the_same_inputs(monkeypatch):
+    """2026-12-11: 예산 계획은 계획을 두 번 세우는데(건너뛴 큰 단계를 먼저 하는 계획도 잰다) 경로 비교는 두 번 다 같은 값이다 —
+    같은 스냅샷·시세 목록이면 한 번만 계산하고, 결과는 따로 계산했을 때와 같아야 한다."""
+    import engine.market.target_roadmap as T
+    snap = snapshot(bundle("레테"))
+    setting = rank_settings(snap, BOSS, CAT)[0][0]
+    observed = [{"category": "벨트", "name": "분노한 자쿰의 벨트", "starforce": 22, "level": 150, "price": 3_000_000_000,
+                 "total": {"INT": 180, "MATK": 120}, "potential_lines": ["INT +12%", "INT +9%", "INT +9%"], "additional": ["마력 +12"],
+                 "potential_grade": "레전드리", "additional_grade": "유니크", "sold": True}]
+    calls = []
+    real = T.upgrade_paths
+    monkeypatch.setattr(T, "upgrade_paths", lambda *a, **k: calls.append(1) or real(*a, **k))
+    monkeypatch.setattr(T, "_PATHS_MEMO", None)
+    run = lambda obs, **kw: target_roadmap(snap, setting, BOSS, CAT, Events(), obs, 100.0, 1e9, budget=5e9, max_steps=40, **kw)  # noqa: E731
+    first = run(observed)
+    again = run(observed)
+    assert len(calls) == 1 and again["steps"] == first["steps"] and first["steps"]
+    run(observed, flames=True)                    # 예산·순서·추옵 같은 계획 옵션은 경로 비교와 무관하다
+    assert len(calls) == 1
+    other = run(list(observed))                   # 시세 목록이 다른 객체면 다시 계산한다(내용이 같아도) — 결과는 같다
+    assert len(calls) == 2 and other["steps"] == first["steps"]
+    run(observed, **{})                           # 방금 것과 다른 목록이라 또 계산
+    assert len(calls) == 3
+    T._paths_once(snap, setting, BOSS, CAT, observed, Events(), True)["all"][0]["cost"] = -1   # 돌려받은 줄을 고쳐도
+    assert T._PATHS_MEMO[7]["all"][0]["cost"] != -1 and run(observed)["steps"] == first["steps"]   # 기억해 둔 값은 그대로
+

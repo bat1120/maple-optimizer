@@ -70,13 +70,29 @@ def preset_items(snap: CharacterSnapshot, equipment_preset: int) -> dict[str, It
     return items
 
 
+_SET_BLOCKS: dict = {}   # (세트 개수 — 순서 포함, 레벨) → (카탈로그, 세트 효과 합, 제외 목록)
+
+
+def _set_block(counts, level: int, catalog: SetCatalog):
+    """set_block을 세트 개수가 같을 때 다시 계산하지 않는다 — 계획 한 번에 3만 번 넘게 불리는데 개수 조합은 수십 가지뿐이다
+    (2026-12-11 실측 3초). 더하는 순서가 결과에 들어가므로 개수의 순서까지 같아야 같은 것으로 본다. 돌려준 묶음은 읽기만 한다."""
+    key = (tuple(counts.items()), level)
+    hit = _SET_BLOCKS.get(key)
+    if hit is None or hit[0] is not catalog:
+        if len(_SET_BLOCKS) > 4096:
+            _SET_BLOCKS.clear()
+        block, excluded = set_block(counts, level, catalog)
+        hit = _SET_BLOCKS[key] = (catalog, block, tuple(excluded))
+    return hit[1], list(hit[2])
+
+
 def sources_for(snap: CharacterSnapshot, setting: Setting, catalog: SetCatalog,
                 items: dict[str, Item] | None = None) -> Sources:
     items = preset_items(snap, setting.equipment) if items is None else items
     # 예비 특수 반지도 스탯은 들어간다(2026-10-04 인게임 툴팁 실측). 세트 개수에서는 뺀다(API 세트 개수와 일치).
     worn = [it for it in items.values() if it.slot not in NOT_WORN_SLOTS]
     counts = count_sets(worn, job_profile(snap.character_class).branches, catalog)
-    sets, excluded = set_block(counts, snap.level, catalog)
+    sets, excluded = _set_block(counts, snap.level, catalog)
     link = setting.link if setting.link is not None else snap.active_link_preset
     union_state = snap.union_states.get(setting.union or snap.active_union_preset, StatBlock())
     # 한 번에 더한다(StatBlock.total — 더하는 순서는 전과 같다: 장비 → 세트 → 칭호 → 링크 → 유니온)

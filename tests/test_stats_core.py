@@ -118,3 +118,27 @@ def test_statblock_total_equals_chained_add():
     out.ied.append(1.0)
     assert blocks == before and StatBlock.total([]) == StatBlock()
 
+
+def test_statblock_copy_and_set_block_memo():
+    """2026-12-11 속도: StatBlock.copy는 깊은 복사와 같고, 세트 효과는 개수 조합(순서 포함)이 같으면 한 번만 계산한다."""
+    import copy
+
+    from engine.stats.model import StatBlock
+    from engine.stats.residual import _set_block
+    from engine.stats.sets import SetCatalog, set_block
+    a = StatBlock(flat={"STR": 10, "ATK": 5.5}, pct={"STR": 9.0}, dmg=3.0, boss=30.0, cd=8.0, cr=5.0, fd=1.5, ied=[30.0, 20.0])
+    c = a.copy()
+    assert c == copy.deepcopy(a) and type(c.flat["STR"]) is int
+    c.flat["STR"] += 1
+    c.ied.append(5.0)
+    assert a.flat["STR"] == 10 and a.ied == [30.0, 20.0]
+    cat = SetCatalog.load()
+    name = next(n for n, t in cat.tiers.items() if len(t) >= 2)
+    counts = {name: max(cat.tiers[name])}
+    block, excluded = _set_block(counts, 260, cat)
+    assert (block, excluded) == set_block(counts, 260, cat)
+    excluded.append("x")                                                    # 돌려받은 목록을 고쳐도 다음 호출은 깨끗하다
+    assert _set_block(dict(counts), 260, cat) == set_block(counts, 260, cat)
+    assert _set_block(counts, 260, cat)[0] is block                          # 같은 조합은 다시 계산하지 않는다
+    assert _set_block({name: 1}, 260, cat) == set_block({name: 1}, 260, cat)
+
