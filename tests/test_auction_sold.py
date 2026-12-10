@@ -92,8 +92,11 @@ def test_convert_secondary_by_type():
            "q": "부적", "src": "secleg_부적", "lv": 100}
     r = convert(sec)
     assert r["category"] == "보조무기" and r["equip_type"] == r["part"] == "부적" and r["total"]
-    unknown = convert({**sec, "nm": "얼티밋 패스", "q": "패스", "src": "secleg_패스"})
-    assert unknown["equip_type"] == "패스 오브 어비스" and unknown["total"] == {}   # 기본 스탯을 몰라 합계를 비운다(시세에만)
+    path = convert({**sec, "nm": "얼티밋 패스", "q": "패스", "src": "secleg_패스"})
+    # 2026-12-11: 얼티밋 패스는 경매장 툴팁으로 기본 옵션을 쟀다(engine/data/secondary_bases.json) — 전에는 몰라서 합계가 비어 있었다
+    assert path["equip_type"] == "패스 오브 어비스" and path["total"] == {"STR": 10, "DEX": 10, "ATK": 3}
+    unknown = convert({**sec, "nm": "극한의 포스실드", "q": "포스실드", "src": "secleg_포스실드"})   # 성장형 — 여전히 모른다
+    assert unknown["equip_type"] == "포스실드" and unknown["total"] == {}   # 기본 스탯을 몰라 합계를 비운다(시세에만)
     assert convert({**sec, "nm": "진리의 노바의 정수", "q": "노바의 정수", "src": "secleg_노바의 정수"})["equip_type"] == "용의 정수"
     book = convert({**sec, "nm": "적녹의 서 <종장>", "q": "마도서", "src": "secleg_마도서"})   # 2026-12-08 실측(INT·LUK 10, 마력 3)
     assert book["equip_type"] == "마도서" and book["total"]["MATK"] >= 3 and book["total"]["INT"] >= 10
@@ -142,3 +145,26 @@ def test_convert_new_collector_rows_gloves_and_wear_job():
     assert g17["total"]["MATK"] > g0["total"]["MATK"] + 7 and g17["total"].get("ATK", 0) < g17["total"]["MATK"]  # 보너스 7성은 마력에
     knight = convert({**glove, "nm": "아케인셰이드 나이트글러브", "f": {"STR": 60}, "pl": ["STR +9%"], "s": 17})
     assert knight["total"]["ATK"] > knight["total"].get("MATK", 0)
+
+
+def test_secondary_base_table_matches_api_bases_and_fills_totals():
+    """2026-12-11: 실측 표(item_bases)에 없는 보조무기의 기본 옵션을 경매장 툴팁으로 재서 넣었다(engine/data/secondary_bases.json).
+    전에는 합계가 비어 메달·로자리오 등 31종이 구매 후보에서 통째로 빠졌다(히어로 빈 보조무기 칸이 안 채워졌다)."""
+    from import_auction_sold import API_TO_TOTAL, BASES, SEC_BASES
+    both = [n for n in SEC_BASES if n in BASES]
+    assert len(both) >= 9   # 두 표에 다 있는 템은 값이 같아야 한다(툴팁 읽기가 넥슨 API 실측과 일치)
+    for n in both:
+        api = {API_TO_TOTAL[k]: v for k, v in BASES[n]["base"].items() if k in API_TO_TOTAL and v}
+        assert api == SEC_BASES[n]["total"] and BASES[n]["level"] == SEC_BASES[n]["level"], n
+    row = {"p": 1_600_000_000, "d": "2026-12-10", "s": 0, "f": {}, "sc": {}, "pg": "레전드리", "pl": ["공격력 +12%"], "al": [], "lv": 100}
+    medal = convert({**row, "nm": "버츄스 메달", "q": "mo_sec_메달", "jb": "히어로 직업군"})
+    assert medal["total"] == {"STR": 10, "DEX": 10, "ATK": 3} and medal["base_known"] is True and medal["level"] == 100
+    evolving = convert({**row, "nm": "이볼빙 버츄스 메달", "q": "mo_sec_메달", "jb": "히어로 직업군"})
+    assert evolving["total"]["ATK"] == 5
+    card = convert({**row, "nm": "데르니에 카르트", "q": "mo_sec_카드", "jb": "팬텀"})   # 기본 옵션이 아예 없는 템
+    assert card["total"] == {} and card["base_known"] is True
+    grown = convert({**row, "nm": "극한의 포스실드", "q": "mo_sec_포스실드", "jb": "데몬 직업군"})   # 성장형은 매물마다 달라 표에 없다
+    assert grown["total"] == {} and "base_known" not in grown
+    kept, _ = _listings([medal, card, grown], ("전사", "도적"))
+    assert sorted(o["name"] for o in kept) == ["데르니에 카르트", "버츄스 메달"]   # 합계가 없어도 base_known이면 경로 비교에 쓴다
+

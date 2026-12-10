@@ -71,7 +71,8 @@ def _listings(observed: list[dict], branches) -> tuple[list[dict], set[int]]:
     가장 싼 하나만(같은 템이 여러 번 팔린 것). 판매 중 매물은 판매 완료와 따로 센다 — 살 수 있는 건 판매 중뿐이다. craft_ok = 직작을 잴 매물(id) — 같은 부위·이름·성에서 싼 CRAFT_BASES개."""
     cheapest: dict[str, dict] = {}
     for obs in observed:
-        if not obs.get("price") or not obs.get("total") or not job_fits(obs.get("name"), branches):
+        # base_known: 기본 옵션이 아예 없는 것으로 실측된 보조무기(카르트·마법 화살·오브 — engine/data/secondary_bases.json)는 합계가 비어도 쓴다
+        if not obs.get("price") or not (obs.get("total") or obs.get("base_known")) or not job_fits(obs.get("name"), branches):
             continue
         key = json.dumps([obs.get("category"), obs.get("name"), obs.get("starforce") or 0, sorted(obs.get("potential_lines") or []),
                           sorted(obs.get("additional") or []), obs.get("total"), bool(obs.get("other_world")), bool(obs.get("sold")),
