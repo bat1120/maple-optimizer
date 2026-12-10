@@ -75,17 +75,15 @@ def sources_for(snap: CharacterSnapshot, setting: Setting, catalog: SetCatalog,
     items = preset_items(snap, setting.equipment) if items is None else items
     # 예비 특수 반지도 스탯은 들어간다(2026-10-04 인게임 툴팁 실측). 세트 개수에서는 뺀다(API 세트 개수와 일치).
     worn = [it for it in items.values() if it.slot not in NOT_WORN_SLOTS]
-    pct = StatBlock()
-    for it in items.values():
-        pct = pct + it.stats
     counts = count_sets(worn, job_profile(snap.character_class).branches, catalog)
     sets, excluded = set_block(counts, snap.level, catalog)
     link = setting.link if setting.link is not None else snap.active_link_preset
     union_state = snap.union_states.get(setting.union or snap.active_union_preset, StatBlock())
-    pct = (pct + sets + snap.titles.get(setting.equipment, StatBlock()) + snap.link_presets.get(link, StatBlock())
-           + union_state)
-    nopct = (snap.hyper_presets.get(setting.hyper, StatBlock()) + snap.ability_presets.get(setting.ability, StatBlock())
-             + snap.symbols + snap.union)
+    # 한 번에 더한다(StatBlock.total — 더하는 순서는 전과 같다: 장비 → 세트 → 칭호 → 링크 → 유니온)
+    pct = StatBlock.total([*(it.stats for it in items.values()), sets, snap.titles.get(setting.equipment, StatBlock()),
+                           snap.link_presets.get(link, StatBlock()), union_state])
+    nopct = StatBlock.total([snap.hyper_presets.get(setting.hyper, StatBlock()), snap.ability_presets.get(setting.ability, StatBlock()),
+                             snap.symbols, snap.union])
     if snap.character_class == "데몬어벤져":
         # 컨버전 스타포스·이너 스트렝스의 HP(HP% 적용). 스타포스를 올리면 HP가 같이 오른다 — 빼먹으면 HP% 줄 가치가 낮게 나온다
         from engine.stats.formula import DA_SKILL_HP, demon_avenger_conversion_hp

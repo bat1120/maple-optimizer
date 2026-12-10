@@ -386,13 +386,18 @@ def roadmap(snap: CharacterSnapshot, setting: Setting, boss: BossProfile, catalo
     """부위 → {name, starforce, route, current, 잠재/에디: [단계…], next: {종류: 처음 오르는 단계 번호|None}}."""
     pl = planner or _Planner(snap, setting, boss, catalog, cooldown_main_pct, miracle)
     out = {}
+    # 시세를 부위별로 미리 나눈다 — 목표 줄마다 2만 줄 넘는 시세 전체를 훑느라 계획 한 번에 10초 넘게 썼다(2026-12-11 실측).
+    # 부위 안의 순서는 그대로라 결과는 같다
+    by_part: dict = {}
+    for r in observed or []:
+        by_part.setdefault(r.get("category"), []).append(r)
     for slot, it in pl.slots():
         row = {"name": it.name, "starforce": it.starforce, "level": it.level, "route": _route(it, snap.character_class),
                "current": {"잠재": list(it.potentials), "에디": list(it.additional)}, "next": {}}
         for kind in KINDS:
             tiers = pl.tiers(slot, kind)
             for t in tiers:
-                t["market"] = _market(observed or [], slot, kind, it, t, snap.level, job_profile(snap.character_class).branches,
+                t["market"] = _market(by_part.get(_part(slot), []), slot, kind, it, t, snap.level, job_profile(snap.character_class).branches,
                                         snap.character_class)
             row[kind] = tiers
             row["next"][kind] = next((i for i, t in enumerate(tiers) if t["delta_pct"] >= MIN_GAIN), None)

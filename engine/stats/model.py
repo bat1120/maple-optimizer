@@ -41,6 +41,26 @@ class StatBlock:
         out.ied = out.ied + other.ied
         return out
 
+    @classmethod
+    def total(cls, blocks) -> "StatBlock":
+        """여러 묶음을 차례로 더한 합. `a + b + c …`와 더하는 순서가 같아 값이 똑같다 — 다만 묶음마다 새 사전을
+        만들지 않는다. 장비 30개 남짓을 더하는 engine/stats/residual.sources_for가 계획 한 번에 4만 번 넘게 불려,
+        `+`로 더하면 그것만으로 계산 시간의 30%를 썼다(2026-12-11 실측)."""
+        flat, pct, ied = {}, {}, []
+        dmg = boss = cd = cr = fd = 0.0
+        for b in blocks:
+            for k, v in b.flat.items():
+                flat[k] = flat.get(k, 0.0) + v
+            for k, v in b.pct.items():
+                pct[k] = pct.get(k, 0.0) + v
+            dmg += b.dmg
+            boss += b.boss
+            cd += b.cd
+            cr += b.cr
+            fd += b.fd
+            ied += b.ied
+        return cls(flat, pct, dmg, boss, cd, cr, fd, ied)
+
     def ied_total(self) -> float:
         remain = 1.0
         for x in self.ied:

@@ -97,3 +97,24 @@ def test_parse_option_cache_returns_fresh_lists():
     assert parse_option("캐릭터 기준 9레벨 당 STR +2", 200) == [StatLine("STR", 44, False)]
     assert parse_option("캐릭터 기준 9레벨 당 STR +2", 250) == [StatLine("STR", 54, False)]
     assert parse_option("처음 보는 옵션 줄", 200) is None and parse_option("메소 획득량 +20%", 200) == []
+
+
+def test_statblock_total_equals_chained_add():
+    """2026-12-11: 장비 합산을 한 번에 더하는 StatBlock.total — `+`로 차례로 더한 것과 값이 똑같고, 넣은 묶음은 안 바뀐다."""
+    import copy
+
+    from engine.stats.model import StatBlock
+    blocks = [StatBlock(flat={"STR": 10.1, "ATK": 5.0}, pct={"STR": 9.0}, dmg=3.3, boss=30.0, cd=8.0, cr=5.0, fd=1.5, ied=[30.0, 20.0]),
+              StatBlock(flat={"STR": 1.7, "HP": 100.0}, pct={"ALL": 6.0}, boss=10.1, ied=[15.0]),
+              StatBlock(),
+              StatBlock(flat={"ATK": 0.3, "STR": 0.2}, pct={"STR": 0.1, "ALL": 3.0}, dmg=0.1, cr=0.7, fd=0.2, ied=[4.0])]
+    before = copy.deepcopy(blocks)
+    chained = StatBlock()
+    for b in blocks:
+        chained = chained + b
+    out = StatBlock.total(iter(blocks))
+    assert out == chained and list(out.flat) == list(chained.flat) and list(out.pct) == list(chained.pct)
+    out.flat["STR"] += 1
+    out.ied.append(1.0)
+    assert blocks == before and StatBlock.total([]) == StatBlock()
+
