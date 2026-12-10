@@ -1,0 +1,163 @@
+{
+ "_about": "보스 솔플 컷(헥사환산). agent/boss_cuts.py가 읽는다. 값을 고치면 measured와 docs/PERSONA_LOOP.md의 표도 같이 고친다.",
+ "source": "환산주스탯(maplescouter.com) '효율·보스컷' 화면의 달성률 100% 지점 — 그 사이트가 장인급 유저들과 논의해 정한 컷",
+ "measured": "2026-12-10",
+ "method": "직접입력(히어로 289레벨)으로 공격력만 20단계 바꿔 가며 보스마다 '적용 환산'과 달성률을 읽고, 달성률 100%를 사이에 둔 두 지점을 로그 보간했다. approx는 잰 범위에 100%가 들어오지 않아 가장 가까운 두 지점으로 늘려 잡은 값.",
+ "note": "환산주스탯 사이트의 달성률 100% 지점(제한시간을 꽉 채워 잡는 선, 그 사이트는 91~105%를 '솔플 최소컷'으로 표시)이라 실전에서는 이보다 여유를 두는 사람이 많다. 그 사이트도 직업마다 체급·보스 상성이 달라 정확한 컷은 직업 안에서 정해야 한다고 적는다 — 289레벨 한 직업에서 잰 값이고 다른 직업(아델·제논·나이트로드 등)에서 같은 보스가 1~3% 안에서 같았다. 레벨·아케인/어센틱 포스가 보스 기준에 모자라면 같은 헥사환산이어도 더 필요하다. 하드 루시드는 그 사이트가 3페이즈 기준으로 잡는다.",
+ "cuts": [
+  {
+   "boss": "윌",
+   "difficulty": "하드",
+   "hexa": 10400,
+   "approx": true
+  },
+  {
+   "boss": "더스크",
+   "difficulty": "카오스",
+   "hexa": 12200,
+   "approx": true
+  },
+  {
+   "boss": "듄켈",
+   "difficulty": "하드",
+   "hexa": 12900,
+   "approx": true
+  },
+  {
+   "boss": "진 힐라",
+   "difficulty": "하드",
+   "hexa": 14600
+  },
+  {
+   "boss": "슬라임",
+   "difficulty": "카오스",
+   "hexa": 14700
+  },
+  {
+   "boss": "루시드",
+   "difficulty": "하드",
+   "hexa": 21000
+  },
+  {
+   "boss": "세렌",
+   "difficulty": "노멀",
+   "hexa": 23300
+  },
+  {
+   "boss": "검은 마법사",
+   "difficulty": "하드",
+   "hexa": 24200
+  },
+  {
+   "boss": "칼로스",
+   "difficulty": "이지",
+   "hexa": 29400
+  },
+  {
+   "boss": "대적자",
+   "difficulty": "이지",
+   "hexa": 33100
+  },
+  {
+   "boss": "세렌",
+   "difficulty": "하드",
+   "hexa": 37200
+  },
+  {
+   "boss": "카링",
+   "difficulty": "이지",
+   "hexa": 39300
+  },
+  {
+   "boss": "벨로나",
+   "difficulty": "이지",
+   "hexa": 42500
+  },
+  {
+   "boss": "칼로스",
+   "difficulty": "노멀",
+   "hexa": 47300
+  },
+  {
+   "boss": "대적자",
+   "difficulty": "노멀",
+   "hexa": 51900
+  },
+  {
+   "boss": "스우",
+   "difficulty": "익스트림",
+   "hexa": 63900
+  },
+  {
+   "boss": "흉성",
+   "difficulty": "노멀",
+   "hexa": 67900
+  },
+  {
+   "boss": "카링",
+   "difficulty": "노멀",
+   "hexa": 69300
+  },
+  {
+   "boss": "벨로나",
+   "difficulty": "노멀",
+   "hexa": 85200
+  },
+  {
+   "boss": "칼로스",
+   "difficulty": "카오스",
+   "hexa": 90800
+  },
+  {
+   "boss": "검은 마법사",
+   "difficulty": "익스트림",
+   "hexa": 94700
+  },
+  {
+   "boss": "림보",
+   "difficulty": "노멀",
+   "hexa": 97700,
+   "approx": true
+  },
+  {
+   "boss": "세렌",
+   "difficulty": "익스트림",
+   "hexa": 104800
+  },
+  {
+   "boss": "카링",
+   "difficulty": "하드",
+   "hexa": 105400
+  },
+  {
+   "boss": "대적자",
+   "difficulty": "하드",
+   "hexa": 107600
+  },
+  {
+   "boss": "림보",
+   "difficulty": "하드",
+   "hexa": 130000,
+   "approx": true
+  },
+  {
+   "boss": "칼로스",
+   "difficulty": "익스트림",
+   "hexa": 136300,
+   "approx": true
+  },
+  {
+   "boss": "대적자",
+   "difficulty": "익스트림",
+   "hexa": 150900,
+   "approx": true
+  },
+  {
+   "boss": "카링",
+   "difficulty": "익스트림",
+   "hexa": 176000,
+   "approx": true
+  }
+ ],
+ "excluded": "그 화면의 '챔피언' 칸(스우 하드·진 힐라 하드·세렌 하드·칼로스 노멀 등)은 챔피언 모드 — 최종 데미지 30% 감소 '햄슬롯의 시련'이 걸린 이벤트 도전이라 뺐다(잰 값도 일반 컷의 1.16배 = 딜 1.43배로 30% 감소와 맞는다). '데스티니' 칸은 조건을 확인하지 못해 뺐다."
+}

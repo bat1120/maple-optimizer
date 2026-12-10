@@ -10,6 +10,7 @@
 import dataclasses
 import re
 
+from agent import boss_cuts
 from engine.stats.force import boss_list
 
 _LOOKED_UP = re.compile(r"\[조회한 캐릭터: ([^\]\n]+)\]")
@@ -81,6 +82,8 @@ class Conditions:
     power_now_said: str | None = None
     hwansan_now: dict = dataclasses.field(default_factory=dict)   # {'헥사환산': 40477, '환산': 48773} 사용자가 말한 지금 환산(사이트 값)
     hwansan_target: tuple | None = None    # ('헥사환산', 80000) 목표 환산
+    boss_cuts: list = dataclasses.field(default_factory=list)     # 마지막 글이 솔플 컷을 물은 보스들(boss_cuts.asked)
+    cut_hwansan: tuple | None = None        # 그 글에서 '환산 6만이면'처럼 가정으로 말한 (종류, 값)
     ambiguous: str | None = None            # 정하지 못한 조건 — 모델이 사용자에게 묻는다
     ambiguous_last: bool = False            # 그 조건이 마지막 사용자 글에서 생겼는지(그때는 모델을 부르지 않고 바로 묻는다)
     pending_boss: str | None = None         # 정하지 못한 보스 이름 — 다음 글의 '2페'·'하드'만으로 정한다
@@ -108,6 +111,8 @@ class Conditions:
             said.append("지금 " + "·".join(f"{k} {v:,}" for k, v in self.hwansan_now.items()) + "(사용자가 말한 환산 사이트 값 — 계획 결과에 그 단위로 붙는다)")
         if self.hwansan_target:
             said.append(f"목표 {self.hwansan_target[0]} {self.hwansan_target[1]:,}(target_roadmap의 target_hwansan={self.hwansan_target[1]})")
+        if self.boss_cuts:
+            said.append("솔플 컷을 물은 보스 " + "·".join(boss_cuts.label(b) for b in self.boss_cuts[:6]) + "(boss_cut 도구가 컷과 모자란 환산을 준다)")
         if self.trace_price is not None:
             said.append(f"주문의 흔적 1개 {self.trace_price:g}메소(trace_price={self.trace_price:g})")
         if self.active_preset:
@@ -177,8 +182,9 @@ def _hw_value(wan, rest, plain, goal: bool) -> int:
     return int(value)
 
 
-def hwansan_of(text: str) -> list[tuple[str, int, bool]]:
-    """사용자 글의 환산 값들: (종류 '헥사환산'|'환산', 값, 목표인지). 1000 미만은 환산 점수가 아니다(퍼센트·배수 따위)."""
+def hwansan_of(text: str, hypothetical: bool = False) -> list[tuple[str, int, bool]]:
+    """사용자 글의 환산 값들: (종류 '헥사환산'|'환산', 값, 목표인지). 1000 미만은 환산 점수가 아니다(퍼센트·배수 따위).
+    hypothetical=True면 '환산 6만이면'처럼 가정으로 말한 값도 돌려준다(보스 컷 질문이 그 값을 쓴다)."""
     out = []
     # 줄임말·천 단위(2026-12-09 페르소나 점검): '헥환 6만', '5만5천' → '헥사환산 6만', '5만5000'
     text = re.sub(r"(만\s*\d)\s*천", r"\g<1>000", text.replace("헥환", "헥사환산"))
@@ -187,7 +193,7 @@ def hwansan_of(text: str) -> list[tuple[str, int, bool]]:
         goal = bool(m.group(1) or m.group(6))
         value = _hw_value(m.group(3), m.group(4), m.group(5), goal)
         # '환산 6만이면 익스우 가능해?'·'환산 7만컷이 뭐야' — 가정·기준을 묻는 말이지 내 지금 값이 아니다
-        if not goal and (m.group(0).rstrip().endswith("컷") or re.match(r"\s*(?:정도)?\s*(?:이면|면|이라면|라면)", text[m.end():])):
+        if not goal and not hypothetical and (m.group(0).rstrip().endswith("컷") or re.match(r"\s*(?:정도)?\s*(?:이면|면|이라면|라면)", text[m.end():])):
             continue
         if value >= 1000:
             out.append((kind, value, goal))
@@ -295,6 +301,11 @@ def read(messages: list[dict]) -> Conditions:
                 c.hwansan_target = (kind, value)
             else:
                 c.hwansan_now[kind] = value
+        c.boss_cuts = boss_cuts.asked(body)                        # 컷 질문은 그 글에서만 — 다음 글까지 끌고 가지 않는다
+        supposed = [h for h in hwansan_of(body, hypothetical=True) if not h[2]]
+        c.cut_hwansan = supposed[-1][:2] if c.boss_cuts and supposed else None
+        if len(c.boss_cuts) == 1 and boss_cuts.WANTS.search(body) and not any(h[2] for h in hwansan_of(body)):
+            c.hwansan_target = ("헥사환산", c.boss_cuts[0]["hexa"])   # '노말 칼로스 솔플하려면' = 그 컷이 목표 헥사환산
         for m in _ERDA.finditer(body):
             c.erda = int(m.group(1))
         for m in _CUBE.finditer(body):
@@ -311,7 +322,9 @@ def read(messages: list[dict]) -> Conditions:
             c.active_preset = False
         if _ACTIVE.search(body):
             c.active_preset, c.preset = True, {}
-        b, why = boss_of(body)
+        b, why = boss_of(boss_cuts.expand(body))                    # '검마'·'노말' 같은 줄임말도 보스 목록의 이름으로
+        if why and c.boss_cuts:
+            why = None                                              # 컷 질문은 방어율이 필요 없다 — 페이즈를 되묻지 않는다
         if not b and not why and c.pending_boss and (re.search(r"[12]\s*페", body) or any(d in body for d in _DIFFS)):
             b, why = boss_of(c.pending_boss + " " + body)          # '2페'·'하드'만 답해도 앞에서 물은 보스로 정한다
         c.ambiguous_last = False

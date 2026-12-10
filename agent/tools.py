@@ -130,6 +130,12 @@ TOOL_DEFS = [
                       "required": ["name", "budget", "candidates"]}},
 ]
 TOOL_DEFS.append(
+    {"name": "boss_cut",
+     "description": "'환산 6만이면 익스우 가능해?', '노말 칼로스 솔플 컷', '하세 잡으려면 환산 몇'처럼 보스를 솔플할 수 있는지·컷이 얼마인지 물을 때. "
+                    "인자 없이 부른다(보스와 환산은 대화 조건에서 읽는다). 환산주스탯 사이트에서 잰 보스별 헥사환산 컷, 사용자가 말한 환산과의 차이, "
+                    "모자라면 실딜로 몇 % 더 필요한지를 준다. cut_text·verdict·need_text와 note를 그대로 인용한다.",
+     "input_schema": {"type": "object", "properties": {}}})
+TOOL_DEFS.append(
     {"name": "request_auction_screen",
      "description": "'경매장에서 ○○ 찾아줘/보여줘'처럼 실제 매물을 봐야 하거나, 관측 시세가 없어 가격을 말할 수 없을 때. 사용자에게 게임 경매장 검색 화면을 채팅 안에서 공유해 달라고 요청한다. 검색 조건(부위·잠재·에디·최소 스타포스)을 "
                     "넣으면 화면에 [화면 연결] 카드가 뜨고, 사용자가 매물을 읽어 보내면 '[경매장 화면에서 읽은 매물]'이 붙은 다음 질문으로 온다. "
@@ -759,6 +765,32 @@ class ToolBox:
         self.cards.append(plan_card("target", r, steps, power))
         r["card_shown"] = CARD_SHOWN
         return r
+
+    def _boss_cut(self):
+        """보스 솔플 컷(헥사환산)과 사용자가 말한 환산의 차이. 보스·환산은 대화 조건(conditions.read)에서 온다."""
+        from agent import boss_cuts
+        c = self.conditions
+        cuts = list(getattr(c, "boss_cuts", None) or [])
+        said = getattr(c, "cut_hwansan", None) or next(((k, v) for k, v in (getattr(c, "hwansan_now", None) or {}).items() if k == "헥사환산"), None) \
+            or next(iter((getattr(c, "hwansan_now", None) or {}).items()), None)
+        d = boss_cuts.data()
+        rows = []
+        for cut in cuts or sorted(d["cuts"], key=lambda x: x["hexa"]):
+            row = boss_cuts.compare(cut, said[1] if said else None)
+            if said and row.get("short"):
+                gain = deal_gain_for_hwansan(said[1], cut["hexa"])
+                row["need_gain_pct"] = round(gain, 1)
+                row["need_text"] = f"실딜로 약 +{gain:.1f}% 더 올려야 한다"
+            rows.append(row)
+        out = {"bosses": rows, "note": d["note"], "source": d["source"], "measured": d["measured"]}
+        if said:
+            out["compared_with"] = f"{said[0]} {said[1]:,}"
+            if said[0] != "헥사환산":
+                out["kind_note"] = "컷은 헥사환산 기준이다 — 사용자가 말한 값은 일반 환산이라 그대로 견주면 어긋날 수 있다(헥사환산이 보통 더 낮다)"
+            out["next"] = "모자란 보스까지의 비용·순서는 target_roadmap(조회한 캐릭터가 있고 지금 헥사환산을 말했을 때)"
+        else:
+            out["next"] = "사용자의 지금 헥사환산을 모른다 — 컷만 말하고, 환산주스탯에서 본 헥사환산을 알려 주면 모자란 만큼을 계산한다고 말한다"
+        return out
 
     def _owned_cubes(self) -> tuple:
         """대화에서 말한 가진 교환 불가 큐브(2026-12-07) — 계획 도구가 등급 올리기에 먼저 쓴다."""
