@@ -110,7 +110,43 @@ window.__searchType = async function (cat, type) {
   await sleep(1500);
   return (document.querySelector('main').innerText.match(/검색 결과 (\d+)건/) || [])[1];
 };
-// 큐 항목: '이름'(이름 검색) 또는 { cat: '보조무기', type: '메달' }(종류 선택 검색). since를 주면 그 항목만 그 날짜로 멈춘다(null = 끝까지).
+// 옵션 필터 검색(2026-12-11): 이름 검색 500건에는 올스탯·HP% 매물이 드물다(제논·데몬어벤져가 쓰는 옵션) — 부위·직업군·잠재 옵션 합산으로 찾는다.
+// f = { cat: '방어구'|'장신구', sub: '모자', job: '도적'|null, opt: '올스탯 %증가', min: 12, lv: 140 }. '방어구' 탭의 검색 필터 칸 순서(실측):
+// 콤보 2 하위 분류, 3 세부 부위, 4 직업군, 7 잠재능력 옵션 / 입력 4 레벨 최소, 9 잠재능력 최소값(합산)
+window.__searchFilter = async function (f) {
+  const sleep = window.__sleep;
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  const press = el => ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(ev => el.dispatchEvent(new MouseEvent(ev, { bubbles: true, cancelable: true, view: window })));
+  const cbs = () => [...document.querySelectorAll('[role=combobox]')];
+  const shown = c => c.textContent.trim() || (c.querySelector('input') || {}).value || '';
+  const choose = async (i, t) => {
+    if (shown(cbs()[i]) === t) return true;
+    press(cbs()[i]); await sleep(600);
+    const o = [...document.querySelectorAll('[role=option]')].filter(e => e.getBoundingClientRect().height > 0 && e.textContent.trim() === t).pop();
+    if (!o) return false;
+    o.scrollIntoView({ block: 'nearest' }); press(o); await sleep(500);
+    return shown(cbs()[i]) === t;
+  };
+  const num = async (i, v) => { const el = [...document.querySelectorAll('input')][i]; el.focus(); set.call(el, v == null ? '' : String(v)); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); el.blur(); await sleep(200); return el.value === (v == null ? '' : String(v)); };
+  const tab = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === '방어구'); if (!tab) return 'NOTAB';
+  if (cbs().length !== 11) { tab.click(); await sleep(800); }
+  const inp = document.querySelector('input[placeholder^="아이템명"]');
+  if (inp && inp.value) { set.call(inp, ''); inp.dispatchEvent(new Event('input', { bubbles: true })); }
+  if (!(await choose(2, f.cat))) return 'NOCAT';
+  if (!(await choose(3, f.sub))) return 'NOSUB';
+  if (!(await choose(4, f.job || '전체'))) return 'NOJOB';
+  if (!(await num(4, f.lv))) return 'NOLV';
+  if (!(await choose(7, f.opt))) return 'NOOPT';
+  if (!(await num(9, f.min))) return 'NOMIN';
+  const before = document.querySelector('main').innerText.slice(0, 1500);
+  [...document.querySelectorAll('button')].find(b => b.textContent.trim() === '필터 검색').click();
+  for (let w = 0; w < 50; w++) { await sleep(200); const t = document.querySelector('main').innerText; if (t.slice(0, 1500) !== before && /검색 결과 \d+건/.test(t)) break; }
+  await sleep(1500);
+  const u = new URL(location.href).searchParams;   // 필터가 실제로 걸렸는지 주소로 확인한다(안 걸린 검색을 그 옵션 매물로 읽지 않게)
+  if (!String(u.get('enhancementOption::potentialFilters::optionRows') || '').endsWith(String(f.min))) return 'NOFILTER';
+  return (document.querySelector('main').innerText.match(/검색 결과 (\d+)건/) || [])[1];
+};
+// 큐 항목: '이름'(이름 검색) 또는 { cat: '보조무기', type: '메달' }(종류 선택 검색) 또는 { filter: {...}, kw: '올스탯_모자_도적' }(옵션 필터 검색). since를 주면 그 항목만 그 날짜로 멈춘다(null = 끝까지).
 window.__runQueue = async function (list) {
   window.__prog = [];
   for (const item of list) {
@@ -119,7 +155,7 @@ window.__runQueue = async function (list) {
     const kw = byType ? item.type : (item.kw || item);
     window.__phase = byType ? 'sec' : 'name';
     window.__curKey = 'mo_' + window.__phase + '_' + kw;
-    const n = byType ? await window.__searchType(item.cat, item.type) : await window.__search(kw);
+    const n = byType ? await window.__searchType(item.cat, item.type) : item.filter ? await window.__searchFilter(item.filter) : await window.__search(kw);
     if (!/^\d+$/.test(String(n))) { window.__prog.push([kw, n]); window.__curKey = null; continue; }
     const keep = window.__since; if (typeof item === 'object' && 'since' in item) window.__since = item.since;
     const log = +n > 0 ? await window.__crawl(kw, 25) : [];
@@ -168,5 +204,12 @@ window.__GLOVES = ['아케인셰이드', '앱솔랩스', '에테르넬'].flatMap
 window.__SEC_TYPES = ['메달', '로자리오', '쇠사슬', '마도서', '화살깃', '활골무', '단검용 검집', '블레이드', '부적', '리스트밴드', '조준기', '화약통', '보석', '무게추',
   '문서', '오브', '마법화살', '카드', '여우구슬', '마법구슬', '화살촉', '컨트롤러', '매그넘', '노바의 정수', '소울링', '체스피스', '장약', '무기 전송장치', '매직 윙', '패스',
   '렐릭', '선추', '브레이슬릿', '포스실드', '소울실드', '웨폰벨트', '노리개', '헥스시커', '여의보주', '마법깃펜'];
+// 옵션 필터(2026-12-11): 올스탯(제논 — 도적·해적 방어구, 장신구), 최대 HP%(데몬어벤져 — 전사 방어구, 장신구). 합산 12% 이상 = 두 줄 이상
+window.__ARMOR = ['모자', '상의', '하의', '신발', '장갑', '망토']; window.__ACC = ['얼굴장식', '눈장식', '귀고리', '반지', '펜던트', '벨트', '어깨장식', '파워소스'];
+window.__optQueue = (opt, label, jobs) => [
+  ...window.__ARMOR.flatMap(sub => jobs.map(job => ({ kw: label + '_' + sub + '_' + job, since: null, filter: { cat: '방어구', sub, job, opt, min: 12, lv: 140 } }))),
+  ...window.__ACC.map(sub => ({ kw: label + '_' + sub, since: null, filter: { cat: '장신구', sub, job: null, opt, min: 12, lv: 120 } }))];
+window.__ALLSTAT_QUEUE = window.__optQueue('올스탯 %증가', '올스탯', ['도적', '해적']);
+window.__HP_QUEUE = window.__optQueue('최대 HP %증가', 'HP', ['전사']);
 window.__SEC_QUEUE = window.__SEC_TYPES.map(type => ({ cat: '보조무기', type }));
 'ok'
