@@ -18,7 +18,7 @@ _AMOUNT = re.compile(r"(?:(\d+(?:\.\d+)?)\s*조)?\s*(?:(\d+(?:\.\d+)?)\s*억)?\s
 # 금액 뒤에 오면 '가진 메소'로 읽는 말 — '300억짜리 템', '1억당'은 예산이 아니다
 _HAVE_AFTER = re.compile(r"^\s*(?:메소\s*)?(?:정도\s*|쯤\s*)?(?:있|가지|가진|갖고|모았|모아|밖에|예산|으로|로(?![가-힣])|로\s|써서|쓸\s|쓰면|투자)")
 _HAVE_BEFORE = re.compile(r"(?:예산|가진\s*메소|가진\s*돈|메소는?|돈은?)\s*(?:이|은|는|:)?\s*$")
-_DEFENSE = re.compile(r"방어율\s*(\d{2,3})\s*%?|(\d{3})\s*%?\s*(?:짜리\s*)?보스")
+_DEFENSE = re.compile(r"방어율\s*(?:은|는|이|가)?\s*(\d{2,3})(?!\d)\s*%?|(\d{3})\s*%?\s*(?:짜리\s*)?보스")
 # 가진 솔 에르다(거래 불가 — HEXA 코어를 그 개수 안에서만): '솔 에르다 200개', '에르다 200개 있어'. '솔 에르다 조각 N개'는 아니다
 _ERDA = re.compile(r"(?:솔\s*)?에르다(?!\s*조각)\s*(?:는|가|을|를|도)?\s*(\d+)\s*개")
 # 가진 교환 불가 큐브(2026-12-07 사용자: '교불이라 가진 개수만 적고'): '골드 큐브 300개', '실버큐브 20개', '브론즈 에디셔널 큐브 5개'
@@ -266,6 +266,10 @@ def boss_of(text: str) -> tuple[dict | None, str | None]:
     return None, f"{name}{_topic(name)} 난이도·페이즈마다 방어율이 달라요({options})"
 
 
+# 되물은 '지금 환산' 답: 글 머리의 맨숫자('40528이고 방어율은 380이야', '48,773 정도야') — 금액·퍼센트·개수·레벨은 아니다
+_BARE_NOW = re.compile(r"^\s*(?:지금|현재)?\s*(?:은|는)?\s*(\d{1,3}(?:,\d{3})+|\d{4,6})(?![\d,.])\s*(?!억|조|만|천|%|퍼|배|개|렙|레벨|성|메소|원|번|일|년|월|시|분)")
+
+
 def _topic(word: str) -> str:
     """은/는: 마지막 글자에 받침이 있으면 '은'."""
     last = word[-1]
@@ -297,11 +301,16 @@ def read(messages: list[dict]) -> Conditions:
         now = power_now_of(body)
         if now:
             c.power_now, c.power_now_said = now
-        for kind, value, goal in hwansan_of(body):
+        asked_kind = c.hwansan_target[0] if c.hwansan_target and c.hwansan_target[0] not in c.hwansan_now else None
+        said = hwansan_of(body)
+        for kind, value, goal in said:
             if goal:
                 c.hwansan_target = (kind, value)
             else:
                 c.hwansan_now[kind] = value
+        bare = _BARE_NOW.match(body) if asked_kind and not said else None
+        if bare and (v := int(bare.group(1).replace(",", ""))) >= 1000 and v != c.hwansan_target[1]:
+            c.hwansan_now[asked_kind] = v                           # 목표만 말한 뒤 '지금 값'을 물으면 숫자만 답한다 — 그 종류의 지금 값
         c.level_said = boss_cuts.level_of(body) or c.level_said
         c.boss_cuts = boss_cuts.asked(body)                        # 컷 질문은 그 글에서만 — 다음 글까지 끌고 가지 않는다
         supposed = [h for h in hwansan_of(body, hypothetical=True) if not h[2]]

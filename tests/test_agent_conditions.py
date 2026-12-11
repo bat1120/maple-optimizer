@@ -488,3 +488,18 @@ def test_units_text_says_why_power_drops_when_the_plan_trades_attack_for_ignore_
     assert m["boss_gain_pct"] > 0 > m["power_gain_pct"]                                  # 이 캐릭터·예산이 바로 그 경우다
     assert "+-" not in r["all_units"] and f"전투력 {m['power_gain_pct']:.2f}%" in r["all_units"]
     assert "전투력은 내려간다" in r["all_units"] and "보스를 바꿔 다시 계산" in r["all_units"]
+
+
+def test_bare_number_answers_the_pending_current_hwansan_question():
+    """2026-12-11 운영 대화: 목표 환산만 말한 뒤 되물음에 '40528이고 방어율은 380이야'라고 답하면 지금 환산·방어율로 읽는다."""
+    from agent.conditions import read
+    u = lambda *t: [{"role": "user", "content": x} for x in t]  # noqa: E731
+    c = read(u("[조회한 캐릭터: 예시제논] 환산 55,000까지 업그레이드 계획 알려줘", "40528이고 방어율은 380이야"))
+    assert c.hwansan_target == ("환산", 55000) and c.hwansan_now == {"환산": 40528} and c.boss_defense == 380
+    assert read(u("헥사환산 6만 찍고 싶어", "지금 48,773 정도야")).hwansan_now == {"헥사환산": 48773}
+    # 목표를 묻지 않았거나, 이미 지금 값을 알거나, 금액·레벨·퍼센트면 읽지 않는다
+    assert read(u("40528이고 방어율은 380이야")).hwansan_now == {}
+    assert read(u("환산 40528인데 55000까지 가려면", "50000이야")).hwansan_now == {"환산": 40528}
+    for t in ("5000억 있어", "3000만 메소", "1500개 있어", "2페로 해줘", "300억으로 해줘"):
+        assert read(u("환산 55,000까지 계획 알려줘", t)).hwansan_now == {}, t
+    assert read(u("방어율이 300인 보스")).boss_defense == 300
